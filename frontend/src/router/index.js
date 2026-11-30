@@ -74,6 +74,11 @@ const routes = [
     component: () => import('../views/system/OperationLogs.vue')
   },
   {
+    path: '/demo',
+    name: 'demo',
+    component: () => import('../views/demo/DemoCenter.vue')
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/dashboard'
   }

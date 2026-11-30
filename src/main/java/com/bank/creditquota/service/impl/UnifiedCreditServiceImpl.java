@@ -402,10 +402,11 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setTransactionAmount(request.getAmount());
             quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().add(request.getAmount()));
             quotaUsageDetail.setAfterBalance(newAvailableQuota);
-            quotaUsageDetail.setBusinessType("CREDIT");
+            quotaUsageDetail.setBusinessType(resolveBusinessType(request));
+            quotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
             quotaUsageDetail.setOperator(request.getReferenceId());
-            quotaUsageDetail.setRemark("额度占用");
-            quotaUsageDetail.setCreatedBy(request.getReferenceId());
+            quotaUsageDetail.setRemark(resolveRemark(request, "额度占用"));
+            quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
             response.setCustomerId(creditQuota.getCustomerId());
@@ -468,13 +469,15 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
             quotaUsageDetail.setTransactionType("RELEASE");
+            quotaUsageDetail.setBusinessRefNo(request.getReferenceId());
             quotaUsageDetail.setTransactionAmount(request.getAmount());
             quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().subtract(request.getAmount()));
             quotaUsageDetail.setAfterBalance(newAvailableQuota);
-            quotaUsageDetail.setBusinessType("CREDIT");
+            quotaUsageDetail.setBusinessType(resolveBusinessType(request));
+            quotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
             quotaUsageDetail.setOperator(request.getReferenceId());
-            quotaUsageDetail.setRemark("额度释放");
-            quotaUsageDetail.setCreatedBy(request.getReferenceId());
+            quotaUsageDetail.setRemark(resolveRemark(request, "额度释放"));
+            quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
             response.setCustomerId(creditQuota.getCustomerId());
@@ -569,10 +572,11 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setTransactionAmount(request.getAmount());
             quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().add(request.getAmount()));
             quotaUsageDetail.setAfterBalance(newAvailableQuota);
-            quotaUsageDetail.setBusinessType("CREDIT");
+            quotaUsageDetail.setBusinessType(resolveBusinessType(request));
+            quotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
             quotaUsageDetail.setOperator(request.getReferenceId());
-            quotaUsageDetail.setRemark("额度预占");
-            quotaUsageDetail.setCreatedBy(request.getReferenceId());
+            quotaUsageDetail.setRemark(resolveRemark(request, "额度预占"));
+            quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
             response.setCustomerId(creditQuota.getCustomerId());
@@ -636,13 +640,15 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
             quotaUsageDetail.setTransactionType("CANCEL_PRE_OCCUPY");
+            quotaUsageDetail.setBusinessRefNo(request.getReferenceId());
             quotaUsageDetail.setTransactionAmount(request.getAmount());
             quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().subtract(request.getAmount()));
             quotaUsageDetail.setAfterBalance(newAvailableQuota);
-            quotaUsageDetail.setBusinessType("CREDIT");
+            quotaUsageDetail.setBusinessType(resolveBusinessType(request));
+            quotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
             quotaUsageDetail.setOperator(request.getReferenceId());
-            quotaUsageDetail.setRemark("取消额度预占");
-            quotaUsageDetail.setCreatedBy(request.getReferenceId());
+            quotaUsageDetail.setRemark(resolveRemark(request, "取消额度预占"));
+            quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
             response.setCustomerId(creditQuota.getCustomerId());
@@ -1572,6 +1578,38 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         response.setSuccess(true);
         response.setMessage("额度充足");
         return response;
+    }
+
+    /**
+     * 业务类型：入参优先，其次按业务系统字典兜底，最后落到 CREDIT。
+     * 报表按业务类型统计结构占比，不能全靠调用方自觉传值。
+     */
+    private String resolveBusinessType(QuotaRequestDTO request) {
+        if (request.getBusinessType() != null && !request.getBusinessType().isBlank()) {
+            return request.getBusinessType();
+        }
+        String bySystem = com.bank.creditquota.report.ReportMetrics.BUSINESS_SYSTEM_DEFAULT_TYPE
+                .get(request.getBusinessSystem());
+        return bySystem != null ? bySystem : "CREDIT";
+    }
+
+    /** 来源业务系统：未传则记 MANUAL（手工/管理端操作），保证报表可按来源分组且有空组说明 */
+    private String resolveBusinessSystem(QuotaRequestDTO request) {
+        return request.getBusinessSystem() != null && !request.getBusinessSystem().isBlank()
+                ? request.getBusinessSystem() : "MANUAL";
+    }
+
+    /** 流水创建人：调用方标识优先（演示数据传 DEMO），便于整批识别与回滚 */
+    private String resolveCreatedBy(QuotaRequestDTO request) {
+        if (request.getCreatedBy() != null && !request.getCreatedBy().isBlank()) {
+            return request.getCreatedBy();
+        }
+        return request.getReferenceId() != null && !request.getReferenceId().isBlank()
+                ? request.getReferenceId() : "system";
+    }
+
+    private String resolveRemark(QuotaRequestDTO request, String fallback) {
+        return request.getRemarks() != null && !request.getRemarks().isBlank() ? request.getRemarks() : fallback;
     }
 
     /** 有效期校验：返回 null 表示在有效期内 */

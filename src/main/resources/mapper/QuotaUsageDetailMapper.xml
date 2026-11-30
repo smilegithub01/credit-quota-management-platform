@@ -12,6 +12,7 @@
         <result property="beforeBalance" column="before_balance"/>
         <result property="afterBalance" column="after_balance"/>
         <result property="businessType" column="business_type"/>
+        <result property="businessSystem" column="business_system"/>
         <result property="businessRefNo" column="business_ref_no"/>
         <result property="operator" column="operator"/>
         <result property="transactionTime" column="transaction_time"/>
@@ -24,18 +25,18 @@
 
     <sql id="Base_Column_List">
         detail_id, quota_id, customer_id, usage_id, transaction_type, transaction_amount,
-        before_balance, after_balance, business_type, business_ref_no, operator,
+        before_balance, after_balance, business_type, business_system, business_ref_no, operator,
         transaction_time, remark, created_by, created_time, updated_by, updated_time
     </sql>
 
     <insert id="insert" parameterType="com.bank.creditquota.entity.QuotaUsageDetail">
         INSERT INTO t_quota_usage_detail (
             quota_id, customer_id, usage_id, transaction_type, transaction_amount,
-            before_balance, after_balance, business_type, business_ref_no, operator,
+            before_balance, after_balance, business_type, business_system, business_ref_no, operator,
             remark, created_by, updated_by
         ) VALUES (
             #{quotaId}, #{customerId}, #{usageId}, #{transactionType}, #{transactionAmount},
-            #{beforeBalance}, #{afterBalance}, #{businessType}, #{businessRefNo}, #{operator},
+            #{beforeBalance}, #{afterBalance}, #{businessType}, #{businessSystem}, #{businessRefNo}, #{operator},
             #{remark}, #{createdBy}, #{updatedBy}
         )
     </insert>
@@ -66,6 +67,9 @@
             </if>
             <if test="businessType != null">
                 business_type = #{businessType},
+            </if>
+            <if test="businessSystem != null">
+                business_system = #{businessSystem},
             </if>
             <if test="businessRefNo != null">
                 business_ref_no = #{businessRefNo},
@@ -133,5 +137,42 @@
         WHERE business_ref_no = #{businessRefNo} AND transaction_type = #{transactionType}
         ORDER BY detail_id DESC LIMIT 1
     </select>
+
+    <!-- ============ 演示数据（mock 业务系统）专用语句 ============ -->
+
+    <update id="updateTransactionTime">
+        UPDATE t_quota_usage_detail
+        SET transaction_time = #{transactionTime}, created_time = #{transactionTime}
+        WHERE detail_id = #{detailId}
+    </update>
+
+    <select id="countByCreatedBy" resultType="long">
+        SELECT COUNT(*) FROM t_quota_usage_detail WHERE created_by = #{createdBy}
+    </select>
+
+    <!-- 演示数据对每个额度的净占用 = 占用 - 释放，供重置时回滚 used_quota 使用 -->
+    <select id="selectNetOccupiedByQuota" resultType="java.util.Map">
+        SELECT quota_id AS quotaId,
+               SUM(CASE WHEN transaction_type = 'OCCUPY' THEN transaction_amount
+                        WHEN transaction_type = 'RELEASE' THEN -transaction_amount
+                        ELSE 0 END) AS netAmount
+        FROM t_quota_usage_detail
+        WHERE created_by = #{createdBy}
+        GROUP BY quota_id
+    </select>
+
+    <select id="selectSummaryByBusinessSystem" resultType="java.util.Map">
+        SELECT business_system AS businessSystem,
+               COUNT(*) AS eventCount,
+               SUM(CASE WHEN transaction_type = 'OCCUPY' THEN transaction_amount ELSE 0 END) AS occupyAmount
+        FROM t_quota_usage_detail
+        WHERE business_system IS NOT NULL
+        GROUP BY business_system
+        ORDER BY occupyAmount DESC
+    </select>
+
+    <delete id="deleteByCreatedBy">
+        DELETE FROM t_quota_usage_detail WHERE created_by = #{createdBy}
+    </delete>
 
 </mapper>

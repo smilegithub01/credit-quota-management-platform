@@ -119,6 +119,14 @@
         WHERE quota_id = #{quotaId}
     </update>
 
+    <!-- available_quota 为生成列，只调整 used_quota；用 GREATEST 兜底避免出现负的已用额度 -->
+    <update id="adjustUsedQuota">
+        UPDATE t_credit_quota
+        SET used_quota = GREATEST(used_quota + #{delta}, 0),
+            updated_time = NOW()
+        WHERE quota_id = #{quotaId}
+    </update>
+
     <update id="updateQuotaStatus">
         UPDATE t_credit_quota 
         SET quota_status = #{status},

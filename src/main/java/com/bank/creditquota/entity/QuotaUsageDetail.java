@@ -18,6 +18,7 @@ public class QuotaUsageDetail {
     private BigDecimal beforeBalance;      // 交易前余额
     private BigDecimal afterBalance;       // 交易后余额
     private String businessType;           // 业务类型
+    private String businessSystem;         // 来源业务系统编码（哪个系统发起占用）
     private String businessRefNo;          // 业务参考号
     private String operator;               // 操作员
     private LocalDateTime transactionTime; // 交易时间

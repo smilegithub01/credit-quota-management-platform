@@ -41,6 +41,11 @@
               </template>
             </el-menu-item>
 
+            <div class="menu-section" v-if="!collapsed"><span>报表中心</span></div>
+            <el-menu-item index="/demo">
+              <el-icon><DataBoard /></el-icon><template #title>演示数据</template>
+            </el-menu-item>
+
             <div class="menu-section" v-if="!collapsed"><span>风险监控</span></div>
             <el-menu-item index="/risk/monitor">
               <el-icon><Monitor /></el-icon><template #title>风险监控</template>
@@ -86,6 +91,8 @@
               <el-icon><DocumentChecked /></el-icon>
               <template #title>审批流程<span v-if="pendingApprovals" class="menu-badge">{{ pendingApprovals }}</span></template>
             </el-menu-item>
+            <div class="menu-section"><span>报表中心</span></div>
+            <el-menu-item index="/demo"><el-icon><DataBoard /></el-icon><template #title>演示数据</template></el-menu-item>
             <div class="menu-section"><span>风险监控</span></div>
             <el-menu-item index="/risk/monitor"><el-icon><Monitor /></el-icon><template #title>风险监控</template></el-menu-item>
             <el-menu-item index="/risk/warning">
@@ -168,6 +175,7 @@ const TITLES = {
   '/risk/monitor': '风险监控',
   '/risk/warning': '风险预警',
   '/approval': '审批流程',
+  '/demo': '演示数据',
   '/system/user': '用户管理',
   '/system/role': '角色管理',
   '/system/config': '系统配置',

@@ -32,6 +32,13 @@ public interface CreditQuotaMapper {
     
     int updateUsedQuota(@Param("quotaId") Long quotaId, 
                        @Param("amount") BigDecimal amount);
+
+    /**
+     * 只增量调整 used_quota（available_quota 是生成列，由 total - used 自动维护）。
+     * 供演示数据重置时回滚使用，delta 可为负数。
+     */
+    int adjustUsedQuota(@Param("quotaId") Long quotaId,
+                        @Param("delta") BigDecimal delta);
     
     int updateQuotaStatus(@Param("quotaId") Long quotaId, 
                          @Param("status") String status);

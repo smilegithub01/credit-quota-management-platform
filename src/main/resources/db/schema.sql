@@ -174,6 +174,7 @@ CREATE TABLE t_quota_usage_detail (
     before_balance DECIMAL(18,2) NOT NULL COMMENT '交易前余额',
     after_balance DECIMAL(18,2) NOT NULL COMMENT '交易后余额',
     business_type VARCHAR(50) COMMENT '业务类型',
+    business_system VARCHAR(64) COMMENT '来源业务系统编码',
     business_ref_no VARCHAR(100) COMMENT '业务参考号',
     operator VARCHAR(64) COMMENT '操作员',
     transaction_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '交易时间',
@@ -333,6 +334,10 @@ ALTER TABLE t_quota_usage_detail ADD COLUMN created_by VARCHAR(64) NULL COMMENT 
 ALTER TABLE t_quota_usage_detail ADD COLUMN created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间';
 ALTER TABLE t_quota_usage_detail ADD COLUMN updated_by VARCHAR(64) NULL COMMENT '更新人';
 ALTER TABLE t_quota_usage_detail ADD COLUMN updated_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间';
+
+-- P0（报表支撑）：占用流水补「来源业务系统」维度，供"哪个业务系统占得最多"类报表使用
+ALTER TABLE t_quota_usage_detail ADD COLUMN business_system VARCHAR(64) NULL COMMENT '来源业务系统编码' AFTER business_type;
+ALTER TABLE t_quota_usage_detail ADD INDEX idx_business_system (business_system);
 
 -- ============ 演示数据（主键固定，重复执行会因主键冲突被 continue-on-error 跳过） ============
 

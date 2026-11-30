@@ -14,4 +14,10 @@ public class QuotaRequestDTO {
     private String remarks;
     private String quotaLevel; // 额度层级
     private String currency;   // 币种
+    /** 来源业务系统编码，如 LOAN_SYS；报表按此维度统计占用来源 */
+    private String businessSystem;
+    /** 业务类型，如 LOAN / ACCEPTANCE / GUARANTEE */
+    private String businessType;
+    /** 调用方标识，写入流水 created_by；演示数据固定传 DEMO 便于整批回滚 */
+    private String createdBy;
 }
