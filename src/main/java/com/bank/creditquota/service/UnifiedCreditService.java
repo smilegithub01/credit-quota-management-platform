@@ -1,5 +1,6 @@
 package com.bank.creditquota.service;
 
+import com.bank.creditquota.dto.PageResult;
 import com.bank.creditquota.dto.QuotaRequestDTO;
 import com.bank.creditquota.dto.QuotaResponseDTO;
 import com.bank.creditquota.entity.*;
@@ -308,4 +309,46 @@ public interface UnifiedCreditService {
      * 获取全部审批流程
      */
     List<ApprovalProcess> getAllApprovalProcesses();
+
+    // ==================== 新增能力 ====================
+
+    /**
+     * 额度检查（详细版）：返回明确的成功/失败原因与额度快照
+     */
+    QuotaResponseDTO checkQuotaDetailed(QuotaRequestDTO request);
+
+    /**
+     * 删除客户（存在额度/授信申请/用信申请时抛出业务异常）
+     */
+    void deleteCustomer(String customerId);
+
+    /**
+     * 删除额度（存在占用或冻结时抛出业务异常）
+     */
+    void deleteQuota(Long quotaId);
+
+    /**
+     * 批量检查全部客户风险指标（超阈值自动生成预警）
+     */
+    List<RiskMonitoringIndex> checkAllRiskIndexes();
+
+    /**
+     * 客户分页查询（keyword 模糊匹配客户名/ID）
+     */
+    PageResult<CustomerInfo> pageCustomers(int pageNum, int pageSize, String keyword);
+
+    /**
+     * 额度分页查询（可按客户过滤）
+     */
+    PageResult<CreditQuota> pageQuotas(int pageNum, int pageSize, String customerId);
+
+    /**
+     * 风险预警分页查询（可按状态过滤）
+     */
+    PageResult<RiskWarning> pageRiskWarnings(int pageNum, int pageSize, String status);
+
+    /**
+     * 审批流程分页查询（可按状态过滤）
+     */
+    PageResult<ApprovalProcess> pageApprovalProcesses(int pageNum, int pageSize, String status);
 }

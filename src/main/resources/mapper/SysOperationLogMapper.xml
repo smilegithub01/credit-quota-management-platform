@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bank.creditquota.mapper.SysOperationLogMapper">
+    <resultMap id="SysOperationLogResultMap" type="com.bank.creditquota.entity.SysOperationLog">
+        <id property="logId" column="log_id"/>
+        <result property="operator" column="operator"/>
+        <result property="method" column="method"/>
+        <result property="path" column="path"/>
+        <result property="ip" column="ip"/>
+        <result property="statusCode" column="status_code"/>
+        <result property="durationMs" column="duration_ms"/>
+        <result property="createdTime" column="created_time"/>
+    </resultMap>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="logId">
+        INSERT INTO t_sys_operation_log (operator, method, path, ip, status_code, duration_ms, created_time)
+        VALUES (#{operator}, #{method}, #{path}, #{ip}, #{statusCode}, #{durationMs}, #{createdTime})
+    </insert>
+
+    <select id="selectPage" resultMap="SysOperationLogResultMap">
+        SELECT * FROM t_sys_operation_log ORDER BY log_id DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">SELECT COUNT(*) FROM t_sys_operation_log</select>
+
+    <delete id="deleteAll">DELETE FROM t_sys_operation_log</delete>
+</mapper>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bank.creditquota.mapper.SysParamConfigMapper">
+    <resultMap id="SysParamConfigResultMap" type="com.bank.creditquota.entity.SysParamConfig">
+        <id property="paramId" column="param_id"/>
+        <result property="paramGroup" column="param_group"/>
+        <result property="paramCode" column="param_code"/>
+        <result property="paramName" column="param_name"/>
+        <result property="paramValue" column="param_value"/>
+        <result property="paramDesc" column="param_desc"/>
+        <result property="dataType" column="data_type"/>
+        <result property="status" column="status"/>
+        <result property="sortOrder" column="sort_order"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdTime" column="created_time"/>
+        <result property="updatedBy" column="updated_by"/>
+        <result property="updatedTime" column="updated_time"/>
+    </resultMap>
+
+    <insert id="insert">
+        INSERT INTO t_sys_param_config (param_id, param_group, param_code, param_name, param_value,
+            param_desc, data_type, status, sort_order, created_by, created_time)
+        VALUES (#{paramId}, #{paramGroup}, #{paramCode}, #{paramName}, #{paramValue},
+            #{paramDesc}, #{dataType}, #{status}, #{sortOrder}, #{createdBy}, #{createdTime})
+    </insert>
+
+    <update id="updateById">
+        UPDATE t_sys_param_config
+        <set>
+            <if test="paramGroup != null">param_group = #{paramGroup},</if>
+            <if test="paramName != null">param_name = #{paramName},</if>
+            <if test="paramValue != null">param_value = #{paramValue},</if>
+            <if test="paramDesc != null">param_desc = #{paramDesc},</if>
+            <if test="dataType != null">data_type = #{dataType},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="sortOrder != null">sort_order = #{sortOrder},</if>
+            updated_by = #{updatedBy},
+            updated_time = NOW()
+        </set>
+        WHERE param_id = #{paramId}
+    </update>
+
+    <delete id="deleteById">DELETE FROM t_sys_param_config WHERE param_id = #{paramId}</delete>
+
+    <select id="selectById" resultMap="SysParamConfigResultMap">
+        SELECT * FROM t_sys_param_config WHERE param_id = #{paramId}
+    </select>
+
+    <select id="selectByCode" resultMap="SysParamConfigResultMap">
+        SELECT * FROM t_sys_param_config WHERE param_code = #{paramCode}
+    </select>
+
+    <select id="selectAll" resultMap="SysParamConfigResultMap">
+        SELECT * FROM t_sys_param_config ORDER BY param_group, sort_order, param_id
+    </select>
+</mapper>

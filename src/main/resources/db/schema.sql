@@ -386,3 +386,56 @@ INSERT INTO t_approval_node (node_id, process_id, node_name, node_type, assignee
 (4, 'P202611002', '部门负责人审批', 'APPROVAL', 'ROLE', 'R001', '吴强', 'COMPLETED', 'APPROVED', '同意新增综合授信1.2亿元。', '2026-11-18 10:10:00', '2026-11-19 09:30:00'),
 (5, 'P202611003', '客户经理初审', 'APPROVAL', 'USER', 'U003', '吴强', 'COMPLETED', 'APPROVED', '额度已用尽，建议冻结。', '2026-11-27 15:30:00', '2026-11-27 16:00:00'),
 (6, 'P202611003', '部门负责人审批', 'APPROVAL', 'USER', 'U001', '李峰', 'PROCESSING', 'PENDING', NULL, '2026-11-27 16:00:00', NULL);
+
+-- ==================== 系统管理模块（新增） ====================
+
+CREATE TABLE t_sys_user (
+    user_id BIGINT AUTO_INCREMENT COMMENT '用户ID',
+    username VARCHAR(64) NOT NULL COMMENT '用户名',
+    password_hash VARCHAR(255) NOT NULL COMMENT '密码哈希(PBKDF2)',
+    real_name VARCHAR(64) COMMENT '姓名',
+    email VARCHAR(128) COMMENT '邮箱',
+    phone VARCHAR(32) COMMENT '手机号',
+    status ENUM('ACTIVE', 'DISABLED') DEFAULT 'ACTIVE' COMMENT '状态',
+    last_login_time TIMESTAMP NULL COMMENT '最后登录时间',
+    created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (user_id),
+    UNIQUE KEY uk_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统用户表';
+
+CREATE TABLE t_sys_role (
+    role_id BIGINT AUTO_INCREMENT COMMENT '角色ID',
+    role_code VARCHAR(32) NOT NULL COMMENT '角色编码',
+    role_name VARCHAR(64) NOT NULL COMMENT '角色名称',
+    description VARCHAR(255) COMMENT '描述',
+    permissions VARCHAR(500) COMMENT '权限标识(逗号分隔)',
+    status ENUM('ACTIVE', 'INACTIVE') DEFAULT 'ACTIVE' COMMENT '状态',
+    created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (role_id),
+    UNIQUE KEY uk_role_code (role_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统角色表';
+
+CREATE TABLE t_sys_user_role (
+    user_id BIGINT NOT NULL COMMENT '用户ID',
+    role_id BIGINT NOT NULL COMMENT '角色ID',
+    PRIMARY KEY (user_id, role_id),
+    INDEX idx_role_id (role_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户角色关联表';
+
+CREATE TABLE t_sys_operation_log (
+    log_id BIGINT AUTO_INCREMENT COMMENT '日志ID',
+    operator VARCHAR(64) COMMENT '操作人',
+    method VARCHAR(10) COMMENT 'HTTP方法',
+    path VARCHAR(255) COMMENT '请求路径',
+    ip VARCHAR(64) COMMENT '来源IP',
+    status_code INT COMMENT '响应状态码',
+    duration_ms BIGINT COMMENT '耗时(毫秒)',
+    created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
+    PRIMARY KEY (log_id),
+    INDEX idx_operator (operator),
+    INDEX idx_created_time (created_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='操作日志表';
+
+-- 幂等支撑：业务参考号+交易类型索引（已存在时报错会被 continue-on-error 忽略）
+ALTER TABLE t_quota_usage_detail ADD INDEX idx_business_ref (business_ref_no, transaction_type);

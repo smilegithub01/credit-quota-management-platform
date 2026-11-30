@@ -142,4 +142,25 @@
         WHERE status = #{status}
         ORDER BY created_time DESC
     </select>
+
+    <select id="selectPage" resultMap="CustomerInfoResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_customer_info
+        <where>
+            <if test="keyword != null and keyword != ''">
+                (customer_name LIKE CONCAT('%', #{keyword}, '%') OR customer_id LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY created_time DESC, customer_id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM t_customer_info
+        <where>
+            <if test="keyword != null and keyword != ''">
+                (customer_name LIKE CONCAT('%', #{keyword}, '%') OR customer_id LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </select>
+
 </mapper>

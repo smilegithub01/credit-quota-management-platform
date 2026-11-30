@@ -14,4 +14,8 @@ public interface RiskWarningMapper {
     List<RiskWarning> selectByWarningType(@Param("warningType") String warningType);
     List<RiskWarning> selectByWarningStatus(@Param("warningStatus") String warningStatus);
     List<RiskWarning> selectByRiskLevel(@Param("riskLevel") String riskLevel);
+
+    List<RiskWarning> selectPage(@Param("offset") int offset, @Param("limit") int limit, @Param("status") String status);
+
+    long countPage(@Param("status") String status);
 }

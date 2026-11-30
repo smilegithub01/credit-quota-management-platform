@@ -14,4 +14,7 @@ public interface QuotaUsageDetailMapper {
     List<QuotaUsageDetail> selectByCustomerId(@Param("customerId") String customerId);
     List<QuotaUsageDetail> selectByUsageId(@Param("usageId") String usageId);
     List<QuotaUsageDetail> selectByTransactionType(@Param("transactionType") String transactionType);
+
+    QuotaUsageDetail selectByBusinessRefNoAndType(@Param("businessRefNo") String businessRefNo,
+                                                  @Param("transactionType") String transactionType);
 }

@@ -127,4 +127,11 @@
         WHERE transaction_type = #{transactionType}
         ORDER BY transaction_time DESC
     </select>
+
+    <select id="selectByBusinessRefNoAndType" resultMap="QuotaUsageDetailResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_quota_usage_detail
+        WHERE business_ref_no = #{businessRefNo} AND transaction_type = #{transactionType}
+        ORDER BY detail_id DESC LIMIT 1
+    </select>
+
 </mapper>

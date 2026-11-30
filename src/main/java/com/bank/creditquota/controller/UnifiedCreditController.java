@@ -12,7 +12,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1")
-@CrossOrigin(origins = "*")
 public class UnifiedCreditController {
 
     @Autowired
@@ -55,9 +54,15 @@ public class UnifiedCreditController {
     }
 
     @GetMapping("/customers")
-    public ResponseEntity<List<CustomerInfo>> getCustomers(
+    public ResponseEntity<Object> getCustomers(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int pageNum,
             @RequestParam(defaultValue = "10") int pageSize) {
+        if (page != null) {
+            return ResponseEntity.ok(unifiedCreditService.pageCustomers(page, size != null ? size : 10, keyword));
+        }
         List<CustomerInfo> customerList = unifiedCreditService.getAllCustomers(pageNum, pageSize);
         return ResponseEntity.ok(customerList);
     }
@@ -275,7 +280,13 @@ public class UnifiedCreditController {
     }
 
     @GetMapping("/quotas")
-    public ResponseEntity<List<CreditQuota>> getAllCreditQuotas() {
+    public ResponseEntity<Object> getAllCreditQuotas(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String customerId) {
+        if (page != null) {
+            return ResponseEntity.ok(unifiedCreditService.pageQuotas(page, size != null ? size : 10, customerId));
+        }
         return ResponseEntity.ok(unifiedCreditService.getAllCreditQuotas());
     }
 
@@ -485,7 +496,13 @@ public class UnifiedCreditController {
     }
 
     @GetMapping("/risk-warnings")
-    public ResponseEntity<List<RiskWarning>> getAllRiskWarnings() {
+    public ResponseEntity<Object> getAllRiskWarnings(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status) {
+        if (page != null) {
+            return ResponseEntity.ok(unifiedCreditService.pageRiskWarnings(page, size != null ? size : 10, status));
+        }
         return ResponseEntity.ok(unifiedCreditService.getAllRiskWarnings());
     }
 
@@ -503,7 +520,13 @@ public class UnifiedCreditController {
 
     // 审批流程接口
     @GetMapping("/approval-processes")
-    public ResponseEntity<List<ApprovalProcess>> getAllApprovalProcesses() {
+    public ResponseEntity<Object> getAllApprovalProcesses(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String status) {
+        if (page != null) {
+            return ResponseEntity.ok(unifiedCreditService.pageApprovalProcesses(page, size != null ? size : 10, status));
+        }
         return ResponseEntity.ok(unifiedCreditService.getAllApprovalProcesses());
     }
 
@@ -557,5 +580,33 @@ public class UnifiedCreditController {
     public ResponseEntity<List<ApprovalNode>> getApprovalNodesByProcessId(@PathVariable String processId) {
         List<ApprovalNode> nodes = unifiedCreditService.getApprovalNodesByProcess(processId);
         return ResponseEntity.ok(nodes);
+    }
+
+    // ==================== 新增接口 ====================
+
+    /** 额度充足性检查（详细版，返回失败原因与额度快照） */
+    @PostMapping("/quotas/check")
+    public ResponseEntity<QuotaResponseDTO> checkQuota(@RequestBody QuotaRequestDTO request) {
+        return ResponseEntity.ok(unifiedCreditService.checkQuotaDetailed(request));
+    }
+
+    /** 删除客户（存在额度/申请时返回 400 与原因） */
+    @DeleteMapping("/customers/{customerId}")
+    public ResponseEntity<com.bank.creditquota.common.ApiResponse<Void>> deleteCustomer(@PathVariable String customerId) {
+        unifiedCreditService.deleteCustomer(customerId);
+        return ResponseEntity.ok(com.bank.creditquota.common.ApiResponse.ok(null));
+    }
+
+    /** 删除额度（存在占用/冻结时返回 400 与原因） */
+    @DeleteMapping("/quotas/{quotaId}")
+    public ResponseEntity<com.bank.creditquota.common.ApiResponse<Void>> deleteQuota(@PathVariable Long quotaId) {
+        unifiedCreditService.deleteQuota(quotaId);
+        return ResponseEntity.ok(com.bank.creditquota.common.ApiResponse.ok(null));
+    }
+
+    /** 批量风险检查：全部客户指标超阈值自动生成预警 */
+    @PostMapping("/risk-check/batch")
+    public ResponseEntity<List<RiskMonitoringIndex>> checkAllRiskIndexes() {
+        return ResponseEntity.ok(unifiedCreditService.checkAllRiskIndexes());
     }
 }

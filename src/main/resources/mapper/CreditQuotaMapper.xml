@@ -168,4 +168,21 @@
         FROM t_credit_quota
         WHERE customer_id = #{customerId} AND quota_type = #{quotaType}
     </select>
+
+    <select id="selectPage" resultMap="CreditQuotaResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_credit_quota
+        <where>
+            <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+        </where>
+        ORDER BY quota_id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM t_credit_quota
+        <where>
+            <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+        </where>
+    </select>
+
 </mapper>

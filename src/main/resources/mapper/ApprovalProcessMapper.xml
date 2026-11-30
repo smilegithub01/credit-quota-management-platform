@@ -120,4 +120,21 @@
         WHERE current_assignee = #{currentAssignee}
         ORDER BY created_time DESC
     </select>
+
+    <select id="selectPage" resultMap="ApprovalProcessResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_approval_process
+        <where>
+            <if test="status != null and status != ''">process_status = #{status}</if>
+        </where>
+        ORDER BY start_time DESC, process_id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM t_approval_process
+        <where>
+            <if test="status != null and status != ''">process_status = #{status}</if>
+        </where>
+    </select>
+
 </mapper>

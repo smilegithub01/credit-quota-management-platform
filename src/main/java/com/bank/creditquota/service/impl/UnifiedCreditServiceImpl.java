@@ -349,10 +349,30 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                 return response;
             }
 
+            // 幂等控制：同一业务参考号已占用过则直接返回首次结果，不重复扣减
+            if (request.getReferenceId() != null && !request.getReferenceId().isBlank()) {
+                QuotaUsageDetail existing = quotaUsageDetailMapper.selectByBusinessRefNoAndType(
+                    request.getReferenceId(), "OCCUPY");
+                if (existing != null) {
+                    fillQuotaSnapshot(response, creditQuota);
+                    response.setSuccess(true);
+                    response.setMessage("重复请求，已返回首次占用结果");
+                    return response;
+                }
+            }
+
             // 检查额度状态
             if (!"ACTIVE".equals(creditQuota.getQuotaStatus())) {
                 response.setSuccess(false);
                 response.setMessage("额度未激活");
+                return response;
+            }
+
+            // 检查有效期
+            String validityError = checkValidity(creditQuota);
+            if (validityError != null) {
+                response.setSuccess(false);
+                response.setMessage(validityError);
                 return response;
             }
 
@@ -378,6 +398,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
             quotaUsageDetail.setTransactionType("OCCUPY");
+            quotaUsageDetail.setBusinessRefNo(request.getReferenceId());
             quotaUsageDetail.setTransactionAmount(request.getAmount());
             quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().add(request.getAmount()));
             quotaUsageDetail.setAfterBalance(newAvailableQuota);
@@ -495,10 +516,30 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                 return response;
             }
 
+            // 幂等控制：同一业务参考号已预占过则直接返回首次结果
+            if (request.getReferenceId() != null && !request.getReferenceId().isBlank()) {
+                QuotaUsageDetail existingPre = quotaUsageDetailMapper.selectByBusinessRefNoAndType(
+                    request.getReferenceId(), "PRE_OCCUPY");
+                if (existingPre != null) {
+                    fillQuotaSnapshot(response, creditQuota);
+                    response.setSuccess(true);
+                    response.setMessage("重复请求，已返回首次预占结果");
+                    return response;
+                }
+            }
+
             // 检查额度状态
             if (!"ACTIVE".equals(creditQuota.getQuotaStatus())) {
                 response.setSuccess(false);
                 response.setMessage("额度未激活");
+                return response;
+            }
+
+            // 检查有效期
+            String preValidityError = checkValidity(creditQuota);
+            if (preValidityError != null) {
+                response.setSuccess(false);
+                response.setMessage(preValidityError);
                 return response;
             }
 
@@ -524,6 +565,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
             quotaUsageDetail.setTransactionType("PRE_OCCUPY");
+            quotaUsageDetail.setBusinessRefNo(request.getReferenceId());
             quotaUsageDetail.setTransactionAmount(request.getAmount());
             quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().add(request.getAmount()));
             quotaUsageDetail.setAfterBalance(newAvailableQuota);
@@ -1194,10 +1236,45 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     @Override
     public List<RiskMonitoringIndex> checkRiskIndexesByCustomer(String customerId) {
         List<RiskMonitoringIndex> indices = riskMonitoringIndexMapper.selectByCustomerId(customerId);
-        // 根据风险等级筛选出高风险项
-        return indices.stream()
-            .filter(index -> "HIGH".equals(index.getRiskLevel()) || "CRITICAL".equals(index.getRiskLevel()))
-            .toList();
+        List<RiskWarning> existingWarnings = riskWarningMapper.selectByCustomerId(customerId);
+        List<RiskMonitoringIndex> exceeded = new java.util.ArrayList<>();
+        for (RiskMonitoringIndex index : indices) {
+            if (isExceeded(index)) {
+                exceeded.add(index);
+                ensureAutoWarning(existingWarnings, index);
+            }
+        }
+        return exceeded;
+    }
+
+    /** 指标值是否超过阈值（阈值未配置时不判定） */
+    private boolean isExceeded(RiskMonitoringIndex index) {
+        return index.getIndexValue() != null && index.getThresholdValue() != null
+            && index.getIndexValue().compareTo(index.getThresholdValue()) > 0;
+    }
+
+    /** 超阈值自动生成预警；同客户同指标已有未处理预警时不重复生成 */
+    private void ensureAutoWarning(List<RiskWarning> existingWarnings, RiskMonitoringIndex index) {
+        String warningCode = "AUTO_" + index.getIndexCode();
+        boolean duplicate = existingWarnings.stream().anyMatch(w ->
+            warningCode.equals(w.getWarningCode())
+                && ("UNHANDLED".equals(w.getWarningStatus()) || "HANDLING".equals(w.getWarningStatus())));
+        if (duplicate) {
+            return;
+        }
+        RiskWarning warning = new RiskWarning();
+        warning.setCustomerId(index.getCustomerId());
+        warning.setWarningType("CONCENTRATION".equals(index.getIndexType()) ? "CONCENTRATION" : "FINANCIAL");
+        warning.setWarningCode(warningCode);
+        warning.setWarningTitle("指标超限预警：" + index.getIndexName());
+        warning.setWarningContent("指标[" + index.getIndexName() + "]当前值 " + index.getIndexValue()
+            + " 已超过阈值 " + index.getThresholdValue() + "，请及时核查。");
+        warning.setRiskLevel(index.getRiskLevel() != null ? index.getRiskLevel() : "HIGH");
+        warning.setWarningStatus("UNHANDLED");
+        warning.setWarningDate(LocalDateTime.now());
+        warning.setCreatedBy("SYSTEM");
+        warning.setCreatedTime(LocalDateTime.now());
+        riskWarningMapper.insert(warning);
     }
 
     // 风险预警
@@ -1259,7 +1336,29 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             approvalProcess.setStartTime(LocalDateTime.now());
             approvalProcess.setProcessStatus("RUNNING");
             approvalProcess.setCreatedTime(LocalDateTime.now());
+
+            // 默认三级审批节点：经办复核 → 风控审批 → 有权审批人
+            String[][] nodeDefs = {{"经办复核", "OPERATOR"}, {"风控审批", "RISK"}, {"有权审批人", "APPROVER"}};
+            approvalProcess.setCurrentNode(nodeDefs[0][0]);
+            approvalProcess.setCurrentAssignee(nodeDefs[0][0]);
             approvalProcessMapper.insert(approvalProcess);
+
+            LocalDateTime now = LocalDateTime.now();
+            for (int i = 0; i < nodeDefs.length; i++) {
+                ApprovalNode node = new ApprovalNode();
+                node.setProcessId(processId);
+                node.setNodeName(nodeDefs[i][0]);
+                node.setNodeType("APPROVAL");
+                node.setAssigneeType("ROLE");
+                node.setAssigneeId(nodeDefs[i][1]);
+                node.setAssigneeName(nodeDefs[i][0]);
+                node.setNodeStatus(i == 0 ? "RUNNING" : "PENDING");
+                if (i == 0) {
+                    node.setStartTime(now);
+                }
+                node.setCreatedTime(now);
+                approvalNodeMapper.insert(node);
+            }
             return approvalProcess;
         } catch (Exception e) {
             log.error("Failed to create approval process", e);
@@ -1286,29 +1385,133 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
     @Override
     public ApprovalNode completeApprovalNode(Long nodeId, ApprovalNode approvalNode) {
-        try {
-            ApprovalNode node = approvalNodeMapper.selectById(nodeId);
-            if (node != null) {
-                node.setApproveResult(approvalNode.getApproveResult());
-                node.setApproveOpinion(approvalNode.getApproveOpinion());
-                node.setEndTime(LocalDateTime.now());
-                node.setNodeStatus("COMPLETED");
-                node.setUpdatedTime(LocalDateTime.now());
-                
-                // 计算处理时长（分钟）
-                if (node.getStartTime() != null) {
-                    long duration = java.time.Duration.between(node.getStartTime(), LocalDateTime.now()).toMinutes();
-                    node.setDurationMinutes((int) duration);
-                }
-                
-                approvalNodeMapper.updateById(node);
-                return node;
-            }
-            return null;
-        } catch (Exception e) {
-            log.error("Failed to complete approval node", e);
-            return null;
+        ApprovalNode node = approvalNodeMapper.selectById(nodeId);
+        if (node == null) {
+            throw new com.bank.creditquota.common.BusinessException("审批节点不存在");
         }
+        if ("COMPLETED".equals(node.getNodeStatus())) {
+            throw new com.bank.creditquota.common.BusinessException("节点已处理，请勿重复审批");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        node.setApproveResult(approvalNode.getApproveResult());
+        node.setApproveOpinion(approvalNode.getApproveOpinion());
+        node.setEndTime(now);
+        node.setNodeStatus("COMPLETED");
+        node.setUpdatedTime(now);
+        if (node.getStartTime() != null) {
+            long duration = java.time.Duration.between(node.getStartTime(), now).toMinutes();
+            node.setDurationMinutes((int) duration);
+        }
+        approvalNodeMapper.updateById(node);
+
+        // 推进审批流程：拒绝→终止；通过→下一节点或流程完成并触发业务动作
+        ApprovalProcess process = approvalProcessMapper.selectById(node.getProcessId());
+        if (process == null) {
+            return node;
+        }
+        List<ApprovalNode> nodes = new java.util.ArrayList<>(approvalNodeMapper.selectByProcessId(process.getProcessId()));
+        nodes.sort(java.util.Comparator.comparing(ApprovalNode::getNodeId));
+
+        if ("REJECTED".equals(node.getApproveResult())) {
+            process.setProcessStatus("REJECTED");
+            process.setEndTime(now);
+            for (ApprovalNode other : nodes) {
+                if ("PENDING".equals(other.getNodeStatus()) || "RUNNING".equals(other.getNodeStatus())) {
+                    other.setNodeStatus("CANCELLED");
+                    other.setUpdatedTime(now);
+                    approvalNodeMapper.updateById(other);
+                }
+            }
+            writeBackBusinessResult(process, "REJECTED");
+        } else {
+            ApprovalNode next = nodes.stream()
+                .filter(n -> "PENDING".equals(n.getNodeStatus()))
+                .findFirst().orElse(null);
+            if (next != null) {
+                next.setNodeStatus("RUNNING");
+                next.setStartTime(now);
+                next.setUpdatedTime(now);
+                approvalNodeMapper.updateById(next);
+                process.setCurrentNode(next.getNodeName());
+                process.setCurrentAssignee(next.getAssigneeName());
+            } else {
+                process.setProcessStatus("COMPLETED");
+                process.setEndTime(now);
+                writeBackBusinessResult(process, "APPROVED");
+            }
+        }
+        process.setUpdatedTime(now);
+        approvalProcessMapper.updateById(process);
+        return node;
+    }
+
+    /** 审批结束后回写业务单据状态，并按业务类型触发后续动作 */
+    private void writeBackBusinessResult(ApprovalProcess process, String result) {
+        String businessType = process.getBusinessType();
+        String businessId = process.getBusinessId();
+        if (businessId == null || businessId.isBlank()) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if ("QUOTA_CREATE".equals(businessType)) {
+            CreditApplication application = creditApplicationMapper.selectById(businessId);
+            if (application != null) {
+                application.setStatus(result);
+                application.setApproveResult(result);
+                application.setApproveDate(now);
+                application.setUpdatedTime(now);
+                creditApplicationMapper.updateById(application);
+                if ("APPROVED".equals(result)) {
+                    createQuotaFromApplication(application);
+                }
+            }
+        } else if ("QUOTA_FREEZE".equals(businessType) && "APPROVED".equals(result)) {
+            try {
+                creditQuotaMapper.updateQuotaStatus(Long.parseLong(businessId), "FROZEN");
+            } catch (NumberFormatException e) {
+                log.warn("QUOTA_FREEZE 业务ID无法解析为额度ID: {}", businessId);
+            }
+        } else if ("USAGE".equals(businessType)) {
+            UsageApplication usage = usageApplicationMapper.selectById(businessId);
+            if (usage != null) {
+                usage.setStatus(result);
+                usage.setUpdatedTime(now);
+                usageApplicationMapper.updateById(usage);
+                if ("APPROVED".equals(result) && usage.getQuotaId() != null) {
+                    CreditQuota quota = creditQuotaMapper.selectById(usage.getQuotaId());
+                    if (quota != null) {
+                        QuotaRequestDTO req = new QuotaRequestDTO();
+                        req.setCustomerId(quota.getCustomerId());
+                        req.setQuotaType(quota.getQuotaType());
+                        req.setAmount(usage.getUsageAmount());
+                        req.setReferenceId("USAGE_" + usage.getUsageId());
+                        occupyQuota(req);
+                    }
+                }
+            }
+        }
+        // QUOTA_ADJUST：流程完成后由额度管理页执行具体调整（流程本身不含调整金额）
+    }
+
+    /** 授信申请审批通过后自动创建额度 */
+    private void createQuotaFromApplication(CreditApplication application) {
+        LocalDateTime now = LocalDateTime.now();
+        CreditQuota quota = new CreditQuota();
+        quota.setCustomerId(application.getCustomerId());
+        quota.setQuotaType("CREDIT_LINE");
+        quota.setQuotaSubtype(application.getApplicationType());
+        quota.setTotalQuota(application.getApplicationAmount());
+        quota.setUsedQuota(BigDecimal.ZERO);
+        quota.setFrozenQuota(BigDecimal.ZERO);
+        quota.setAvailableQuota(application.getApplicationAmount());
+        quota.setCurrency(application.getCurrency() != null ? application.getCurrency() : "CNY");
+        quota.setQuotaLevel("CUSTOMER");
+        quota.setEffectiveDate(now);
+        quota.setExpireDate(now.plusMonths(application.getTermMonths() != null ? application.getTermMonths() : 12));
+        quota.setQuotaStatus("ACTIVE");
+        quota.setCreatedBy("SYSTEM");
+        quota.setCreatedTime(now);
+        creditQuotaMapper.insert(quota);
     }
 
     @Override
@@ -1335,5 +1538,152 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     @Override
     public List<ApprovalProcess> getAllApprovalProcesses() {
         return approvalProcessMapper.selectAll();
+    }
+
+    // ==================== 新增能力 ====================
+
+    @Override
+    public QuotaResponseDTO checkQuotaDetailed(QuotaRequestDTO request) {
+        QuotaResponseDTO response = new QuotaResponseDTO();
+        CreditQuota quota = creditQuotaMapper.selectByCustomerIdAndQuotaType(
+            request.getCustomerId(), request.getQuotaType());
+        if (quota == null) {
+            response.setSuccess(false);
+            response.setMessage("客户额度记录不存在");
+            return response;
+        }
+        fillQuotaSnapshot(response, quota);
+        if (!"ACTIVE".equals(quota.getQuotaStatus())) {
+            response.setSuccess(false);
+            response.setMessage("额度未激活（当前状态：" + quota.getQuotaStatus() + "）");
+            return response;
+        }
+        String validityError = checkValidity(quota);
+        if (validityError != null) {
+            response.setSuccess(false);
+            response.setMessage(validityError);
+            return response;
+        }
+        if (request.getAmount() != null && quota.getAvailableQuota().compareTo(request.getAmount()) < 0) {
+            response.setSuccess(false);
+            response.setMessage("额度不足，可用额度 " + quota.getAvailableQuota());
+            return response;
+        }
+        response.setSuccess(true);
+        response.setMessage("额度充足");
+        return response;
+    }
+
+    /** 有效期校验：返回 null 表示在有效期内 */
+    private String checkValidity(CreditQuota quota) {
+        LocalDateTime now = LocalDateTime.now();
+        if (quota.getEffectiveDate() != null && quota.getEffectiveDate().isAfter(now)) {
+            return "额度尚未生效";
+        }
+        if (quota.getExpireDate() != null && quota.getExpireDate().isBefore(now)) {
+            return "额度已过期";
+        }
+        return null;
+    }
+
+    /** 将额度当前快照填入响应 */
+    private void fillQuotaSnapshot(QuotaResponseDTO response, CreditQuota quota) {
+        response.setQuotaId(quota.getQuotaId());
+        response.setCustomerId(quota.getCustomerId());
+        response.setQuotaType(quota.getQuotaType());
+        response.setTotalAmount(quota.getTotalQuota());
+        response.setUsedAmount(quota.getUsedQuota());
+        response.setAvailableAmount(quota.getAvailableQuota());
+        response.setFrozenAmount(quota.getFrozenQuota());
+        response.setCurrency(quota.getCurrency());
+        response.setQuotaLevel(quota.getQuotaLevel());
+        response.setStatus(quota.getQuotaStatus());
+    }
+
+    @Override
+    public void deleteCustomer(String customerId) {
+        CustomerInfo customer = customerInfoMapper.selectById(customerId);
+        if (customer == null) {
+            throw new com.bank.creditquota.common.BusinessException("客户不存在");
+        }
+        if (!creditQuotaMapper.selectByCustomerId(customerId).isEmpty()) {
+            throw new com.bank.creditquota.common.BusinessException("客户存在额度记录，禁止删除");
+        }
+        if (!creditApplicationMapper.selectByCustomerId(customerId).isEmpty()) {
+            throw new com.bank.creditquota.common.BusinessException("客户存在授信申请，禁止删除");
+        }
+        if (!usageApplicationMapper.selectByCustomerId(customerId).isEmpty()) {
+            throw new com.bank.creditquota.common.BusinessException("客户存在用信申请，禁止删除");
+        }
+        customerInfoMapper.deleteById(customerId);
+    }
+
+    @Override
+    public void deleteQuota(Long quotaId) {
+        CreditQuota quota = creditQuotaMapper.selectById(quotaId);
+        if (quota == null) {
+            throw new com.bank.creditquota.common.BusinessException("额度不存在");
+        }
+        boolean used = quota.getUsedQuota() != null && quota.getUsedQuota().compareTo(BigDecimal.ZERO) > 0;
+        boolean frozen = quota.getFrozenQuota() != null && quota.getFrozenQuota().compareTo(BigDecimal.ZERO) > 0;
+        if (used || frozen) {
+            throw new com.bank.creditquota.common.BusinessException("额度存在占用或冻结，禁止删除");
+        }
+        creditQuotaMapper.deleteById(quotaId);
+    }
+
+    @Override
+    public List<RiskMonitoringIndex> checkAllRiskIndexes() {
+        List<RiskMonitoringIndex> all = riskMonitoringIndexMapper.selectAll();
+        java.util.Map<String, List<RiskMonitoringIndex>> byCustomer = all.stream()
+            .filter(i -> i.getCustomerId() != null)
+            .collect(java.util.stream.Collectors.groupingBy(RiskMonitoringIndex::getCustomerId));
+        List<RiskMonitoringIndex> exceeded = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String, List<RiskMonitoringIndex>> entry : byCustomer.entrySet()) {
+            List<RiskWarning> existingWarnings = riskWarningMapper.selectByCustomerId(entry.getKey());
+            for (RiskMonitoringIndex index : entry.getValue()) {
+                if (isExceeded(index)) {
+                    exceeded.add(index);
+                    ensureAutoWarning(existingWarnings, index);
+                }
+            }
+        }
+        return exceeded;
+    }
+
+    @Override
+    public com.bank.creditquota.dto.PageResult<CustomerInfo> pageCustomers(int pageNum, int pageSize, String keyword) {
+        int page = Math.max(pageNum, 1);
+        int size = Math.min(Math.max(pageSize, 1), 200);
+        long total = customerInfoMapper.countPage(keyword);
+        List<CustomerInfo> list = customerInfoMapper.selectPage((page - 1) * size, size, keyword);
+        return new com.bank.creditquota.dto.PageResult<>(list, total, page, size);
+    }
+
+    @Override
+    public com.bank.creditquota.dto.PageResult<CreditQuota> pageQuotas(int pageNum, int pageSize, String customerId) {
+        int page = Math.max(pageNum, 1);
+        int size = Math.min(Math.max(pageSize, 1), 200);
+        long total = creditQuotaMapper.countPage(customerId);
+        List<CreditQuota> list = creditQuotaMapper.selectPage((page - 1) * size, size, customerId);
+        return new com.bank.creditquota.dto.PageResult<>(list, total, page, size);
+    }
+
+    @Override
+    public com.bank.creditquota.dto.PageResult<RiskWarning> pageRiskWarnings(int pageNum, int pageSize, String status) {
+        int page = Math.max(pageNum, 1);
+        int size = Math.min(Math.max(pageSize, 1), 200);
+        long total = riskWarningMapper.countPage(status);
+        List<RiskWarning> list = riskWarningMapper.selectPage((page - 1) * size, size, status);
+        return new com.bank.creditquota.dto.PageResult<>(list, total, page, size);
+    }
+
+    @Override
+    public com.bank.creditquota.dto.PageResult<ApprovalProcess> pageApprovalProcesses(int pageNum, int pageSize, String status) {
+        int page = Math.max(pageNum, 1);
+        int size = Math.min(Math.max(pageSize, 1), 200);
+        long total = approvalProcessMapper.countPage(status);
+        List<ApprovalProcess> list = approvalProcessMapper.selectPage((page - 1) * size, size, status);
+        return new com.bank.creditquota.dto.PageResult<>(list, total, page, size);
     }
 }

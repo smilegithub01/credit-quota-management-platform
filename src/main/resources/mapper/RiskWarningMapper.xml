@@ -127,4 +127,21 @@
         WHERE risk_level = #{riskLevel}
         ORDER BY warning_date DESC
     </select>
+
+    <select id="selectPage" resultMap="RiskWarningResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_risk_warning
+        <where>
+            <if test="status != null and status != ''">warning_status = #{status}</if>
+        </where>
+        ORDER BY warning_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM t_risk_warning
+        <where>
+            <if test="status != null and status != ''">warning_status = #{status}</if>
+        </where>
+    </select>
+
 </mapper>
