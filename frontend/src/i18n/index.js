@@ -169,7 +169,8 @@ const zhCN = {
       criticalRisk: '危急风险',
       createIndex: '新建指标',
       checkAll: '全部检查',
-      check: '检查'
+      check: '检查',
+      customerName: '客户名称'
     },
     // 审批流程
     approval: {
@@ -412,7 +413,8 @@ const enUS = {
       criticalRisk: 'Critical Risk',
       createIndex: 'Create Index',
       checkAll: 'Check All',
-      check: 'Check'
+      check: 'Check',
+      customerName: 'Customer Name'
     },
     // 审批流程
     approval: {
