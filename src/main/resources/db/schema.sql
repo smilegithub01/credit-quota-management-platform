@@ -1,8 +1,8 @@
 -- 统一授信系统数据库表设计 (MySQL)
 
 -- 创建数据库
-CREATE DATABASE IF NOT EXISTS unified_credit_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE unified_credit_db;
+CREATE DATABASE IF NOT EXISTS credit_quota_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE credit_quota_db;
 
 -- 1. 客户信息表
 CREATE TABLE t_customer_info (
