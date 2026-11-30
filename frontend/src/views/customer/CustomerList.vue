@@ -74,7 +74,7 @@
         <el-table-column :label="$t('message.common.createTime')" width="160">
           <template #default="{ row }">{{ formatDateTime(row.createdTime) }}</template>
         </el-table-column>
-        <el-table-column :label="$t('message.common.operate')" width="200" fixed="right">
+        <el-table-column :label="$t('message.common.operate')" width="200">
           <template #default="{ row }">
             <el-button size="small" @click="handleView(row)">{{ $t('message.common.view') }}</el-button>
             <el-button size="small" type="primary" @click="handleEdit(row)">{{ $t('message.common.edit') }}</el-button>
