@@ -54,31 +54,31 @@
 
     <div class="table-area">
       <div class="table-wrap">
-      <el-table :data="customerList" v-loading="loading" stripe style="width: 100%; min-width: 1280px">
-        <el-table-column prop="customerId" label="客户编号" width="160" show-overflow-tooltip />
-        <el-table-column prop="customerName" :label="$t('message.customer.customerName')" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="customerType" :label="$t('message.customer.customerType')" width="110">
+      <el-table :data="customerList" v-loading="loading" stripe style="width: 100%; min-width: 1160px">
+        <el-table-column prop="customerId" label="客户编号" width="128" show-overflow-tooltip />
+        <el-table-column prop="customerName" :label="$t('message.customer.customerName')" min-width="150" show-overflow-tooltip />
+        <el-table-column prop="customerType" :label="$t('message.customer.customerType')" width="96">
           <template #default="{ row }">{{ getCustomerTypeLabel(row.customerType) }}</template>
         </el-table-column>
-        <el-table-column prop="customerLevel" :label="$t('message.customer.customerLevel')" width="100" />
-        <el-table-column prop="registeredCapital" :label="$t('message.customer.registeredCapital')" width="140" align="right">
+        <el-table-column prop="customerLevel" :label="$t('message.customer.customerLevel')" width="86" />
+        <el-table-column prop="registeredCapital" :label="$t('message.customer.registeredCapital')" width="118" align="right">
           <template #default="{ row }">¥{{ formatCurrency(row.registeredCapital) }}</template>
         </el-table-column>
-        <el-table-column prop="legalRepresentative" :label="$t('message.customer.legalRepresentative')" width="120" />
-        <el-table-column prop="phone" :label="$t('message.customer.phone')" width="130" />
-        <el-table-column prop="status" :label="$t('message.customer.status')" width="100">
+        <el-table-column prop="legalRepresentative" :label="$t('message.customer.legalRepresentative')" width="100" />
+        <el-table-column prop="phone" :label="$t('message.customer.phone')" width="118" />
+        <el-table-column prop="status" :label="$t('message.customer.status')" width="88">
           <template #default="{ row }">
             <el-tag :type="getStatusTagType(row.status)">{{ getStatusLabel(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="$t('message.common.createTime')" width="160">
+        <el-table-column :label="$t('message.common.createTime')" width="132">
           <template #default="{ row }">{{ formatDateTime(row.createdTime) }}</template>
         </el-table-column>
-        <el-table-column :label="$t('message.common.operate')" width="200">
+        <el-table-column :label="$t('message.common.operate')" width="150">
           <template #default="{ row }">
-            <el-button size="small" @click="handleView(row)">{{ $t('message.common.view') }}</el-button>
-            <el-button size="small" type="primary" @click="handleEdit(row)">{{ $t('message.common.edit') }}</el-button>
-            <el-button size="small" type="danger" @click="handleDelete(row)">{{ $t('message.common.delete') }}</el-button>
+            <el-button link type="primary" size="small" @click="handleView(row)">{{ $t('message.common.view') }}</el-button>
+            <el-button link type="primary" size="small" @click="handleEdit(row)">{{ $t('message.common.edit') }}</el-button>
+            <el-button link type="danger" size="small" @click="handleDelete(row)">{{ $t('message.common.delete') }}</el-button>
           </template>
         </el-table-column>
       </el-table>
