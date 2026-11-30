@@ -1,0 +1,43 @@
+name: Init Database Schema
+
+on:
+  workflow_dispatch:
+
+jobs:
+  init-db:
+    name: Run schema.sql on Railway
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enable SQL init, redeploy, then restore
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_ENVIRONMENT_ID: 0e9a7524-0341-43fa-85fb-d9028940aa51
+          RAILWAY_SERVICE_ID: 4368041c-f9f7-4eaf-bb6d-ffc4e35aba11
+        run: |
+          set -euo pipefail
+          if [ -z "${RAILWAY_TOKEN}" ]; then
+            echo "RAILWAY_TOKEN missing"
+            exit 1
+          fi
+          api() {
+            curl -fsS -X POST https://backboard.railway.com/graphql/v2 \
+              -H 'Content-Type: application/json' \
+              -H "Project-Access-Token: ${RAILWAY_TOKEN}" \
+              -d "$1"
+          }
+          echo "==> [1/3] Set SPRING_SQL_INIT_MODE=always"
+          r=$(api '{"query":"mutation($e:String!,$s:String!,$n:String!,$v:String!){variableUpsert(environmentId:$e,serviceId:$s,name:$n,value:$v)}","variables":{"e":"'"${RAILWAY_ENVIRONMENT_ID}"'","s":"'"${RAILWAY_SERVICE_ID}"'","n":"SPRING_SQL_INIT_MODE","v":"always"}}')
+          echo "$r"
+          echo "$r" | grep -q '"variableUpsert":true'
+
+          echo "==> [2/3] Trigger redeploy and wait for schema.sql to run"
+          r=$(api '{"query":"mutation($e:String!,$s:String!){serviceInstanceDeploy(environmentId:$e,serviceId:$s)}","variables":{"e":"'"${RAILWAY_ENVIRONMENT_ID}"'","s":"'"${RAILWAY_SERVICE_ID}"'"}}')
+          echo "$r"
+          echo "$r" | grep -q '"serviceInstanceDeploy":true'
+          sleep 150
+
+          echo "==> [3/3] Restore SPRING_SQL_INIT_MODE=never"
+          r=$(api '{"query":"mutation($e:String!,$s:String!,$n:String!,$v:String!){variableUpsert(environmentId:$e,serviceId:$s,name:$n,value:$v)}","variables":{"e":"'"${RAILWAY_ENVIRONMENT_ID}"'","s":"'"${RAILWAY_SERVICE_ID}"'","n":"SPRING_SQL_INIT_MODE","v":"never"}}')
+          echo "$r"
+          echo "$r" | grep -q '"variableUpsert":true'
+          echo "==> Done"
