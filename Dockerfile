@@ -1,29 +1,19 @@
-# 银行信贷额度管控平台 - Dockerfile
+# 银行信贷额度管控平台 - 多阶段构建
 
-# 使用Java 17作为基础镜像
-FROM openjdk:17-jdk-slim
-
-# 设置工作目录
+FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /app
 
-# 复制Maven构建文件
+# 先复制 pom 并预下载依赖，利用 Docker 层缓存
 COPY pom.xml .
+RUN mvn -B -q dependency:go-offline
 
-# 复制源代码
 COPY src ./src
+RUN mvn -B -q clean package -DskipTests
 
-# 安装Maven（如果基础镜像没有）
-RUN apt-get update && apt-get install -y maven && \
-    apt-get clean && rm -rf /var/lib/apt/lists/*
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+COPY --from=build /app/target/credit-quota-management-platform-1.0.0.jar app.jar
 
-# 构建应用
-RUN mvn clean package -DskipTests
-
-# 复制构建好的JAR文件
-RUN mv target/credit-quota-management-platform-1.0.0.jar app.jar
-
-# 暴露端口
+ENV TZ=Asia/Shanghai
 EXPOSE 8080
-
-# 启动应用
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
