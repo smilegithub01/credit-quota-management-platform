@@ -333,3 +333,56 @@ ALTER TABLE t_quota_usage_detail ADD COLUMN created_by VARCHAR(64) NULL COMMENT 
 ALTER TABLE t_quota_usage_detail ADD COLUMN created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间';
 ALTER TABLE t_quota_usage_detail ADD COLUMN updated_by VARCHAR(64) NULL COMMENT '更新人';
 ALTER TABLE t_quota_usage_detail ADD COLUMN updated_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间';
+
+-- ============ 演示数据（主键固定，重复执行会因主键冲突被 continue-on-error 跳过） ============
+
+-- 客户信息
+INSERT INTO t_customer_info (customer_id, customer_name, customer_type, customer_level, business_license_no, registered_capital, registered_date, legal_representative, industry_type, province, city, address, phone, status, created_by) VALUES
+('CUST0001', '华东建设集团有限公司', 'ENTERPRISE', 'A', '91310000MA1FL00101', 500000000.00, '2005-03-18', '张建国', '建筑装饰', '上海市', '上海市', '浦东新区世纪大道100号', '021-58880001', 'NORMAL', 'admin'),
+('CUST0002', '恒远科技股份有限公司', 'ENTERPRISE', 'S', '91440300MA5F00202', 800000000.00, '2010-07-09', '李明远', '信息技术', '广东省', '深圳市', '南山区科技园南区8栋', '0755-86660002', 'NORMAL', 'admin'),
+('CUST0003', '中原能源投资有限公司', 'ENTERPRISE', 'B', '91410100MA4F00303', 300000000.00, '2008-11-25', '赵宏伟', '能源投资', '河南省', '郑州市', '郑东新区商务外环路12号', '0371-66880003', 'NORMAL', 'admin'),
+('CUST0004', '杭州市民政局', 'GOVERNMENT', 'A', '11330100002400404', NULL, NULL, '陈志强', '公共管理', '浙江省', '杭州市', '解放东路18号', '0571-87000004', 'NORMAL', 'admin'),
+('CUST0005', '汇通融资租赁有限公司', 'FINANCIAL', 'B', '91120100MA0F00505', 1000000000.00, '2012-05-16', '孙丽华', '融资租赁', '天津市', '天津市', '和平区南京路189号', '022-58000005', 'NORMAL', 'admin'),
+('CUST0006', '王海燕', 'INDIVIDUAL', 'C', NULL, NULL, NULL, '王海燕', '个人经营', '江苏省', '南京市', '鼓楼区中山北路66号', '025-83000006', 'NORMAL', 'admin');
+
+-- 授信额度
+INSERT INTO t_credit_quota (quota_id, customer_id, quota_type, quota_subtype, total_quota, used_quota, frozen_quota, currency, quota_level, effective_date, expire_date, quota_status, guarantee_info, risk_control_measures, quota_manager, created_by) VALUES
+(1, 'CUST0001', 'CREDIT_LINE', '综合授信', 80000000.00, 32000000.00, 2000000.00, 'CNY', 'CUSTOMER', '2026-01-01', '2026-12-31', 'ACTIVE', '房产抵押 + 集团担保', '单笔用信不超过总额度30%，按月监测', '李峰', 'admin'),
+(2, 'CUST0002', 'CREDIT_LINE', '综合授信', 120000000.00, 45000000.00, 0.00, 'CNY', 'CUSTOMER', '2026-01-01', '2027-12-31', 'ACTIVE', '信用 + 股权质押', '季度财报复核，关注研发投入', '周敏', 'admin'),
+(3, 'CUST0002', 'TRADE_FINANCE', '贸易融资', 30000000.00, 8000000.00, 1000000.00, 'CNY', 'PRODUCT', '2026-02-01', '2026-12-31', 'ACTIVE', '应收账款质押', '贸易背景真实性核查', '周敏', 'admin'),
+(4, 'CUST0003', 'WORKING_CAPITAL', '流动资金', 50000000.00, 42000000.00, 0.00, 'CNY', 'CUSTOMER', '2026-01-15', '2026-12-31', 'ACTIVE', '土地厂房抵押', '资金用途受托支付', '吴强', 'admin'),
+(5, 'CUST0004', 'CREDIT_LINE', '综合授信', 20000000.00, 5000000.00, 0.00, 'CNY', 'CUSTOMER', '2026-01-01', '2026-12-31', 'ACTIVE', '财政预算安排', '专款专用，按项目进度提款', '郑丽', 'admin'),
+(6, 'CUST0005', 'GUARANTEE_QUOTA', '担保额度', 60000000.00, 18000000.00, 3000000.00, 'CNY', 'CUSTOMER', '2026-01-01', '2026-12-31', 'ACTIVE', '保证金 + 连带责任担保', '担保集中度不超过净资产30%', '冯涛', 'admin'),
+(7, 'CUST0001', 'FIXED_ASSET_LOAN', '固定资产贷款', 40000000.00, 40000000.00, 0.00, 'CNY', 'PRODUCT', '2025-06-01', '2026-05-31', 'FROZEN', '在建工程抵押', '额度已用尽，暂停新增', '李峰', 'admin'),
+(8, 'CUST0006', 'CREDIT_LINE', '个人经营贷', 1000000.00, 200000.00, 0.00, 'CNY', 'CUSTOMER', '2026-03-01', '2027-02-28', 'ACTIVE', '房产抵押', '按月还款监测', '何静', 'admin');
+
+-- 风险监控指标
+INSERT INTO t_risk_monitoring_index (index_id, customer_id, index_type, index_code, index_name, index_value, index_unit, threshold_value, risk_level, calc_date, calc_method, data_source, created_by) VALUES
+(1, 'CUST0001', 'CREDIT', 'DEBT_RATIO', '资产负债率', 68.5000, '%', 70.0000, 'MEDIUM', '2026-11-25', '负债总额/资产总额', '2026年三季度财报', 'system'),
+(2, 'CUST0002', 'CREDIT', 'CREDIT_SCORE', '内部信用评分', 82.0000, '分', 60.0000, 'LOW', '2026-11-25', '评级模型计算', '征信系统', 'system'),
+(3, 'CUST0002', 'OPERATION', 'CASH_FLOW_RATIO', '经营现金流覆盖率', 1.3500, '倍', 1.0000, 'LOW', '2026-11-25', '经营现金净流量/到期债务', '2026年三季度财报', 'system'),
+(4, 'CUST0003', 'OPERATION', 'NET_PROFIT_GROWTH', '净利润增长率', -18.6000, '%', 0.0000, 'HIGH', '2026-11-25', '本期净利润/上年同期-1', '2026年三季度财报', 'system'),
+(5, 'CUST0005', 'CONCENTRATION', 'GUARANTEE_RATIO', '担保集中度', 29.8000, '%', 30.0000, 'MEDIUM', '2026-11-25', '担保余额/净资产', '监管报表', 'system'),
+(6, 'CUST0004', 'CREDIT', 'QUOTA_USAGE_RATE', '额度使用率', 25.0000, '%', 80.0000, 'LOW', '2026-11-25', '已用额度/总额度', '额度系统', 'system');
+
+-- 风险预警
+INSERT INTO t_risk_warning (warning_id, customer_id, warning_type, warning_code, warning_title, warning_content, risk_level, warning_status, handler, handle_time, handle_result, warning_date, created_by) VALUES
+(1, 'CUST0003', 'FINANCIAL', 'WARN_FIN_001', '净利润连续下滑', '中原能源投资连续两个季度净利润同比下滑超过15%，需关注偿债能力变化。', 'HIGH', 'HANDLING', '吴强', NULL, NULL, '2026-11-20 09:30:00', 'system'),
+(2, 'CUST0001', 'PLEDGE', 'WARN_PLG_002', '抵押物价值下降', '用于授信的房产抵押物评估价值较年初下降8%，覆盖率接近预警线。', 'MEDIUM', 'UNHANDLED', NULL, NULL, NULL, '2026-11-24 14:10:00', 'system'),
+(3, 'CUST0006', 'OVERDUE', 'WARN_OVD_003', '还款日临近', '个人经营贷客户王海燕本期还款日临近，账户余额不足。', 'LOW', 'UNHANDLED', NULL, NULL, NULL, '2026-11-28 08:00:00', 'system'),
+(4, 'CUST0005', 'CONCENTRATION', 'WARN_CON_004', '担保集中度接近阈值', '担保余额占净资产比例达到29.8%，接近30%监管阈值。', 'MEDIUM', 'HANDLED', '冯涛', '2026-11-26 16:40:00', '已要求客户压降担保余额并补充保证金。', '2026-11-22 10:05:00', 'system');
+
+-- 审批流程
+INSERT INTO t_approval_process (process_id, business_type, business_id, process_definition_id, process_name, current_node, current_assignee, process_status, priority, start_time, created_by) VALUES
+('P202611001', 'QUOTA_ADJUST', 'Q1', 'PROC_QUOTA_ADJUST', '华东建设额度调整审批', '风控复核', '周敏', 'RUNNING', 'HIGH', '2026-11-25 10:20:00', '李峰'),
+('P202611002', 'QUOTA_CREATE', 'Q2', 'PROC_QUOTA_CREATE', '恒远科技新增授信审批', '已完成', NULL, 'COMPLETED', 'NORMAL', '2026-11-18 09:00:00', '周敏'),
+('P202611003', 'QUOTA_FREEZE', 'Q7', 'PROC_QUOTA_FREEZE', '华东建设固定资产贷款额度冻结', '部门负责人审批', '李峰', 'RUNNING', 'URGENT', '2026-11-27 15:30:00', '吴强');
+
+-- 审批节点
+INSERT INTO t_approval_node (node_id, process_id, node_name, node_type, assignee_type, assignee_id, assignee_name, node_status, approve_result, approve_opinion, start_time, end_time) VALUES
+(1, 'P202611001', '客户经理初审', 'APPROVAL', 'USER', 'U001', '李峰', 'COMPLETED', 'APPROVED', '资料齐全，同意调整。', '2026-11-25 10:20:00', '2026-11-25 11:05:00'),
+(2, 'P202611001', '风控复核', 'APPROVAL', 'USER', 'U002', '周敏', 'PROCESSING', 'PENDING', NULL, '2026-11-25 11:05:00', NULL),
+(3, 'P202611002', '客户经理初审', 'APPROVAL', 'USER', 'U002', '周敏', 'COMPLETED', 'APPROVED', '客户资质良好，建议授信。', '2026-11-18 09:00:00', '2026-11-18 10:10:00'),
+(4, 'P202611002', '部门负责人审批', 'APPROVAL', 'ROLE', 'R001', '吴强', 'COMPLETED', 'APPROVED', '同意新增综合授信1.2亿元。', '2026-11-18 10:10:00', '2026-11-19 09:30:00'),
+(5, 'P202611003', '客户经理初审', 'APPROVAL', 'USER', 'U003', '吴强', 'COMPLETED', 'APPROVED', '额度已用尽，建议冻结。', '2026-11-27 15:30:00', '2026-11-27 16:00:00'),
+(6, 'P202611003', '部门负责人审批', 'APPROVAL', 'USER', 'U001', '李峰', 'PROCESSING', 'PENDING', NULL, '2026-11-27 16:00:00', NULL);
