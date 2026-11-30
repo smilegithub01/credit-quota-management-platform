@@ -274,6 +274,11 @@ public class UnifiedCreditController {
         return ResponseEntity.ok(creditQuotas);
     }
 
+    @GetMapping("/quotas")
+    public ResponseEntity<List<CreditQuota>> getAllCreditQuotas() {
+        return ResponseEntity.ok(unifiedCreditService.getAllCreditQuotas());
+    }
+
     // 额度使用明细接口
     @PostMapping("/quotas/{quotaId}/usage-details")
     public ResponseEntity<QuotaUsageDetail> createQuotaUsageDetail(
@@ -474,6 +479,16 @@ public class UnifiedCreditController {
         return ResponseEntity.ok(warnings);
     }
 
+    @GetMapping("/risk-indexes")
+    public ResponseEntity<List<RiskMonitoringIndex>> getAllRiskIndexes() {
+        return ResponseEntity.ok(unifiedCreditService.getAllRiskMonitoringIndexes());
+    }
+
+    @GetMapping("/risk-warnings")
+    public ResponseEntity<List<RiskWarning>> getAllRiskWarnings() {
+        return ResponseEntity.ok(unifiedCreditService.getAllRiskWarnings());
+    }
+
     @PutMapping("/risk-warnings/{warningId}/handle")
     public ResponseEntity<RiskWarning> handleRiskWarning(
             @PathVariable Long warningId,
@@ -487,6 +502,11 @@ public class UnifiedCreditController {
     }
 
     // 审批流程接口
+    @GetMapping("/approval-processes")
+    public ResponseEntity<List<ApprovalProcess>> getAllApprovalProcesses() {
+        return ResponseEntity.ok(unifiedCreditService.getAllApprovalProcesses());
+    }
+
     @PostMapping("/approval-processes")
     public ResponseEntity<ApprovalProcess> createApprovalProcess(@RequestBody ApprovalProcess approvalProcess) {
         ApprovalProcess result = unifiedCreditService.createApprovalProcess(approvalProcess);

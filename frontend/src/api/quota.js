@@ -2,19 +2,23 @@ import request from '@/utils/request'
 
 // 额度管理相关API
 
+const toPageResult = (response) => {
+  const list = Array.isArray(response.data) ? response.data : []
+  return { code: 200, message: 'success', data: { list, total: list.length } }
+}
+
 // 获取额度列表
-export function getQuotaList(params) {
-  return request({
-    url: '/credit-quota',
-    method: 'get',
-    params
-  })
+export async function getQuotaList(params) {
+  const customerId = params && params.customerId
+  const url = customerId ? `/customers/${customerId}/quotas` : '/quotas'
+  const response = await request({ url, method: 'get', params })
+  return toPageResult(response)
 }
 
 // 根据客户ID获取额度
 export function getQuotaByCustomer(customerId) {
   return request({
-    url: `/credit-quota/customer/${customerId}`,
+    url: `/customers/${customerId}/quotas`,
     method: 'get'
   })
 }
@@ -22,7 +26,7 @@ export function getQuotaByCustomer(customerId) {
 // 获取单个额度信息
 export function getQuotaById(quotaId) {
   return request({
-    url: `/credit-quota/${quotaId}`,
+    url: `/quotas/${quotaId}`,
     method: 'get'
   })
 }
@@ -30,7 +34,7 @@ export function getQuotaById(quotaId) {
 // 创建额度
 export function createQuota(data) {
   return request({
-    url: '/credit-quota',
+    url: `/customers/${data.customerId}/quotas`,
     method: 'post',
     data
   })
@@ -39,25 +43,25 @@ export function createQuota(data) {
 // 更新额度
 export function updateQuota(data) {
   return request({
-    url: '/credit-quota',
+    url: `/quotas/${data.quotaId}`,
     method: 'put',
     data
   })
 }
 
 // 检查额度是否充足
-export function checkQuota(params) {
+export function checkQuota(data) {
   return request({
-    url: '/credit-quota/check',
+    url: '/quotas/check',
     method: 'post',
-    params
+    data
   })
 }
 
 // 占用额度
 export function occupyQuota(data) {
   return request({
-    url: '/credit-quota/occupy',
+    url: `/quotas/${data.quotaId}/occupy`,
     method: 'post',
     data
   })
@@ -66,7 +70,7 @@ export function occupyQuota(data) {
 // 释放额度
 export function releaseQuota(data) {
   return request({
-    url: '/credit-quota/release',
+    url: `/quotas/${data.quotaId}/release`,
     method: 'post',
     data
   })
@@ -75,7 +79,7 @@ export function releaseQuota(data) {
 // 冻结额度
 export function freezeQuota(data) {
   return request({
-    url: '/credit-quota/freeze',
+    url: `/quotas/${data.quotaId}/freeze`,
     method: 'post',
     data
   })
@@ -84,7 +88,7 @@ export function freezeQuota(data) {
 // 解冻额度
 export function unfreezeQuota(data) {
   return request({
-    url: '/credit-quota/unfreeze',
+    url: `/quotas/${data.quotaId}/unfreeze`,
     method: 'post',
     data
   })
@@ -93,7 +97,7 @@ export function unfreezeQuota(data) {
 // 启用额度
 export function enableQuota(data) {
   return request({
-    url: '/credit-quota/enable',
+    url: `/quotas/${data.quotaId}/enable`,
     method: 'post',
     data
   })
@@ -102,7 +106,7 @@ export function enableQuota(data) {
 // 停用额度
 export function disableQuota(data) {
   return request({
-    url: '/credit-quota/disable',
+    url: `/quotas/${data.quotaId}/disable`,
     method: 'post',
     data
   })
@@ -111,7 +115,7 @@ export function disableQuota(data) {
 // 额度调整
 export function adjustQuota(data) {
   return request({
-    url: '/credit-quota/adjust',
+    url: `/quotas/${data.quotaId}/adjust`,
     method: 'post',
     data
   })
@@ -120,7 +124,7 @@ export function adjustQuota(data) {
 // 集团额度分配
 export function distributeGroupQuota(data) {
   return request({
-    url: '/credit-quota/distribute-group',
+    url: `/quotas/${data.quotaId}/distribute`,
     method: 'post',
     data
   })
@@ -129,7 +133,7 @@ export function distributeGroupQuota(data) {
 // 额度预占
 export function preOccupyQuota(data) {
   return request({
-    url: '/credit-quota/pre-occupy',
+    url: `/quotas/${data.quotaId}/pre-occupy`,
     method: 'post',
     data
   })
@@ -138,7 +142,7 @@ export function preOccupyQuota(data) {
 // 取消预占
 export function cancelPreOccupyQuota(data) {
   return request({
-    url: '/credit-quota/cancel-pre-occupy',
+    url: `/quotas/${data.quotaId}/cancel-pre-occupy`,
     method: 'post',
     data
   })

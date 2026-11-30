@@ -287,4 +287,25 @@ public interface UnifiedCreditService {
      * 记录额度使用明细
      */
     QuotaUsageDetail recordQuotaUsageDetail(QuotaUsageDetail quotaUsageDetail);
+
+    // 列表查询
+    /**
+     * 获取全部额度
+     */
+    List<CreditQuota> getAllCreditQuotas();
+
+    /**
+     * 获取全部风险监控指标
+     */
+    List<RiskMonitoringIndex> getAllRiskMonitoringIndexes();
+
+    /**
+     * 获取全部风险预警
+     */
+    List<RiskWarning> getAllRiskWarnings();
+
+    /**
+     * 获取全部审批流程
+     */
+    List<ApprovalProcess> getAllApprovalProcesses();
 }
