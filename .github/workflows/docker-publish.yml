@@ -36,3 +36,27 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository }}:latest
             ghcr.io/${{ github.repository }}:${{ github.sha }}
+
+      - name: Trigger Railway redeploy
+        if: github.ref == 'refs/heads/main'
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_ENVIRONMENT_ID: 0e9a7524-0341-43fa-85fb-d9028940aa51
+          RAILWAY_SERVICE_ID: 4368041c-f9f7-4eaf-bb6d-ffc4e35aba11
+        run: |
+          set -euo pipefail
+          if [ -z "${RAILWAY_TOKEN}" ]; then
+            echo "RAILWAY_TOKEN is not configured; skipping Railway redeploy."
+            exit 0
+          fi
+          body='{"query":"mutation($e:String!,$s:String!){ serviceInstanceDeploy(environmentId:$e, serviceId:$s) }","variables":{"e":"'"${RAILWAY_ENVIRONMENT_ID}"'","s":"'"${RAILWAY_SERVICE_ID}"'"}}'
+          call() {
+            curl -fsS -X POST https://backboard.railway.com/graphql/v2 \
+              -H 'Content-Type: application/json' -H "$1" -d "$body"
+          }
+          resp=$(call "Project-Access-Token: ${RAILWAY_TOKEN}") || resp=''
+          if ! grep -q '"serviceInstanceDeploy":true' <<<"$resp"; then
+            resp=$(call "Authorization: Bearer ${RAILWAY_TOKEN}") || resp=''
+          fi
+          echo "$resp"
+          grep -q '"serviceInstanceDeploy":true' <<<"$resp"
