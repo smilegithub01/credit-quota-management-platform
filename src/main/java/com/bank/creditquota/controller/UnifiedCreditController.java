@@ -280,9 +280,9 @@ public class UnifiedCreditController {
             @PathVariable Long quotaId,
             @RequestBody QuotaUsageDetail quotaUsageDetail) {
         quotaUsageDetail.setQuotaId(quotaId);
-        boolean result = unifiedCreditService.createQuotaUsageDetail(quotaUsageDetail);
-        if (result) {
-            return ResponseEntity.ok(quotaUsageDetail);
+        QuotaUsageDetail result = unifiedCreditService.createQuotaUsageDetail(quotaUsageDetail);
+        if (result != null) {
+            return ResponseEntity.ok(result);
         } else {
             return ResponseEntity.badRequest().build();
         }
