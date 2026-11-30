@@ -10,6 +10,7 @@ const zhCN = {
       confirm: '确认',
       delete: '删除',
       edit: '编辑',
+      view: '查看',
       add: '新增',
       search: '搜索',
       reset: '重置',
@@ -112,7 +113,13 @@ const zhCN = {
       expired: '已过期',
       group: '集团',
       customerLevel: '客户',
-      product: '产品'
+      product: '产品',
+      occupy: '占用',
+      release: '释放',
+      freeze: '冻结',
+      unfreeze: '解冻',
+      enable: '启用',
+      disable: '停用'
     },
     // 风险管理
     risk: {
@@ -215,6 +222,7 @@ const enUS = {
       confirm: 'Confirm',
       delete: 'Delete',
       edit: 'Edit',
+      view: 'View',
       add: 'Add',
       search: 'Search',
       reset: 'Reset',
@@ -317,7 +325,13 @@ const enUS = {
       expired: 'Expired',
       group: 'Group',
       customerLevel: 'Customer',
-      product: 'Product'
+      product: 'Product',
+      occupy: 'Occupy',
+      release: 'Release',
+      freeze: 'Freeze',
+      unfreeze: 'Unfreeze',
+      enable: 'Enable',
+      disable: 'Disable'
     },
     // 风险管理
     risk: {

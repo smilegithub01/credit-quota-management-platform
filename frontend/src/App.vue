@@ -1,4 +1,5 @@
 <template>
+  <el-config-provider :locale="zhCn">
   <div id="app">
     <!-- 登录页：裸页，不带导航 -->
     <router-view v-if="isLoginPage" />
@@ -127,6 +128,7 @@
       </el-container>
     </el-container>
   </div>
+  </el-config-provider>
 </template>
 
 <script>
@@ -134,6 +136,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { ElMessage } from 'element-plus'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 
 const TITLES = {
   '/dashboard': '仪表盘',
@@ -186,7 +189,7 @@ export default {
         router.push('/login')
       }
     }
-    return { collapsed, drawerVisible, isMobile, isLoginPage, activeMenu, pageTitle, username, userInitial, onMenuButton, handleCommand }
+    return { zhCn, collapsed, drawerVisible, isMobile, isLoginPage, activeMenu, pageTitle, username, userInitial, onMenuButton, handleCommand }
   }
 }
 </script>

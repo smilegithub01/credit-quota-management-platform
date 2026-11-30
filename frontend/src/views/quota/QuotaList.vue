@@ -13,10 +13,18 @@
           </el-col>
           <el-col :xs="24" :sm="12" :md="6">
             <el-form-item :label="$t('message.quota.quotaType')">
-              <el-input 
-                v-model="searchForm.quotaType" 
-                :placeholder="$t('message.common.pleaseInput') + $t('message.quota.quotaType')" 
-              />
+              <el-select
+                v-model="searchForm.quotaType"
+                :placeholder="$t('message.common.pleaseSelect') + $t('message.quota.quotaType')"
+                clearable
+              >
+                <el-option
+                  v-for="item in quotaTypeOptions"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value"
+                />
+              </el-select>
             </el-form-item>
           </el-col>
           <el-col :xs="24" :sm="12" :md="6">
@@ -66,18 +74,22 @@
       >
         <el-table-column prop="quotaId" :label="$t('message.quota.quotaList') + 'ID'" width="110" />
         <el-table-column prop="customerId" :label="$t('message.quota.customer')" min-width="140" show-overflow-tooltip />
-        <el-table-column prop="quotaType" :label="$t('message.quota.quotaType')" width="110" />
-        <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" width="140" show-overflow-tooltip>
+        <el-table-column prop="quotaType" :label="$t('message.quota.quotaType')" min-width="130">
+          <template #default="{ row }">
+            {{ getQuotaTypeLabel(row.quotaType) }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" width="140" align="right" show-overflow-tooltip>
           <template #default="{ row }">
             ¥{{ formatCurrency(row.totalQuota) }}
           </template>
         </el-table-column>
-        <el-table-column prop="usedQuota" :label="$t('message.quota.usedQuota')" width="140" show-overflow-tooltip>
+        <el-table-column prop="usedQuota" :label="$t('message.quota.usedQuota')" width="140" align="right" show-overflow-tooltip>
           <template #default="{ row }">
             ¥{{ formatCurrency(row.usedQuota) }}
           </template>
         </el-table-column>
-        <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="140" show-overflow-tooltip>
+        <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="140" align="right" show-overflow-tooltip>
           <template #default="{ row }">
             ¥{{ formatCurrency(row.availableQuota) }}
           </template>
@@ -130,7 +142,7 @@
       <div v-if="detailRow" class="detail-container">
         <div class="detail-item"><span class="detail-label">额度ID</span><span class="detail-value">{{ detailRow.quotaId }}</span></div>
         <div class="detail-item"><span class="detail-label">客户</span><span class="detail-value">{{ detailRow.customerId }}</span></div>
-        <div class="detail-item"><span class="detail-label">额度类型</span><span class="detail-value">{{ detailRow.quotaType }}</span></div>
+        <div class="detail-item"><span class="detail-label">额度类型</span><span class="detail-value">{{ getQuotaTypeLabel(detailRow.quotaType) }}</span></div>
         <div class="detail-item"><span class="detail-label">总额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.totalQuota) }}</span></div>
         <div class="detail-item"><span class="detail-label">已用额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.usedQuota) }}</span></div>
         <div class="detail-item"><span class="detail-label">可用额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.availableQuota) }}</span></div>
@@ -179,6 +191,15 @@ export default {
       total: 0
     })
     
+    // 额度类型选项（字典映射：后端枚举码 -> 中文名）
+    const quotaTypeOptions = [
+      { value: 'CREDIT_LINE', label: '综合授信' },
+      { value: 'TRADE_FINANCE', label: '贸易融资' },
+      { value: 'WORKING_CAPITAL', label: '流动资金贷款' },
+      { value: 'GUARANTEE_QUOTA', label: '担保额度' },
+      { value: 'FIXED_ASSET_LOAN', label: '固定资产贷款' }
+    ]
+
     // 额度状态选项
     const quotaStatusOptions = [
       { value: 'ACTIVE', label: '激活' },
@@ -291,6 +312,12 @@ export default {
       getQuotaListData()
     }
     
+    // 获取额度类型中文标签（未知编码原样展示，不截断）
+    const getQuotaTypeLabel = (type) => {
+      const option = quotaTypeOptions.find(item => item.value === type)
+      return option ? option.label : type
+    }
+
     // 获取额度层级标签
     const getQuotaLevelLabel = (level) => {
       const option = quotaLevelOptions.find(item => item.value === level)
@@ -335,6 +362,7 @@ export default {
       detailRow,
       loading,
       pagination,
+      quotaTypeOptions,
       quotaStatusOptions,
       quotaLevelOptions,
       handleSearch,
@@ -346,6 +374,7 @@ export default {
       handleExport,
       handleSizeChange,
       handleCurrentChange,
+      getQuotaTypeLabel,
       getQuotaLevelLabel,
       getStatusTagType,
       getStatusLabel,
