@@ -1,88 +1,167 @@
-// 设计系统 Token：金融级科技蓝，严谨、克制
-// 主色
-$primary-color: #0052d9;
-$primary-light: #e6eefc;
-$primary-dark: #003a9e;
+// ═══════════════════════════════════════════════════════════
+//  Ledger Design System — 银行信贷额度管控平台
+//  美学方向：账簿式克制 · 精确 · 可信赖
+//  原则：细分隔线 > 阴影；单一强调色；数字等宽对齐；信息密度优先
+// ═══════════════════════════════════════════════════════════
 
-// 语义色
-$success-color: #00b42a;
-$warning-color: #ff7d00;
-$danger-color: #f53f3f;
-$info-color: #165dff;
+// ── SCSS 变量（编译期）─────────────────────────────────────
+// 品牌／主色：深海军蓝，非默认科技蓝
+$brand-900: #14283f;
+$brand-800: #1b3553;
+$brand-700: #224266;  // 主交互色
+$brand-600: #2c5480;
+$brand-500: #3d6a9c;
+$brand-200: #b9cde2;
+$brand-100: #dde8f3;
+$brand-50:  #eef4fa;
 
-// 背景色
-$body-bg: #f4f7fc;
-$card-bg: #ffffff;
-$border-color: #e5e6eb;
-$sidebar-bg: #1d2129;
-$sidebar-text: #c9cdd4;
+$primary-color: $brand-700;
+$primary-light: $brand-50;
+$primary-dark:  $brand-900;
 
-// 文字颜色
-$text-primary: #1d2129;
-$text-regular: #4e5969;
-$text-secondary: #86909c;
-$text-placeholder: #c9cdd4;
+// 语义色：克制、经 WCAG AA 校验
+$success-color: #1f7a4d;   // 深绿，白字 5.1:1
+$warning-color: #a86413;   // 琥珀棕，白字 4.6:1
+$danger-color:  #b3261e;   // 账簿红，白字 5.9:1
+$info-color:    $brand-600;
 
-// 边框
-$border-radius-base: 4px;
-$border-radius-card: 6px;
-$border-radius-small: 4px;
-$border-radius-large: 6px;
+// 中性石板——整体偏冷，不用纯黑纯白
+$ink-900: #16212e;   // 主文字
+$ink-700: #35445a;   // 次要文字
+$ink-500: #5c6b7f;   // 辅助文字
+$ink-400: #8694a7;   // 占位
+$ink-300: #aab6c5;
 
-// 阴影（极克制）
-$box-shadow-base: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
-$box-shadow-dark: 0 4px 16px 0 rgba(0, 0, 0, 0.08);
-$box-shadow-light: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
+$paper-0:   #ffffff;   // 卡片面
+$paper-50:  #f7f9fb;   // 页面底
+$paper-100: #f1f4f8;   // 分层底
+$paper-200: #e7ecf2;   // 分隔线
+$paper-300: #d8e0ea;   // 边框
 
-// 间距
-$spacing-xs: 4px;
-$spacing-sm: 8px;
-$spacing-md: 16px;
-$spacing-lg: 24px;
-$spacing-xl: 32px;
+$body-bg:      $paper-50;
+$card-bg:      $paper-0;
+$border-color: $paper-200;
+$sidebar-bg:   $brand-900;
+$sidebar-text: #b9c7d8;
 
-// 宽度
-$sidebar-width: 220px;
+$text-primary:   $ink-900;
+$text-regular:   $ink-700;
+$text-secondary: $ink-500;
+$text-placeholder: $ink-400;
+
+// 圆角：克制
+$radius-xs: 3px;
+$radius-sm: 5px;
+$radius-md: 8px;
+$radius-lg: 12px;
+$border-radius-base: $radius-sm;
+$border-radius-card: $radius-md;
+$border-radius-small: $radius-xs;
+$border-radius-large: $radius-lg;
+
+// 阴影：极轻，靠分隔线建立层级
+$shadow-1: 0 1px 2px rgba(20, 40, 63, 0.04);
+$shadow-2: 0 2px 8px rgba(20, 40, 63, 0.06);
+$shadow-3: 0 8px 24px rgba(20, 40, 63, 0.12);
+$box-shadow-base:  $shadow-1;
+$box-shadow-light: $shadow-1;
+$box-shadow-dark:  $shadow-3;
+
+// 间距：4px 基准
+$space-1: 4px;
+$space-2: 8px;
+$space-3: 12px;
+$space-4: 16px;
+$space-5: 20px;
+$space-6: 24px;
+$space-8: 32px;
+$spacing-xs: $space-1;
+$spacing-sm: $space-2;
+$spacing-md: $space-4;
+$spacing-lg: $space-6;
+$spacing-xl: $space-8;
+
+// 尺寸
+$sidebar-width: 232px;
 $sidebar-collapsed-width: 64px;
 $header-height: 60px;
-$content-max-width: 1200px;
+$content-max-width: 1440px;
 
-// 字体
-$font-family-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
-  'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+// 字体：系统中文字体栈 + 等宽数字
+$font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+  'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+$font-mono: 'SF Mono', 'Roboto Mono', 'JetBrains Mono', 'Menlo', Consolas, monospace;
+$font-family-base: $font-sans;
 $font-size-base: 14px;
 
-// 断点
-$sm: 576px;
-$md: 768px;
-$lg: 992px;
-$xl: 1200px;
-$xxl: 1600px;
+$sm: 576px; $md: 768px; $lg: 992px; $xl: 1200px; $xxl: 1600px;
+$breakpoints: ('xs': '(max-width: #{$sm - 1})', 'sm': '(min-width: #{$sm})',
+  'md': '(min-width: #{$md})', 'lg': '(min-width: #{$lg})', 'xl': '(min-width: #{$xl})');
 
-$breakpoints: (
-  'xs': '(max-width: #{$sm - 1})',
-  'sm': '(min-width: #{$sm})',
-  'md': '(min-width: #{$md})',
-  'lg': '(min-width: #{$lg})',
-  'xl': '(min-width: #{$xl})'
-);
-
-// Element Plus 主题覆盖（CSS 变量，Element Plus 2.x 读取这些变量）
+// ── 运行时 CSS 变量（供组件与 Element Plus 覆盖）────────────
 :root {
-  --el-color-primary: #0052d9;
-  --el-color-primary-light-3: #4d7fe3;
-  --el-color-primary-light-5: #80a6ec;
-  --el-color-primary-light-7: #b3c9f5;
-  --el-color-primary-light-8: #ccdaf8;
-  --el-color-primary-light-9: #e6eefc;
-  --el-color-primary-dark-2: #003a9e;
-  --el-color-success: #00b42a;
-  --el-color-warning: #ff7d00;
-  --el-color-danger: #f53f3f;
-  --el-color-info: #165dff;
-  --el-text-color-primary: #1d2129;
-  --el-text-color-regular: #4e5969;
-  --el-text-color-secondary: #86909c;
-  --el-border-color: #e5e6eb;
-  --el-border-radius-base: 4px;
+  // Ledger tokens
+  --ld-brand-900: #14283f;
+  --ld-brand-800: #1b3553;
+  --ld-brand-700: #224266;
+  --ld-brand-600: #2c5480;
+  --ld-brand-500: #3d6a9c;
+  --ld-brand-100: #dde8f3;
+  --ld-brand-50:  #eef4fa;
+
+  --ld-ink-900: #16212e;
+  --ld-ink-700: #35445a;
+  --ld-ink-500: #5c6b7f;
+  --ld-ink-400: #8694a7;
+
+  --ld-paper-0:   #ffffff;
+  --ld-paper-50:  #f7f9fb;
+  --ld-paper-100: #f1f4f8;
+  --ld-paper-200: #e7ecf2;
+  --ld-paper-300: #d8e0ea;
+
+  --ld-success: #1f7a4d;
+  --ld-warning: #a86413;
+  --ld-danger:  #b3261e;
+
+  --ld-radius-sm: 5px;
+  --ld-radius-md: 8px;
+  --ld-shadow-1: 0 1px 2px rgba(20, 40, 63, 0.04);
+  --ld-shadow-2: 0 2px 8px rgba(20, 40, 63, 0.06);
+  --ld-shadow-3: 0 8px 24px rgba(20, 40, 63, 0.12);
+
+  --ld-font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  --ld-font-mono: 'SF Mono', 'Roboto Mono', 'JetBrains Mono', 'Menlo', Consolas, monospace;
+
+  // Element Plus 主题覆盖（2.x 读取这些变量）
+  --el-color-primary: #224266;
+  --el-color-primary-light-3: #43648c;
+  --el-color-primary-light-5: #6d88a9;
+  --el-color-primary-light-7: #a1b4ca;
+  --el-color-primary-light-8: #c1cfdd;
+  --el-color-primary-light-9: #eef4fa;
+  --el-color-primary-dark-2: #14283f;
+  --el-color-success: #1f7a4d;
+  --el-color-success-light-3: #4d9a72;
+  --el-color-success-light-9: #eaf5ef;
+  --el-color-warning: #a86413;
+  --el-color-warning-light-3: #c48a4c;
+  --el-color-warning-light-9: #fbf3e9;
+  --el-color-danger: #b3261e;
+  --el-color-danger-light-3: #c9655f;
+  --el-color-danger-light-9: #fbecea;
+  --el-color-info: #5c6b7f;
+
+  --el-text-color-primary: #16212e;
+  --el-text-color-regular: #35445a;
+  --el-text-color-secondary: #5c6b7f;
+  --el-text-color-placeholder: #8694a7;
+  --el-border-color: #e7ecf2;
+  --el-border-color-light: #eef1f5;
+  --el-border-color-lighter: #f4f6f9;
+  --el-border-radius-base: 5px;
+  --el-border-radius-small: 3px;
+  --el-font-family: var(--ld-font-sans);
+  --el-font-size-base: 14px;
 }

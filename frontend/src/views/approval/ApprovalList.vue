@@ -1,52 +1,26 @@
 <template>
   <div class="approval-list-container">
     <div class="search-area">
-      <el-form :model="searchForm" inline label-width="100px">
+      <el-form :model="searchForm" inline label-width="90px">
         <el-row :gutter="20">
           <el-col :xs="24" :sm="12" :md="6">
-            <el-form-item :label="$t('message.approval.applicant')">
-              <el-input 
-                v-model="searchForm.applicant" 
-                :placeholder="$t('message.common.pleaseInput') + $t('message.approval.applicant')" 
-              />
-            </el-form-item>
-          </el-col>
-          <el-col :xs="24" :sm="12" :md="6">
-            <el-form-item :label="$t('message.approval.processType')">
-              <el-select 
-                v-model="searchForm.processType" 
-                :placeholder="$t('message.common.pleaseSelect') + $t('message.approval.processType')"
-                clearable
-              >
-                <el-option 
-                  v-for="item in processTypeOptions" 
-                  :key="item.value" 
-                  :label="item.label" 
-                  :value="item.value" 
-                />
+            <el-form-item label="业务类型">
+              <el-select v-model="searchForm.businessType" placeholder="请选择" clearable>
+                <el-option v-for="item in businessTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :xs="24" :sm="12" :md="6">
-            <el-form-item :label="$t('message.approval.status')">
-              <el-select 
-                v-model="searchForm.status" 
-                :placeholder="$t('message.common.pleaseSelect') + $t('message.approval.status')"
-                clearable
-              >
-                <el-option 
-                  v-for="item in statusOptions" 
-                  :key="item.value" 
-                  :label="item.label" 
-                  :value="item.value" 
-                />
+            <el-form-item label="流程状态">
+              <el-select v-model="searchForm.status" placeholder="请选择" clearable>
+                <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :xs="24" :sm="12" :md="6">
             <el-form-item>
-              <el-button type="primary" @click="handleSearch">{{ $t('message.common.search') }}</el-button>
-              <el-button @click="handleReset">{{ $t('message.common.reset') }}</el-button>
+              <el-button type="primary" @click="handleSearch">搜索</el-button>
+              <el-button @click="handleReset">重置</el-button>
             </el-form-item>
           </el-col>
         </el-row>
@@ -56,53 +30,51 @@
     <div class="top-operation">
       <el-button type="primary" @click="handleStartProcess">
         <el-icon><Plus /></el-icon>
-        {{ $t('message.approval.startProcess') }}
+        发起流程
       </el-button>
       <el-button @click="handleExport">
         <el-icon><Download /></el-icon>
-        {{ $t('message.common.export') }}
+        导出
       </el-button>
     </div>
 
     <div class="table-area">
-      <el-table 
-        :data="processList" 
-        v-loading="loading"
-        stripe
-        style="width: 100%"
-      >
-        <el-table-column prop="processId" :label="$t('message.approval.processId')" width="120" />
-        <el-table-column prop="processType" :label="$t('message.approval.processType')" width="120">
+      <el-table :data="processList" v-loading="loading" stripe style="width: 100%" empty-text="暂无数据">
+        <el-table-column prop="processId" label="流程编号" width="220" show-overflow-tooltip />
+        <el-table-column prop="processName" label="流程名称" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="businessType" label="业务类型" width="130">
+          <template #default="{ row }">{{ getBusinessTypeLabel(row.businessType) }}</template>
+        </el-table-column>
+        <el-table-column prop="businessId" label="业务ID" width="150" show-overflow-tooltip />
+        <el-table-column prop="currentNode" label="当前节点" width="120" />
+        <el-table-column prop="currentAssignee" label="当前处理人" width="120" />
+        <el-table-column prop="processStatus" label="状态" width="100">
           <template #default="{ row }">
-            {{ getProcessTypeLabel(row.processType) }}
+            <el-tag :type="getStatusTagType(row.processStatus)">{{ getStatusLabel(row.processStatus) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="applicant" :label="$t('message.approval.applicant')" width="120" />
-        <el-table-column prop="applyTime" :label="$t('message.approval.applyTime')" width="150" />
-        <el-table-column prop="currentNode" :label="$t('message.approval.currentNode')" width="150" />
-        <el-table-column prop="progress" :label="$t('message.approval.progress')" width="120">
-          <template #default="{ row }">
-            <el-progress :percentage="row.progress" :stroke-width="16" :show-text="false" />
-            <span>{{ row.progress }}%</span>
-          </template>
+        <el-table-column label="发起时间" width="160">
+          <template #default="{ row }">{{ formatDateTime(row.startTime) }}</template>
         </el-table-column>
-        <el-table-column prop="status" :label="$t('message.approval.status')" width="120">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
-            <el-tag :type="getStatusTagType(row.status)">
-              {{ getStatusLabel(row.status) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column :label="$t('message.common.operate')" width="250" fixed="right">
-          <template #default="{ row }">
-            <el-button size="small" @click="handleView(row)">{{ $t('message.common.view') }}</el-button>
-            <el-button size="small" type="primary" @click="handleApprove(row)" :disabled="!canApprove(row)">{{ $t('message.approval.approve') }}</el-button>
-            <el-button size="small" type="danger" @click="handleReject(row)" :disabled="!canApprove(row)">{{ $t('message.approval.reject') }}</el-button>
-            <el-button size="small" @click="handleTrack(row)">{{ $t('message.approval.track') }}</el-button>
+            <el-button size="small" @click="handleView(row)">详情</el-button>
+            <el-button
+              size="small"
+              type="primary"
+              :disabled="!canApprove(row)"
+              @click="handleApprove(row)"
+            >批准</el-button>
+            <el-button
+              size="small"
+              type="danger"
+              :disabled="!canApprove(row)"
+              @click="handleReject(row)"
+            >驳回</el-button>
           </template>
         </el-table-column>
       </el-table>
-      
+
       <div class="pagination-area">
         <el-pagination
           v-model:current-page="pagination.currentPage"
@@ -116,76 +88,101 @@
       </div>
     </div>
 
-    <!-- 审批流程详情对话框 -->
-    <el-dialog v-model="detailDialogVisible" :title="$t('message.approval.detail')" width="70%">
+    <!-- 发起流程 -->
+    <el-dialog v-model="startDialogVisible" title="发起审批流程" width="520px" destroy-on-close>
+      <el-form ref="startFormRef" :model="startForm" :rules="startRules" label-width="100px">
+        <el-form-item label="流程名称" prop="processName">
+          <el-input v-model="startForm.processName" placeholder="如 额度调整审批" />
+        </el-form-item>
+        <el-form-item label="业务类型" prop="businessType">
+          <el-select v-model="startForm.businessType" style="width: 100%">
+            <el-option v-for="item in businessTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="业务ID" prop="businessId">
+          <el-input v-model="startForm.businessId" placeholder="关联业务单据编号" />
+        </el-form-item>
+        <el-form-item label="优先级">
+          <el-select v-model="startForm.priority" style="width: 100%">
+            <el-option label="低" value="LOW" />
+            <el-option label="普通" value="NORMAL" />
+            <el-option label="高" value="HIGH" />
+            <el-option label="紧急" value="URGENT" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="startDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="handleStartSubmit">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 审批意见 -->
+    <el-dialog v-model="opinionDialogVisible" :title="opinionTitle" width="480px" destroy-on-close>
+      <el-form label-width="90px">
+        <el-form-item label="审批意见">
+          <el-input v-model="approveOpinion" type="textarea" :rows="3" placeholder="请输入审批意见（可选）" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="opinionDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="handleOpinionSubmit">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 流程详情 -->
+    <el-dialog v-model="detailDialogVisible" title="审批流程详情" width="72%" destroy-on-close>
       <div v-if="currentProcess" class="process-detail-content">
         <el-steps :active="getCurrentStep()" finish-status="success" align-center>
-          <el-step 
-            v-for="(node, index) in currentProcess.nodes" 
-            :key="index"
+          <el-step
+            v-for="node in currentNodes"
+            :key="node.nodeId"
             :title="node.nodeName"
             :description="getNodeDescription(node)"
           />
         </el-steps>
-        
-        <el-divider>{{ $t('message.approval.processInfo') }}</el-divider>
-        
+
+        <el-divider>流程信息</el-divider>
+
         <el-descriptions :column="2" border>
-          <el-descriptions-item :label="$t('message.approval.processId')">
-            {{ currentProcess.processId }}
-          </el-descriptions-item>
-          <el-descriptions-item :label="$t('message.approval.processType')">
-            {{ getProcessTypeLabel(currentProcess.processType) }}
-          </el-descriptions-item>
-          <el-descriptions-item :label="$t('message.approval.applicant')">
-            {{ currentProcess.applicant }}
-          </el-descriptions-item>
-          <el-descriptions-item :label="$t('message.approval.applyTime')">
-            {{ currentProcess.applyTime }}
-          </el-descriptions-item>
-          <el-descriptions-item :label="$t('message.approval.currentNode')">
-            {{ currentProcess.currentNode }}
-          </el-descriptions-item>
-          <el-descriptions-item :label="$t('message.approval.status')">
-            <el-tag :type="getStatusTagType(currentProcess.status)">
-              {{ getStatusLabel(currentProcess.status) }}
+          <el-descriptions-item label="流程编号">{{ currentProcess.processId }}</el-descriptions-item>
+          <el-descriptions-item label="流程名称">{{ currentProcess.processName || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="业务类型">{{ getBusinessTypeLabel(currentProcess.businessType) }}</el-descriptions-item>
+          <el-descriptions-item label="业务ID">{{ currentProcess.businessId || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="当前节点">{{ currentProcess.currentNode || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="当前处理人">{{ currentProcess.currentAssignee || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="流程状态">
+            <el-tag :type="getStatusTagType(currentProcess.processStatus)">
+              {{ getStatusLabel(currentProcess.processStatus) }}
             </el-tag>
           </el-descriptions-item>
-          <el-descriptions-item :label="$t('message.approval.description')" :span="2">
-            {{ currentProcess.description || $t('message.approval.noDescription') }}
-          </el-descriptions-item>
+          <el-descriptions-item label="发起人">{{ currentProcess.createdBy || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="发起时间">{{ formatDateTime(currentProcess.startTime) }}</el-descriptions-item>
+          <el-descriptions-item label="结束时间">{{ formatDateTime(currentProcess.endTime) }}</el-descriptions-item>
         </el-descriptions>
-        
-        <el-divider>{{ $t('message.approval.nodeDetails') }}</el-divider>
-        
-        <el-table :data="currentProcess.nodes" style="width: 100%" stripe>
-          <el-table-column prop="nodeName" :label="$t('message.approval.nodeName')" width="150" />
-          <el-table-column prop="handler" :label="$t('message.approval.handler')" width="120" />
-          <el-table-column prop="status" :label="$t('message.approval.status')" width="120">
-            <template #default="{ scope }">
-              <el-tag :type="getNodeStatusTagType(scope.row.status)">
-                {{ getNodeStatusLabel(scope.row.status) }}
-              </el-tag>
+
+        <el-divider>节点明细</el-divider>
+
+        <el-table :data="currentNodes" style="width: 100%" stripe empty-text="暂无节点">
+          <el-table-column prop="nodeName" label="节点名称" width="150" />
+          <el-table-column prop="assigneeType" label="处理角色" width="120" />
+          <el-table-column prop="assigneeName" label="处理人" width="120" />
+          <el-table-column prop="nodeStatus" label="节点状态" width="110">
+            <template #default="{ row }">
+              <el-tag :type="getNodeStatusTagType(row.nodeStatus)">{{ getNodeStatusLabel(row.nodeStatus) }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="handleTime" :label="$t('message.approval.handleTime')" width="150" />
-          <el-table-column prop="result" :label="$t('message.approval.result')" width="120">
-            <template #default="{ scope }">
-              {{ scope.row.result || '-' }}
-            </template>
+          <el-table-column prop="approveResult" label="审批结果" width="110">
+            <template #default="{ row }">{{ getNodeResultLabel(row.approveResult) }}</template>
           </el-table-column>
-          <el-table-column prop="comment" :label="$t('message.approval.comment')" width="200" show-overflow-tooltip />
+          <el-table-column prop="approveOpinion" label="审批意见" min-width="160" show-overflow-tooltip />
+          <el-table-column label="完成时间" width="160">
+            <template #default="{ row }">{{ formatDateTime(row.endTime) }}</template>
+          </el-table-column>
         </el-table>
       </div>
       <template #footer>
-        <el-button @click="detailDialogVisible = false">{{ $t('message.common.close') }}</el-button>
-        <el-button 
-          type="primary" 
-          @click="handleCompleteCurrentNode" 
-          :disabled="!canCompleteCurrentNode()"
-        >
-          {{ $t('message.approval.completeCurrentNode') }}
-        </el-button>
+        <el-button @click="detailDialogVisible = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>
@@ -194,250 +191,235 @@
 <script>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getApprovalProcessList } from '@/api/approval'
+import {
+  getApprovalProcessList,
+  startApprovalProcess,
+  getApprovalNodeList,
+  completeApprovalNode
+} from '@/api/approval'
+import { exportCsv, formatDateTime } from '@/utils/export'
+
+const emptyStartForm = () => ({
+  processName: '',
+  businessType: 'QUOTA_ADJUST',
+  businessId: '',
+  priority: 'NORMAL'
+})
 
 export default {
   name: 'ApprovalList',
   setup() {
-    // 搜索表单
     const searchForm = reactive({
-      applicant: '',
-      processType: '',
+      businessType: '',
       status: ''
     })
-    
-    // 流程列表
+
     const processList = ref([])
-    
-    // 加载状态
     const loading = ref(false)
-    
-    // 分页信息
+    const submitting = ref(false)
+
     const pagination = reactive({
       currentPage: 1,
       pageSize: 10,
       total: 0
     })
-    
-    // 当前选中的流程
+
     const currentProcess = ref(null)
-    
-    // 详情对话框可见性
+    const currentNodes = ref([])
     const detailDialogVisible = ref(false)
-    
-    // 流程类型选项
-    const processTypeOptions = [
-      { value: 'CREDIT_APPLICATION', label: '授信申请' },
-      { value: 'USAGE_APPLICATION', label: '用信申请' },
-      { value: 'QUOTA_ADJUSTMENT', label: '额度调整' },
-      { value: 'RISK_HANDLING', label: '风险处理' }
+
+    const startDialogVisible = ref(false)
+    const startFormRef = ref(null)
+    const startForm = ref(emptyStartForm())
+
+    const opinionDialogVisible = ref(false)
+    const opinionTitle = ref('')
+    const approveOpinion = ref('')
+    const opinionTarget = ref(null)
+
+    const businessTypeOptions = [
+      { value: 'QUOTA_CREATE', label: '额度申请' },
+      { value: 'QUOTA_ADJUST', label: '额度调整' },
+      { value: 'QUOTA_OCCUPY', label: '额度占用' },
+      { value: 'RISK_HANDLE', label: '风险处理' }
     ]
-    
-    // 状态选项
+
     const statusOptions = [
-      { value: 'PENDING', label: '待处理' },
-      { value: 'IN_PROGRESS', label: '处理中' },
-      { value: 'APPROVED', label: '已批准' },
-      { value: 'REJECTED', label: '已拒绝' },
+      { value: 'RUNNING', label: '进行中' },
       { value: 'COMPLETED', label: '已完成' },
-      { value: 'CANCELLED', label: '已取消' }
+      { value: 'TERMINATED', label: '已终止' }
     ]
-    
-    // 节点状态选项
+
     const nodeStatusOptions = [
       { value: 'PENDING', label: '待处理' },
       { value: 'PROCESSING', label: '处理中' },
       { value: 'COMPLETED', label: '已完成' },
       { value: 'SKIPPED', label: '已跳过' }
     ]
-    
-    // 获取流程列表
+
+    const startRules = {
+      processName: [{ required: true, message: '请输入流程名称', trigger: 'blur' }],
+      businessType: [{ required: true, message: '请选择业务类型', trigger: 'change' }],
+      businessId: [{ required: true, message: '请输入业务ID', trigger: 'blur' }]
+    }
+
     const getProcessListData = async () => {
       loading.value = true
       try {
         const params = {
-          ...searchForm,
-          pageNum: pagination.currentPage,
-          pageSize: pagination.pageSize
+          page: pagination.currentPage,
+          size: pagination.pageSize
         }
+        if (searchForm.businessType) params.businessType = searchForm.businessType
+        if (searchForm.status) params.status = searchForm.status
         const response = await getApprovalProcessList(params)
-        processList.value = response.data.list || []
-        pagination.total = response.data.total || 0
+        processList.value = (response.data && response.data.list) || []
+        pagination.total = (response.data && response.data.total) || 0
       } catch (error) {
-        ElMessage.error('获取审批流程列表失败: ' + error.message)
+        // 错误提示由 request 拦截器统一处理
       } finally {
         loading.value = false
       }
     }
-    
-    // 搜索处理
+
     const handleSearch = () => {
       pagination.currentPage = 1
       getProcessListData()
     }
-    
-    // 重置搜索
+
     const handleReset = () => {
-      Object.keys(searchForm).forEach(key => {
-        searchForm[key] = ''
-      })
+      searchForm.businessType = ''
+      searchForm.status = ''
       pagination.currentPage = 1
       getProcessListData()
     }
-    
-    // 查看流程详情
-    const handleView = (row) => {
+
+    const handleView = async (row) => {
       currentProcess.value = row
+      currentNodes.value = []
       detailDialogVisible.value = true
+      try {
+        const response = await getApprovalNodeList(row.processId)
+        currentNodes.value = Array.isArray(response.data) ? response.data : []
+      } catch (error) {
+        currentNodes.value = []
+      }
     }
-    
-    // 审批通过
-    const handleApprove = (row) => {
-      ElMessageBox.confirm(
-        `${$t('message.approval.confirmApprove')} "${row.description}"?`,
-        $t('message.approval.approveTitle'),
-        {
-          confirmButtonText: $t('message.common.confirm'),
-          cancelButtonText: $t('message.common.cancel'),
-          type: 'success'
+
+    const canApprove = (row) => row.processStatus === 'RUNNING'
+
+    const openOpinionDialog = (row, title) => {
+      opinionTarget.value = row
+      opinionTitle.value = title
+      approveOpinion.value = ''
+      opinionDialogVisible.value = true
+    }
+
+    const handleApprove = (row) => openOpinionDialog(row, '审批通过')
+    const handleReject = (row) => openOpinionDialog(row, '审批驳回')
+
+    const handleOpinionSubmit = async () => {
+      if (!opinionTarget.value) return
+      submitting.value = true
+      try {
+        const response = await getApprovalNodeList(opinionTarget.value.processId)
+        const nodes = Array.isArray(response.data) ? response.data : []
+        const activeNode = nodes.find(node => node.nodeStatus !== 'COMPLETED') || nodes[0]
+        if (!activeNode) {
+          ElMessage.warning('未找到待处理的审批节点')
+          return
         }
-      ).then(() => {
-        ElMessage.success($t('message.approval.approveSuccess'))
-        // 实际应用中这里会调用API更新审批状态
-        getProcessListData() // 刷新列表
-      }).catch(() => {
-        // 取消操作
-      })
+        const approved = opinionTitle.value === '审批通过'
+        await completeApprovalNode(activeNode.nodeId, {
+          approveResult: approved ? 'APPROVED' : 'REJECTED',
+          approveOpinion: approveOpinion.value
+        })
+        ElMessage.success(approved ? '审批已通过' : '审批已驳回')
+        opinionDialogVisible.value = false
+        getProcessListData()
+      } catch (error) {
+        // 错误提示由 request 拦截器统一处理
+      } finally {
+        submitting.value = false
+      }
     }
-    
-    // 审批拒绝
-    const handleReject = (row) => {
-      ElMessageBox.confirm(
-        `${$t('message.approval.confirmReject')} "${row.description}"?`,
-        $t('message.approval.rejectTitle'),
-        {
-          confirmButtonText: $t('message.common.confirm'),
-          cancelButtonText: $t('message.common.cancel'),
-          type: 'error'
-        }
-      ).then(() => {
-        ElMessage.error($t('message.approval.rejectSuccess'))
-        // 实际应用中这里会调用API更新审批状态
-        getProcessListData() // 刷新列表
-      }).catch(() => {
-        // 取消操作
-      })
-    }
-    
-    // 跟踪流程
-    const handleTrack = (row) => {
-      ElMessage.info(`${$t('message.approval.tracking')} ${row.processId}`)
-    }
-    
-    // 启动新流程
+
     const handleStartProcess = () => {
-      ElMessage.success($t('message.approval.startProcessSuccess'))
+      startForm.value = emptyStartForm()
+      startDialogVisible.value = true
     }
-    
-    // 导出数据
+
+    const handleStartSubmit = async () => {
+      if (!startFormRef.value) return
+      const valid = await startFormRef.value.validate().catch(() => false)
+      if (!valid) return
+      submitting.value = true
+      try {
+        await startApprovalProcess(startForm.value)
+        ElMessage.success('审批流程已发起')
+        startDialogVisible.value = false
+        getProcessListData()
+      } catch (error) {
+        // 错误提示由 request 拦截器统一处理
+      } finally {
+        submitting.value = false
+      }
+    }
+
     const handleExport = () => {
-      ElMessage.success($t('message.common.exportSuccess'))
+      const ok = exportCsv(
+        '审批流程',
+        [
+          { label: '流程编号', prop: 'processId' },
+          { label: '流程名称', prop: 'processName' },
+          { label: '业务类型', formatter: row => getBusinessTypeLabel(row.businessType) },
+          { label: '业务ID', prop: 'businessId' },
+          { label: '当前节点', prop: 'currentNode' },
+          { label: '状态', formatter: row => getStatusLabel(row.processStatus) },
+          { label: '发起时间', formatter: row => formatDateTime(row.startTime) }
+        ],
+        processList.value
+      )
+      if (!ok) ElMessage.warning('当前没有可导出的数据')
     }
-    
-    // 分页大小变化
+
     const handleSizeChange = (size) => {
       pagination.pageSize = size
       pagination.currentPage = 1
       getProcessListData()
     }
-    
-    // 当前页变化
+
     const handleCurrentChange = (page) => {
       pagination.currentPage = page
       getProcessListData()
     }
-    
-    // 检查是否可以审批
-    const canApprove = (row) => {
-      return row.status === 'PENDING' || row.status === 'IN_PROGRESS'
-    }
-    
-    // 获取当前步骤
-    const getCurrentStep = () => {
-      if (!currentProcess.value || !currentProcess.value.nodes) return 0
-      
-      let completedNodes = 0
-      for (const node of currentProcess.value.nodes) {
-        if (node.status === 'COMPLETED') {
-          completedNodes++
-        } else {
-          break
-        }
-      }
-      return completedNodes
-    }
-    
-    // 获取节点描述
+
+    const getCurrentStep = () => currentNodes.value.filter(node => node.nodeStatus === 'COMPLETED').length
+
     const getNodeDescription = (node) => {
-      if (node.handleTime) {
-        return `${node.handler} (${node.handleTime})`
-      }
-      return node.handler || '-'
+      if (node.endTime) return formatDateTime(node.endTime)
+      return node.assigneeName || node.assigneeType || '-'
     }
-    
-    // 完成当前节点
-    const handleCompleteCurrentNode = () => {
-      if (!currentProcess.value) return
-      
-      ElMessageBox.confirm(
-        `${$t('message.approval.confirmCompleteNode')} "${currentProcess.value.currentNode}"?`,
-        $t('message.approval.completeNodeTitle'),
-        {
-          confirmButtonText: $t('message.common.confirm'),
-          cancelButtonText: $t('message.common.cancel'),
-          type: 'warning'
-        }
-      ).then(() => {
-        ElMessage.success($t('message.approval.completeNodeSuccess'))
-        detailDialogVisible.value = false
-        getProcessListData() // 刷新列表
-      }).catch(() => {
-        // 取消操作
-      })
+
+    const getBusinessTypeLabel = (type) => {
+      const option = businessTypeOptions.find(item => item.value === type)
+      return option ? option.label : (type || '-')
     }
-    
-    // 检查是否可以完成当前节点
-    const canCompleteCurrentNode = () => {
-      if (!currentProcess.value) return false
-      return currentProcess.value.status === 'IN_PROGRESS'
-    }
-    
-    // 获取流程类型标签
-    const getProcessTypeLabel = (type) => {
-      const option = processTypeOptions.find(item => item.value === type)
-      return option ? option.label : type
-    }
-    
-    // 获取状态标签类型
+
     const getStatusTagType = (status) => {
       switch (status) {
-        case 'PENDING': return 'warning'
-        case 'IN_PROGRESS': return 'primary'
-        case 'APPROVED': return 'success'
-        case 'REJECTED': return 'danger'
+        case 'RUNNING': return 'primary'
         case 'COMPLETED': return 'success'
-        case 'CANCELLED': return 'info'
+        case 'TERMINATED': return 'info'
         default: return 'info'
       }
     }
-    
-    // 获取状态标签
+
     const getStatusLabel = (status) => {
       const option = statusOptions.find(item => item.value === status)
-      return option ? option.label : status
+      return option ? option.label : (status || '-')
     }
-    
-    // 获取节点状态标签类型
+
     const getNodeStatusTagType = (status) => {
       switch (status) {
         case 'PENDING': return 'warning'
@@ -447,48 +429,63 @@ export default {
         default: return 'info'
       }
     }
-    
-    // 获取节点状态标签
+
     const getNodeStatusLabel = (status) => {
       const option = nodeStatusOptions.find(item => item.value === status)
-      return option ? option.label : status
+      return option ? option.label : (status || '-')
     }
-    
-    // 初始化数据
+
+    const getNodeResultLabel = (result) => {
+      switch (result) {
+        case 'APPROVED': return '通过'
+        case 'REJECTED': return '驳回'
+        default: return result || '-'
+      }
+    }
+
     onMounted(() => {
       getProcessListData()
     })
-    
+
     return {
       searchForm,
       processList,
       loading,
+      submitting,
       pagination,
       currentProcess,
+      currentNodes,
       detailDialogVisible,
-      processTypeOptions,
+      startDialogVisible,
+      startFormRef,
+      startForm,
+      opinionDialogVisible,
+      opinionTitle,
+      approveOpinion,
+      businessTypeOptions,
       statusOptions,
-      nodeStatusOptions,
+      startRules,
       handleSearch,
       handleReset,
       handleView,
+      canApprove,
       handleApprove,
       handleReject,
-      handleTrack,
+      handleOpinionSubmit,
       handleStartProcess,
+      handleStartSubmit,
       handleExport,
       handleSizeChange,
       handleCurrentChange,
-      canApprove,
       getCurrentStep,
       getNodeDescription,
-      handleCompleteCurrentNode,
-      canCompleteCurrentNode,
-      getProcessTypeLabel,
+      getBusinessTypeLabel,
       getStatusTagType,
       getStatusLabel,
       getNodeStatusTagType,
-      getNodeStatusLabel
+      getNodeStatusLabel,
+      getNodeResultLabel,
+      formatDateTime
     }
   }
 }
@@ -499,20 +496,25 @@ export default {
   .search-area {
     background: #fff;
     padding: 20px;
-    border-radius: 4px;
-    box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+    border-radius: 6px;
+    border: 1px solid #e5e6eb;
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
     margin-bottom: 20px;
   }
 
   .top-operation {
     margin-bottom: 20px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
   }
 
   .table-area {
     background: #fff;
     padding: 20px;
-    border-radius: 4px;
-    box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+    border-radius: 6px;
+    border: 1px solid #e5e6eb;
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
   }
 
   .pagination-area {
@@ -524,7 +526,7 @@ export default {
     .el-steps {
       margin-bottom: 20px;
     }
-    
+
     .el-descriptions {
       margin-top: 10px;
       margin-bottom: 20px;

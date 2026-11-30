@@ -1,36 +1,27 @@
 <template>
   <div class="system-config-container">
     <div class="search-area">
-      <el-form :model="searchForm" inline label-width="100px">
+      <el-form :model="searchForm" inline label-width="90px">
         <el-row :gutter="20">
           <el-col :xs="24" :sm="12" :md="6">
-            <el-form-item :label="$t('message.system.configKey')">
-              <el-input 
-                v-model="searchForm.configKey" 
-                :placeholder="$t('message.common.pleaseInput') + $t('message.system.configKey')" 
-              />
+            <el-form-item label="参数分组">
+              <el-input v-model="searchForm.paramGroup" placeholder="请输入参数分组" clearable @keyup.enter="handleSearch" />
             </el-form-item>
           </el-col>
           <el-col :xs="24" :sm="12" :md="6">
-            <el-form-item :label="$t('message.system.configType')">
-              <el-select 
-                v-model="searchForm.configType" 
-                :placeholder="$t('message.common.pleaseSelect') + $t('message.system.configType')"
-                clearable
-              >
-                <el-option 
-                  v-for="item in configTypeOptions" 
-                  :key="item.value" 
-                  :label="item.label" 
-                  :value="item.value" 
-                />
-              </el-select>
+            <el-form-item label="参数代码">
+              <el-input v-model="searchForm.paramCode" placeholder="请输入参数代码" clearable @keyup.enter="handleSearch" />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12" :md="6">
+            <el-form-item label="参数名称">
+              <el-input v-model="searchForm.paramName" placeholder="请输入参数名称" clearable @keyup.enter="handleSearch" />
             </el-form-item>
           </el-col>
           <el-col :xs="24" :sm="12" :md="6">
             <el-form-item>
-              <el-button type="primary" @click="handleSearch">{{ $t('message.common.search') }}</el-button>
-              <el-button @click="handleReset">{{ $t('message.common.reset') }}</el-button>
+              <el-button type="primary" @click="handleSearch">搜索</el-button>
+              <el-button @click="handleReset">重置</el-button>
             </el-form-item>
           </el-col>
         </el-row>
@@ -40,61 +31,48 @@
     <div class="top-operation">
       <el-button type="primary" @click="handleCreate">
         <el-icon><Plus /></el-icon>
-        {{ $t('message.common.add') }}
-      </el-button>
-      <el-button @click="handleImport">
-        <el-icon><Upload /></el-icon>
-        {{ $t('message.common.import') }}
+        新增参数
       </el-button>
       <el-button @click="handleExport">
         <el-icon><Download /></el-icon>
-        {{ $t('message.common.export') }}
+        导出
       </el-button>
     </div>
 
     <div class="table-area">
-      <el-table 
-        :data="configList" 
-        v-loading="loading"
-        stripe
-        style="width: 100%"
-      >
-        <el-table-column prop="configId" :label="$t('message.system.configId')" width="120" />
-        <el-table-column prop="configKey" :label="$t('message.system.configKey')" width="200" />
-        <el-table-column prop="configValue" :label="$t('message.system.configValue')" width="200" show-overflow-tooltip />
-        <el-table-column prop="configType" :label="$t('message.system.configType')" width="120">
+      <el-table :data="pagedList" v-loading="loading" stripe style="width: 100%" empty-text="暂无数据">
+        <el-table-column prop="paramId" label="参数ID" width="180" show-overflow-tooltip />
+        <el-table-column prop="paramGroup" label="分组" width="120" />
+        <el-table-column prop="paramCode" label="参数代码" width="150" show-overflow-tooltip />
+        <el-table-column prop="paramName" label="参数名称" min-width="150" show-overflow-tooltip />
+        <el-table-column prop="paramValue" label="参数值" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="dataType" label="数据类型" width="100" />
+        <el-table-column prop="status" label="状态" width="90">
           <template #default="{ row }">
-            {{ getConfigTypeLabel(row.configType) }}
+            <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">
+              {{ row.status === 'ACTIVE' ? '启用' : '停用' }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="description" :label="$t('message.system.description')" width="200" show-overflow-tooltip />
-        <el-table-column prop="status" :label="$t('message.system.status')" width="100">
-          <template #default="{ row }">
-            <el-switch
-              v-model="row.status"
-              :active-value="'ACTIVE'"
-              :inactive-value="'INACTIVE'"
-              @change="handleStatusChange(row)"
-            />
-          </template>
+        <el-table-column prop="sortOrder" label="排序" width="80" align="center" />
+        <el-table-column label="更新时间" width="160">
+          <template #default="{ row }">{{ formatDateTime(row.updatedTime || row.createdTime) }}</template>
         </el-table-column>
-        <el-table-column prop="createTime" :label="$t('message.system.createTime')" width="150" />
-        <el-table-column prop="updateTime" :label="$t('message.system.updateTime')" width="150" />
-        <el-table-column :label="$t('message.common.operate')" width="200" fixed="right">
+        <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" @click="handleView(row)">{{ $t('message.common.view') }}</el-button>
-            <el-button size="small" type="primary" @click="handleEdit(row)">{{ $t('message.common.edit') }}</el-button>
-            <el-button size="small" type="danger" @click="handleDelete(row)">{{ $t('message.common.delete') }}</el-button>
+            <el-button size="small" @click="handleView(row)">查看</el-button>
+            <el-button size="small" type="primary" @click="handleEdit(row)">编辑</el-button>
+            <el-button size="small" type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
-      
+
       <div class="pagination-area">
         <el-pagination
           v-model:current-page="pagination.currentPage"
           v-model:page-size="pagination.pageSize"
           :page-sizes="[10, 20, 50, 100]"
-          :total="pagination.total"
+          :total="filteredList.length"
           layout="total, sizes, prev, pager, next, jumper"
           @size-change="handleSizeChange"
           @current-change="handleCurrentChange"
@@ -102,304 +80,261 @@
       </div>
     </div>
 
-    <!-- 配置详情/编辑对话框 -->
-    <el-dialog 
-      v-model="dialogVisible" 
-      :title="dialogType === 'create' ? $t('message.system.addConfig') : $t('message.system.editConfig')" 
-      width="50%"
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogMode === 'create' ? '新增参数配置' : (dialogMode === 'edit' ? '编辑参数配置' : '参数配置详情')"
+      width="600px"
+      destroy-on-close
     >
-      <el-form 
-        :model="currentConfig" 
-        :rules="configRules" 
-        ref="configFormRef"
-        label-width="120px"
-      >
-        <el-form-item :label="$t('message.system.configKey')" prop="configKey">
-          <el-input 
-            v-model="currentConfig.configKey" 
-            :placeholder="$t('message.common.pleaseInput') + $t('message.system.configKey')"
-            :disabled="dialogType === 'edit'"
-          />
+      <el-form ref="configFormRef" :model="currentConfig" :rules="configRules" label-width="100px">
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item label="参数分组" prop="paramGroup">
+              <el-input v-model="currentConfig.paramGroup" :disabled="isViewMode" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="参数代码" prop="paramCode">
+              <el-input v-model="currentConfig.paramCode" :disabled="dialogMode !== 'create'" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-form-item label="参数名称" prop="paramName">
+          <el-input v-model="currentConfig.paramName" :disabled="isViewMode" />
         </el-form-item>
-        
-        <el-form-item :label="$t('message.system.configValue')" prop="configValue">
-          <el-input 
-            v-model="currentConfig.configValue" 
-            :placeholder="$t('message.common.pleaseInput') + $t('message.system.configValue')"
-            type="textarea"
-            :rows="4"
-          />
+        <el-form-item label="参数值" prop="paramValue">
+          <el-input v-model="currentConfig.paramValue" type="textarea" :rows="3" :disabled="isViewMode" />
         </el-form-item>
-        
-        <el-form-item :label="$t('message.system.configType')" prop="configType">
-          <el-select 
-            v-model="currentConfig.configType" 
-            :placeholder="$t('message.common.pleaseSelect') + $t('message.system.configType')"
-            style="width: 100%"
-          >
-            <el-option 
-              v-for="item in configTypeOptions" 
-              :key="item.value" 
-              :label="item.label" 
-              :value="item.value" 
-            />
-          </el-select>
+        <el-form-item label="参数描述">
+          <el-input v-model="currentConfig.paramDesc" type="textarea" :rows="2" :disabled="isViewMode" />
         </el-form-item>
-        
-        <el-form-item :label="$t('message.system.description')">
-          <el-input 
-            v-model="currentConfig.description" 
-            :placeholder="$t('message.common.pleaseInput') + $t('message.system.description')"
-            type="textarea"
-            :rows="3"
-          />
-        </el-form-item>
-        
-        <el-form-item :label="$t('message.system.status')">
-          <el-select 
-            v-model="currentConfig.status" 
-            :placeholder="$t('message.common.pleaseSelect') + $t('message.system.status')"
-          >
-            <el-option label="激活" value="ACTIVE" />
-            <el-option label="停用" value="INACTIVE" />
-          </el-select>
-        </el-form-item>
+        <el-row :gutter="20">
+          <el-col :span="8">
+            <el-form-item label="数据类型">
+              <el-select v-model="currentConfig.dataType" :disabled="isViewMode" style="width: 100%">
+                <el-option v-for="item in dataTypeOptions" :key="item" :label="item" :value="item" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="状态">
+              <el-select v-model="currentConfig.status" :disabled="isViewMode" style="width: 100%">
+                <el-option label="启用" value="ACTIVE" />
+                <el-option label="停用" value="INACTIVE" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="排序">
+              <el-input-number v-model="currentConfig.sortOrder" :min="0" :controls="false" :disabled="isViewMode" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
       </el-form>
-      
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ $t('message.common.cancel') }}</el-button>
-        <el-button type="primary" @click="handleSave">{{ $t('message.common.save') }}</el-button>
+        <el-button @click="dialogVisible = false">{{ isViewMode ? '关闭' : '取消' }}</el-button>
+        <el-button v-if="!isViewMode" type="primary" :loading="submitting" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getSysConfigList, createSysConfig, updateSysConfig, deleteSysConfig, updateSysConfigStatus } from '@/api/system'
+import { getSystemConfig, createSystemConfig, updateSystemConfig, deleteSystemConfig } from '@/api/system'
+import { exportCsv, formatDateTime } from '@/utils/export'
+
+const emptyConfig = () => ({
+  paramId: '',
+  paramGroup: '',
+  paramCode: '',
+  paramName: '',
+  paramValue: '',
+  paramDesc: '',
+  dataType: 'STRING',
+  status: 'ACTIVE',
+  sortOrder: 0
+})
 
 export default {
   name: 'SystemConfig',
   setup() {
-    // 搜索表单
     const searchForm = reactive({
-      configKey: '',
-      configType: ''
+      paramGroup: '',
+      paramCode: '',
+      paramName: ''
     })
-    
-    // 配置列表
+
     const configList = ref([])
-    
-    // 加载状态
     const loading = ref(false)
-    
-    // 分页信息
+    const submitting = ref(false)
+
     const pagination = reactive({
       currentPage: 1,
-      pageSize: 10,
-      total: 0
+      pageSize: 10
     })
-    
-    // 对话框相关
+
     const dialogVisible = ref(false)
-    const dialogType = ref('create') // 'create' or 'edit'
-    const currentConfig = ref({
-      configId: null,
-      configKey: '',
-      configValue: '',
-      configType: '',
-      description: '',
-      status: 'ACTIVE'
-    })
+    const dialogMode = ref('create')
+    const currentConfig = ref(emptyConfig())
     const configFormRef = ref(null)
-    
-    // 配置类型选项
-    const configTypeOptions = [
-      { value: 'BASIC', label: '基础配置' },
-      { value: 'BUSINESS', label: '业务配置' },
-      { value: 'RISK', label: '风控配置' },
-      { value: 'NOTIFICATION', label: '通知配置' },
-      { value: 'SECURITY', label: '安全配置' },
-      { value: 'AUDIT', label: '审计配置' }
-    ]
-    
-    // 表单验证规则
+
+    const dataTypeOptions = ['STRING', 'NUMBER', 'DATE', 'JSON']
+
+    const isViewMode = computed(() => dialogMode.value === 'view')
+
     const configRules = {
-      configKey: [
-        { required: true, message: '请输入配置键名', trigger: 'blur' },
-        { min: 3, max: 50, message: '配置键名长度在3-50个字符之间', trigger: 'blur' }
-      ],
-      configValue: [
-        { required: true, message: '请输入配置值', trigger: 'blur' }
-      ],
-      configType: [
-        { required: true, message: '请选择配置类型', trigger: 'change' }
-      ]
+      paramGroup: [{ required: true, message: '请输入参数分组', trigger: 'blur' }],
+      paramCode: [{ required: true, message: '请输入参数代码', trigger: 'blur' }],
+      paramName: [{ required: true, message: '请输入参数名称', trigger: 'blur' }],
+      paramValue: [{ required: true, message: '请输入参数值', trigger: 'blur' }]
     }
-    
-    // 获取配置列表
-    const getSysConfigListData = async () => {
+
+    const filteredList = computed(() => {
+      return configList.value.filter(item => {
+        if (searchForm.paramGroup && !String(item.paramGroup || '').includes(searchForm.paramGroup)) return false
+        if (searchForm.paramCode && !String(item.paramCode || '').includes(searchForm.paramCode)) return false
+        if (searchForm.paramName && !String(item.paramName || '').includes(searchForm.paramName)) return false
+        return true
+      })
+    })
+
+    const pagedList = computed(() => {
+      const start = (pagination.currentPage - 1) * pagination.pageSize
+      return filteredList.value.slice(start, start + pagination.pageSize)
+    })
+
+    const getConfigListData = async () => {
       loading.value = true
       try {
-        const params = {
-          ...searchForm,
-          pageNum: pagination.currentPage,
-          pageSize: pagination.pageSize
-        }
-        const response = await getSysConfigList(params)
-        configList.value = response.data.list || []
-        pagination.total = response.data.total || 0
+        const response = await getSystemConfig()
+        configList.value = Array.isArray(response.data) ? response.data : []
       } catch (error) {
-        ElMessage.error('获取系统配置列表失败: ' + error.message)
+        // 错误提示由 request 拦截器统一处理
       } finally {
         loading.value = false
       }
     }
-    
-    // 搜索处理
+
     const handleSearch = () => {
       pagination.currentPage = 1
-      getSysConfigListData()
     }
-    
-    // 重置搜索
+
     const handleReset = () => {
-      Object.keys(searchForm).forEach(key => {
-        searchForm[key] = ''
-      })
+      searchForm.paramGroup = ''
+      searchForm.paramCode = ''
+      searchForm.paramName = ''
       pagination.currentPage = 1
-      getSysConfigListData()
     }
-    
-    // 添加配置
+
     const handleCreate = () => {
-      currentConfig.value = {
-        configId: null,
-        configKey: '',
-        configValue: '',
-        configType: '',
-        description: '',
-        status: 'ACTIVE'
-      }
-      dialogType.value = 'create'
+      dialogMode.value = 'create'
+      currentConfig.value = emptyConfig()
       dialogVisible.value = true
     }
-    
-    // 编辑配置
+
     const handleEdit = (row) => {
-      currentConfig.value = { ...row }
-      dialogType.value = 'edit'
+      dialogMode.value = 'edit'
+      currentConfig.value = { ...emptyConfig(), ...row }
       dialogVisible.value = true
     }
-    
-    // 查看配置
+
     const handleView = (row) => {
-      currentConfig.value = { ...row }
-      dialogType.value = 'view'
+      dialogMode.value = 'view'
+      currentConfig.value = { ...emptyConfig(), ...row }
       dialogVisible.value = true
     }
-    
-    // 删除配置
-    const handleDelete = (row) => {
-      ElMessageBox.confirm(
-        `${$t('message.system.confirmDelete')} "${row.configKey}"?`,
-        $t('message.system.deleteConfig'),
-        {
-          confirmButtonText: $t('message.common.confirm'),
-          cancelButtonText: $t('message.common.cancel'),
+
+    const handleDelete = async (row) => {
+      try {
+        await ElMessageBox.confirm(`确定要删除参数 "${row.paramName}" 吗？`, '删除确认', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
           type: 'warning'
-        }
-      ).then(async () => {
-        try {
-          await deleteSysConfig(row.configId)
-          ElMessage.success($t('message.system.deleteSuccess'))
-          getSysConfigListData() // 刷新列表
-        } catch (error) {
-          ElMessage.error('删除配置失败: ' + error.message)
-        }
-      }).catch(() => {
-        // 取消删除
-      })
+        })
+      } catch (error) {
+        return
+      }
+      try {
+        await deleteSystemConfig(row.paramId)
+        ElMessage.success('删除成功')
+        getConfigListData()
+      } catch (error) {
+        // 错误提示由 request 拦截器统一处理
+      }
     }
-    
-    // 保存配置
+
     const handleSave = async () => {
+      if (!configFormRef.value) return
+      const valid = await configFormRef.value.validate().catch(() => false)
+      if (!valid) return
+      submitting.value = true
       try {
-        await configFormRef.value.validate()
-        
-        if (dialogType.value === 'create') {
-          await createSysConfig(currentConfig.value)
-          ElMessage.success($t('message.system.createSuccess'))
+        const payload = { ...currentConfig.value }
+        if (dialogMode.value === 'create') {
+          delete payload.paramId
+          await createSystemConfig(payload)
+          ElMessage.success('创建成功')
         } else {
-          await updateSysConfig(currentConfig.value.configId, currentConfig.value)
-          ElMessage.success($t('message.system.updateSuccess'))
+          await updateSystemConfig(payload.paramId, payload)
+          ElMessage.success('更新成功')
         }
-        
         dialogVisible.value = false
-        getSysConfigListData() // 刷新列表
+        getConfigListData()
       } catch (error) {
-        ElMessage.error('保存配置失败: ' + error.message)
+        // 错误提示由 request 拦截器统一处理
+      } finally {
+        submitting.value = false
       }
     }
-    
-    // 状态变更
-    const handleStatusChange = async (row) => {
-      try {
-        await updateSysConfigStatus(row.configId, { status: row.status })
-        ElMessage.success('状态更新成功')
-      } catch (error) {
-        ElMessage.error('状态更新失败: ' + error.message)
-        // 如果失败，恢复原状态
-        row.status = row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
-      }
-    }
-    
-    // 导入配置
-    const handleImport = () => {
-      ElMessage.success($t('message.common.importSuccess'))
-    }
-    
-    // 导出配置
+
     const handleExport = () => {
-      ElMessage.success($t('message.common.exportSuccess'))
+      const ok = exportCsv(
+        '系统参数配置',
+        [
+          { label: '参数ID', prop: 'paramId' },
+          { label: '分组', prop: 'paramGroup' },
+          { label: '参数代码', prop: 'paramCode' },
+          { label: '参数名称', prop: 'paramName' },
+          { label: '参数值', prop: 'paramValue' },
+          { label: '数据类型', prop: 'dataType' },
+          { label: '状态', prop: 'status' },
+          { label: '排序', prop: 'sortOrder' }
+        ],
+        filteredList.value
+      )
+      if (!ok) ElMessage.warning('当前没有可导出的数据')
     }
-    
-    // 分页大小变化
+
     const handleSizeChange = (size) => {
       pagination.pageSize = size
       pagination.currentPage = 1
-      getSysConfigListData()
     }
-    
-    // 当前页变化
+
     const handleCurrentChange = (page) => {
       pagination.currentPage = page
-      getSysConfigListData()
     }
-    
-    // 获取配置类型标签
-    const getConfigTypeLabel = (type) => {
-      const option = configTypeOptions.find(item => item.value === type)
-      return option ? option.label : type
-    }
-    
-    // 初始化数据
+
     onMounted(() => {
-      getSysConfigListData()
+      getConfigListData()
     })
-    
+
     return {
       searchForm,
       configList,
       loading,
+      submitting,
       pagination,
+      filteredList,
+      pagedList,
       dialogVisible,
-      dialogType,
+      dialogMode,
       currentConfig,
       configFormRef,
-      configTypeOptions,
+      dataTypeOptions,
       configRules,
+      isViewMode,
       handleSearch,
       handleReset,
       handleCreate,
@@ -407,12 +342,10 @@ export default {
       handleView,
       handleDelete,
       handleSave,
-      handleStatusChange,
-      handleImport,
       handleExport,
       handleSizeChange,
       handleCurrentChange,
-      getConfigTypeLabel
+      formatDateTime
     }
   }
 }
@@ -423,20 +356,25 @@ export default {
   .search-area {
     background: #fff;
     padding: 20px;
-    border-radius: 4px;
-    box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+    border-radius: 6px;
+    border: 1px solid #e5e6eb;
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
     margin-bottom: 20px;
   }
 
   .top-operation {
     margin-bottom: 20px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
   }
 
   .table-area {
     background: #fff;
     padding: 20px;
-    border-radius: 4px;
-    box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+    border-radius: 6px;
+    border: 1px solid #e5e6eb;
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
   }
 
   .pagination-area {

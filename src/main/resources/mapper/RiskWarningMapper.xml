@@ -132,6 +132,8 @@
         SELECT <include refid="Base_Column_List"/> FROM t_risk_warning
         <where>
             <if test="status != null and status != ''">warning_status = #{status}</if>
+            <if test="riskLevel != null and riskLevel != ''">AND risk_level = #{riskLevel}</if>
+            <if test="customerId != null and customerId != ''">AND customer_id = #{customerId}</if>
         </where>
         ORDER BY warning_id DESC
         LIMIT #{limit} OFFSET #{offset}
@@ -141,6 +143,8 @@
         SELECT COUNT(*) FROM t_risk_warning
         <where>
             <if test="status != null and status != ''">warning_status = #{status}</if>
+            <if test="riskLevel != null and riskLevel != ''">AND risk_level = #{riskLevel}</if>
+            <if test="customerId != null and customerId != ''">AND customer_id = #{customerId}</if>
         </where>
     </select>
 

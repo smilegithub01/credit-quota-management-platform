@@ -1652,38 +1652,42 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     }
 
     @Override
-    public com.bank.creditquota.dto.PageResult<CustomerInfo> pageCustomers(int pageNum, int pageSize, String keyword) {
+    public com.bank.creditquota.dto.PageResult<CustomerInfo> pageCustomers(int pageNum, int pageSize, String keyword,
+                                                                         String customerType, String status) {
         int page = Math.max(pageNum, 1);
         int size = Math.min(Math.max(pageSize, 1), 200);
-        long total = customerInfoMapper.countPage(keyword);
-        List<CustomerInfo> list = customerInfoMapper.selectPage((page - 1) * size, size, keyword);
+        long total = customerInfoMapper.countPage(keyword, customerType, status);
+        List<CustomerInfo> list = customerInfoMapper.selectPage((page - 1) * size, size, keyword, customerType, status);
         return new com.bank.creditquota.dto.PageResult<>(list, total, page, size);
     }
 
     @Override
-    public com.bank.creditquota.dto.PageResult<CreditQuota> pageQuotas(int pageNum, int pageSize, String customerId) {
+    public com.bank.creditquota.dto.PageResult<CreditQuota> pageQuotas(int pageNum, int pageSize, String customerId,
+                                                                       String quotaType, String quotaStatus) {
         int page = Math.max(pageNum, 1);
         int size = Math.min(Math.max(pageSize, 1), 200);
-        long total = creditQuotaMapper.countPage(customerId);
-        List<CreditQuota> list = creditQuotaMapper.selectPage((page - 1) * size, size, customerId);
+        long total = creditQuotaMapper.countPage(customerId, quotaType, quotaStatus);
+        List<CreditQuota> list = creditQuotaMapper.selectPage((page - 1) * size, size, customerId, quotaType, quotaStatus);
         return new com.bank.creditquota.dto.PageResult<>(list, total, page, size);
     }
 
     @Override
-    public com.bank.creditquota.dto.PageResult<RiskWarning> pageRiskWarnings(int pageNum, int pageSize, String status) {
+    public com.bank.creditquota.dto.PageResult<RiskWarning> pageRiskWarnings(int pageNum, int pageSize, String status,
+                                                                             String riskLevel, String customerId) {
         int page = Math.max(pageNum, 1);
         int size = Math.min(Math.max(pageSize, 1), 200);
-        long total = riskWarningMapper.countPage(status);
-        List<RiskWarning> list = riskWarningMapper.selectPage((page - 1) * size, size, status);
+        long total = riskWarningMapper.countPage(status, riskLevel, customerId);
+        List<RiskWarning> list = riskWarningMapper.selectPage((page - 1) * size, size, status, riskLevel, customerId);
         return new com.bank.creditquota.dto.PageResult<>(list, total, page, size);
     }
 
     @Override
-    public com.bank.creditquota.dto.PageResult<ApprovalProcess> pageApprovalProcesses(int pageNum, int pageSize, String status) {
+    public com.bank.creditquota.dto.PageResult<ApprovalProcess> pageApprovalProcesses(int pageNum, int pageSize, String status,
+                                                                                      String businessType) {
         int page = Math.max(pageNum, 1);
         int size = Math.min(Math.max(pageSize, 1), 200);
-        long total = approvalProcessMapper.countPage(status);
-        List<ApprovalProcess> list = approvalProcessMapper.selectPage((page - 1) * size, size, status);
+        long total = approvalProcessMapper.countPage(status, businessType);
+        List<ApprovalProcess> list = approvalProcessMapper.selectPage((page - 1) * size, size, status, businessType);
         return new com.bank.creditquota.dto.PageResult<>(list, total, page, size);
     }
 }

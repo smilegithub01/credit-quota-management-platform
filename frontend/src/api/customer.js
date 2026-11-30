@@ -1,21 +1,22 @@
 import request from '@/utils/request'
 
 // 客户管理相关API
+// 列表接口使用后端服务端分页：page（从 1 开始）/ size / keyword / customerType / status
+// 返回 PageResult：{ list, total, pageNum, pageSize }
 
-// 后端列表接口返回数组，前端页面按 { data: { list, total } } 消费
-const toPageResult = (response) => {
-  const list = Array.isArray(response.data) ? response.data : []
-  return { code: 200, message: 'success', data: { list, total: list.length } }
-}
-
-// 获取客户列表
-export async function getCustomerList(params) {
-  const response = await request({
+// 获取客户列表（分页）
+export function getCustomerList(params) {
+  return request({
     url: '/customers',
     method: 'get',
     params
   })
-  return toPageResult(response)
+}
+
+// 获取客户全部数据（用于下拉选择、名称映射等场景，最多 200 条）
+export async function getAllCustomers() {
+  const response = await getCustomerList({ page: 1, size: 200 })
+  return (response && response.data && response.data.list) || []
 }
 
 // 获取单个客户信息
@@ -36,11 +37,19 @@ export function createCustomer(data) {
 }
 
 // 更新客户信息
-export function updateCustomer(data) {
+export function updateCustomer(customerId, data) {
   return request({
-    url: `/customers/${data.customerId}`,
+    url: `/customers/${customerId}`,
     method: 'put',
     data
+  })
+}
+
+// 删除客户（存在额度/申请时后端返回 400）
+export function deleteCustomer(customerId) {
+  return request({
+    url: `/customers/${customerId}`,
+    method: 'delete'
   })
 }
 

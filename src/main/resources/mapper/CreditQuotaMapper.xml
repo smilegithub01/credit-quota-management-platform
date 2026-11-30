@@ -173,6 +173,8 @@
         SELECT <include refid="Base_Column_List"/> FROM t_credit_quota
         <where>
             <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+            <if test="quotaType != null and quotaType != ''">AND quota_type = #{quotaType}</if>
+            <if test="quotaStatus != null and quotaStatus != ''">AND quota_status = #{quotaStatus}</if>
         </where>
         ORDER BY quota_id
         LIMIT #{limit} OFFSET #{offset}
@@ -182,6 +184,8 @@
         SELECT COUNT(*) FROM t_credit_quota
         <where>
             <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+            <if test="quotaType != null and quotaType != ''">AND quota_type = #{quotaType}</if>
+            <if test="quotaStatus != null and quotaStatus != ''">AND quota_status = #{quotaStatus}</if>
         </where>
     </select>
 

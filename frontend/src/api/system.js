@@ -1,15 +1,14 @@
 import request from '@/utils/request'
 
-// 系统管理相关API
+// 系统管理相关API（/system/** 仅 ADMIN 可访问）
 
-// 用户管理API
+// ---------- 用户管理 ----------
 
-// 获取用户列表
-export function getUserList(params) {
+// 获取用户列表（后端返回全量数组，页面内做筛选与分页）
+export function getUserList() {
   return request({
     url: '/system/users',
-    method: 'get',
-    params
+    method: 'get'
   })
 }
 
@@ -21,7 +20,7 @@ export function getUserById(userId) {
   })
 }
 
-// 创建用户
+// 创建用户：{ username, password, realName, email, phone, status, roles: [roleCode] }
 export function createUser(data) {
   return request({
     url: '/system/users',
@@ -30,7 +29,7 @@ export function createUser(data) {
   })
 }
 
-// 更新用户信息
+// 更新用户：{ realName, email, phone, status, roles: [roleCode] }
 export function updateUser(userId, data) {
   return request({
     url: `/system/users/${userId}`,
@@ -47,26 +46,29 @@ export function deleteUser(userId) {
   })
 }
 
-// 角色管理API
-
-// 获取角色列表
-export function getRoleList(params) {
+// 重置密码：{ newPassword }
+export function resetUserPassword(userId, data) {
   return request({
-    url: '/system/roles',
-    method: 'get',
-    params
+    url: `/system/users/${userId}/password`,
+    method: 'put',
+    data
   })
 }
 
-// 获取单个角色信息
-export function getRoleById(roleId) {
+// 兼容旧命名
+export const resetPassword = resetUserPassword
+
+// ---------- 角色管理 ----------
+
+// 获取角色列表（后端返回全量数组）
+export function getRoleList() {
   return request({
-    url: `/system/roles/${roleId}`,
+    url: '/system/roles',
     method: 'get'
   })
 }
 
-// 创建角色
+// 创建角色：{ roleCode, roleName, description, permissions, status }
 export function createRole(data) {
   return request({
     url: '/system/roles',
@@ -92,25 +94,18 @@ export function deleteRole(roleId) {
   })
 }
 
-// 系统配置API
+// ---------- 参数配置 ----------
 
-// 获取系统参数配置
-export function getSystemConfig(params) {
+// 获取系统参数配置（后端返回全量数组）
+export function getSystemConfig() {
   return request({
     url: '/system/config',
-    method: 'get',
-    params
+    method: 'get'
   })
 }
 
-// 更新系统参数配置
-export function updateSystemConfig(paramId, data) {
-  return request({
-    url: `/system/config/${paramId}`,
-    method: 'put',
-    data
-  })
-}
+// 兼容旧命名
+export const getSysConfigList = getSystemConfig
 
 // 创建系统参数配置
 export function createSystemConfig(data) {
@@ -121,6 +116,19 @@ export function createSystemConfig(data) {
   })
 }
 
+export const createSysConfig = createSystemConfig
+
+// 更新系统参数配置
+export function updateSystemConfig(paramId, data) {
+  return request({
+    url: `/system/config/${paramId}`,
+    method: 'put',
+    data
+  })
+}
+
+export const updateSysConfig = updateSystemConfig
+
 // 删除系统参数配置
 export function deleteSystemConfig(paramId) {
   return request({
@@ -129,22 +137,16 @@ export function deleteSystemConfig(paramId) {
   })
 }
 
-// 操作日志API
+export const deleteSysConfig = deleteSystemConfig
 
-// 获取操作日志列表
+// ---------- 操作日志 ----------
+
+// 获取操作日志列表（服务端分页：page / size）
 export function getOperationLogList(params) {
   return request({
     url: '/system/logs',
     method: 'get',
     params
-  })
-}
-
-// 获取操作日志详情
-export function getOperationLogById(logId) {
-  return request({
-    url: `/system/logs/${logId}`,
-    method: 'get'
   })
 }
 
@@ -156,7 +158,7 @@ export function clearOperationLogs() {
   })
 }
 
-// 登录相关API
+// ---------- 认证 ----------
 
 // 用户登录
 export function login(credentials) {

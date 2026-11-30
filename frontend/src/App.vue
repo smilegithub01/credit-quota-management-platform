@@ -1,133 +1,154 @@
 <template>
   <el-config-provider :locale="zhCn">
-  <div id="app">
-    <!-- 登录页：裸页，不带导航 -->
-    <router-view v-if="isLoginPage" />
-    <!-- 业务页：侧边栏 + 顶栏 + 内容区 -->
-    <el-container v-else class="layout">
-      <el-aside v-if="!isMobile" :width="collapsed ? '64px' : '220px'" class="sidebar">
-        <div class="sidebar-logo">
-          <span class="logo-mark">信</span>
-          <span v-if="!collapsed" class="logo-text">信贷额度管控</span>
-        </div>
-        <el-menu
-          :default-active="activeMenu"
-          :collapse="collapsed"
-          background-color="#1d2129"
-          text-color="#c9cdd4"
-          active-text-color="#ffffff"
-          router
-        >
-          <el-menu-item index="/dashboard">
-            <el-icon><Odometer /></el-icon>
-            <template #title>仪表盘</template>
-          </el-menu-item>
-          <el-menu-item index="/quota">
-            <el-icon><Coin /></el-icon>
-            <template #title>额度管理</template>
-          </el-menu-item>
-          <el-menu-item index="/customer">
-            <el-icon><User /></el-icon>
-            <template #title>客户管理</template>
-          </el-menu-item>
-          <el-sub-menu index="risk">
-            <template #title>
-              <el-icon><Warning /></el-icon>
-              <span>风险管理</span>
-            </template>
-            <el-menu-item index="/risk">风险列表</el-menu-item>
-            <el-menu-item index="/risk/monitor">风险监控</el-menu-item>
-            <el-menu-item index="/risk/warning">风险预警</el-menu-item>
-          </el-sub-menu>
-          <el-menu-item index="/approval">
-            <el-icon><DocumentChecked /></el-icon>
-            <template #title>审批流程</template>
-          </el-menu-item>
-        </el-menu>
-      </el-aside>
-      <!-- 手机端：侧边栏改抽屉 -->
-      <el-drawer
-        v-model="drawerVisible"
-        direction="ltr"
-        size="220px"
-        :with-header="false"
-        class="mobile-drawer"
-      >
-        <div class="sidebar-logo">
-          <span class="logo-mark">信</span>
-          <span class="logo-text">信贷额度管控</span>
-        </div>
-        <el-menu
-          :default-active="activeMenu"
-          background-color="#1d2129"
-          text-color="#c9cdd4"
-          active-text-color="#ffffff"
-          router
-          @select="drawerVisible = false"
-        >
-          <el-menu-item index="/dashboard">
-            <el-icon><Odometer /></el-icon>
-            <template #title>仪表盘</template>
-          </el-menu-item>
-          <el-menu-item index="/quota">
-            <el-icon><Coin /></el-icon>
-            <template #title>额度管理</template>
-          </el-menu-item>
-          <el-menu-item index="/customer">
-            <el-icon><User /></el-icon>
-            <template #title>客户管理</template>
-          </el-menu-item>
-          <el-sub-menu index="risk">
-            <template #title>
-              <el-icon><Warning /></el-icon>
-              <span>风险管理</span>
-            </template>
-            <el-menu-item index="/risk">风险列表</el-menu-item>
-            <el-menu-item index="/risk/monitor">风险监控</el-menu-item>
-            <el-menu-item index="/risk/warning">风险预警</el-menu-item>
-          </el-sub-menu>
-          <el-menu-item index="/approval">
-            <el-icon><DocumentChecked /></el-icon>
-            <template #title>审批流程</template>
-          </el-menu-item>
-        </el-menu>
-      </el-drawer>
-      <el-container class="main">
-        <el-header class="topbar">
-          <div class="topbar-left">
-            <el-button text @click="onMenuButton">
-              <el-icon><Fold v-if="!collapsed && !isMobile" /><Expand v-else-if="!isMobile" /><Menu v-else /></el-icon>
-            </el-button>
-            <el-breadcrumb separator="/" class="breadcrumb">
-              <el-breadcrumb-item>银行信贷额度管控平台</el-breadcrumb-item>
-              <el-breadcrumb-item>{{ pageTitle }}</el-breadcrumb-item>
-            </el-breadcrumb>
-            <span v-if="isMobile" class="mobile-title">{{ pageTitle }}</span>
+    <div id="app">
+      <!-- 登录页：裸页，不带导航 -->
+      <router-view v-if="isLoginPage" />
+
+      <!-- 业务页：侧边栏 + 顶栏 + 内容区 -->
+      <el-container v-else class="layout">
+        <!-- 桌面侧栏 -->
+        <el-aside v-if="!isMobile" :width="collapsed ? '64px' : '232px'" class="sidebar">
+          <div class="sidebar-logo" :class="{ 'is-collapsed': collapsed }">
+            <span class="logo-mark">信</span>
+            <span v-if="!collapsed" class="logo-text">
+              <b>信贷额度管控</b>
+              <small>CREDIT QUOTA CONTROL</small>
+            </span>
           </div>
-          <div class="topbar-right">
-            <el-badge :value="12" class="notify">
-              <el-icon><Bell /></el-icon>
-            </el-badge>
-            <el-dropdown @command="handleCommand">
-              <span class="user-chip">
-                <el-avatar :size="32" class="user-avatar">{{ userInitial }}</el-avatar>
-                <span class="user-name">{{ username }}</span>
-                <el-icon><ArrowDown /></el-icon>
-              </span>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="logout">退出登录</el-dropdown-item>
-                </el-dropdown-menu>
+          <el-menu
+            :default-active="activeMenu"
+            :collapse="collapsed"
+            :collapse-transition="false"
+            background-color="transparent"
+            text-color="#b9c7d8"
+            active-text-color="#ffffff"
+            router
+          >
+            <el-menu-item index="/dashboard">
+              <el-icon><Odometer /></el-icon><template #title>工作台</template>
+            </el-menu-item>
+            <el-menu-item index="/quota">
+              <el-icon><Coin /></el-icon><template #title>额度管理</template>
+            </el-menu-item>
+            <el-menu-item index="/customer">
+              <el-icon><User /></el-icon><template #title>客户管理</template>
+            </el-menu-item>
+            <el-menu-item index="/approval">
+              <el-icon><DocumentChecked /></el-icon>
+              <template #title>
+                审批流程
+                <span v-if="pendingApprovals" class="menu-badge">{{ pendingApprovals }}</span>
               </template>
-            </el-dropdown>
+            </el-menu-item>
+
+            <div class="menu-section" v-if="!collapsed"><span>风险监控</span></div>
+            <el-menu-item index="/risk/monitor">
+              <el-icon><Monitor /></el-icon><template #title>风险监控</template>
+            </el-menu-item>
+            <el-menu-item index="/risk/warning">
+              <el-icon><Warning /></el-icon>
+              <template #title>
+                风险预警
+                <span v-if="unhandledWarnings" class="menu-badge menu-badge--danger">{{ unhandledWarnings }}</span>
+              </template>
+            </el-menu-item>
+            <el-menu-item index="/risk">
+              <el-icon><DataAnalysis /></el-icon><template #title>风险总览</template>
+            </el-menu-item>
+
+            <template v-if="isAdmin">
+              <div class="menu-section" v-if="!collapsed"><span>系统</span></div>
+              <el-menu-item index="/system/user"><el-icon><UserFilled /></el-icon><template #title>用户管理</template></el-menu-item>
+              <el-menu-item index="/system/role"><el-icon><Key /></el-icon><template #title>角色管理</template></el-menu-item>
+              <el-menu-item index="/system/config"><el-icon><Setting /></el-icon><template #title>系统配置</template></el-menu-item>
+              <el-menu-item index="/system/logs"><el-icon><Tickets /></el-icon><template #title>操作日志</template></el-menu-item>
+            </template>
+          </el-menu>
+
+          <div class="sidebar-foot" v-if="!collapsed">
+            <span class="status-dot"></span> 系统运行正常
+            <span class="version">v2.0</span>
           </div>
-        </el-header>
-        <el-main class="content">
-          <router-view />
-        </el-main>
+        </el-aside>
+
+        <!-- 手机端抽屉 -->
+        <el-drawer v-model="drawerVisible" direction="ltr" size="268px" :with-header="false" class="mobile-drawer">
+          <div class="sidebar-logo">
+            <span class="logo-mark">信</span>
+            <span class="logo-text"><b>信贷额度管控</b><small>CREDIT QUOTA CONTROL</small></span>
+          </div>
+          <el-menu :default-active="activeMenu" background-color="transparent" text-color="#b9c7d8"
+            active-text-color="#ffffff" router @select="drawerVisible = false">
+            <el-menu-item index="/dashboard"><el-icon><Odometer /></el-icon><template #title>工作台</template></el-menu-item>
+            <el-menu-item index="/quota"><el-icon><Coin /></el-icon><template #title>额度管理</template></el-menu-item>
+            <el-menu-item index="/customer"><el-icon><User /></el-icon><template #title>客户管理</template></el-menu-item>
+            <el-menu-item index="/approval">
+              <el-icon><DocumentChecked /></el-icon>
+              <template #title>审批流程<span v-if="pendingApprovals" class="menu-badge">{{ pendingApprovals }}</span></template>
+            </el-menu-item>
+            <div class="menu-section"><span>风险监控</span></div>
+            <el-menu-item index="/risk/monitor"><el-icon><Monitor /></el-icon><template #title>风险监控</template></el-menu-item>
+            <el-menu-item index="/risk/warning">
+              <el-icon><Warning /></el-icon>
+              <template #title>风险预警<span v-if="unhandledWarnings" class="menu-badge menu-badge--danger">{{ unhandledWarnings }}</span></template>
+            </el-menu-item>
+            <el-menu-item index="/risk"><el-icon><DataAnalysis /></el-icon><template #title>风险总览</template></el-menu-item>
+            <template v-if="isAdmin">
+              <div class="menu-section"><span>系统</span></div>
+              <el-menu-item index="/system/user"><el-icon><UserFilled /></el-icon><template #title>用户管理</template></el-menu-item>
+              <el-menu-item index="/system/role"><el-icon><Key /></el-icon><template #title>角色管理</template></el-menu-item>
+              <el-menu-item index="/system/config"><el-icon><Setting /></el-icon><template #title>系统配置</template></el-menu-item>
+              <el-menu-item index="/system/logs"><el-icon><Tickets /></el-icon><template #title>操作日志</template></el-menu-item>
+            </template>
+          </el-menu>
+        </el-drawer>
+
+        <el-container class="main">
+          <el-header class="topbar">
+            <div class="topbar-left">
+              <button class="icon-btn" @click="onMenuButton" :aria-label="isMobile ? '打开菜单' : '折叠菜单'">
+                <el-icon><Fold v-if="!collapsed && !isMobile" /><Expand v-else-if="!isMobile" /><Menu v-else /></el-icon>
+              </button>
+              <div class="topbar-divider"></div>
+              <div class="crumbs">
+                <span class="crumbs-root">管控平台</span>
+                <el-icon class="crumbs-arrow"><Right /></el-icon>
+                <span class="crumbs-current">{{ pageTitle }}</span>
+              </div>
+            </div>
+            <div class="topbar-right">
+              <el-tooltip content="风险预警" placement="bottom">
+                <button class="icon-btn notify" @click="$router.push('/risk/warning')" aria-label="风险预警">
+                  <el-icon><Bell /></el-icon>
+                  <span v-if="unhandledWarnings" class="notify-dot"></span>
+                </button>
+              </el-tooltip>
+              <div class="topbar-divider"></div>
+              <el-dropdown @command="handleCommand" trigger="click">
+                <span class="user-chip">
+                  <el-avatar :size="30" class="user-avatar">{{ userInitial }}</el-avatar>
+                  <span class="user-meta">
+                    <b>{{ username }}</b>
+                    <small>{{ isAdmin ? '系统管理员' : '业务专员' }}</small>
+                  </span>
+                  <el-icon class="user-caret"><ArrowDown /></el-icon>
+                </span>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="logout">
+                      <el-icon><SwitchButton /></el-icon>退出登录
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
+          </el-header>
+          <el-main class="content">
+            <router-view />
+          </el-main>
+        </el-container>
       </el-container>
-    </el-container>
-  </div>
+    </div>
   </el-config-provider>
 </template>
 
@@ -137,15 +158,20 @@ import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { ElMessage } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import { getDashboardSummary } from '@/api/dashboard'
 
 const TITLES = {
-  '/dashboard': '仪表盘',
+  '/dashboard': '工作台',
   '/quota': '额度管理',
   '/customer': '客户管理',
-  '/risk': '风险列表',
+  '/risk': '风险总览',
   '/risk/monitor': '风险监控',
   '/risk/warning': '风险预警',
-  '/approval': '审批流程'
+  '/approval': '审批流程',
+  '/system/user': '用户管理',
+  '/system/role': '角色管理',
+  '/system/config': '系统配置',
+  '/system/logs': '操作日志'
 }
 
 export default {
@@ -157,26 +183,45 @@ export default {
     const collapsed = ref(false)
     const drawerVisible = ref(false)
     const isMobile = ref(false)
+    const pendingApprovals = ref(0)
+    const unhandledWarnings = ref(0)
     let mediaQuery = null
+
     const updateIsMobile = () => {
       isMobile.value = mediaQuery ? mediaQuery.matches : window.innerWidth < 768
       if (isMobile.value) collapsed.value = false
     }
+
+    const loadBadges = async () => {
+      try {
+        const res = await getDashboardSummary()
+        const data = res.data || {}
+        pendingApprovals.value = Number(data.pendingApprovals || 0)
+        unhandledWarnings.value = Number(data.unhandledWarnings || 0)
+      } catch (e) { /* 角标非关键，失败静默 */ }
+    }
+
     onMounted(() => {
       mediaQuery = window.matchMedia('(max-width: 767px)')
       updateIsMobile()
       if (mediaQuery.addEventListener) mediaQuery.addEventListener('change', updateIsMobile)
       else mediaQuery.addListener(updateIsMobile)
+      if (localStorage.getItem('token') && (!store.state.user.roles || store.state.user.roles.length === 0)) {
+        store.dispatch('fetchCurrentUser')
+      }
+      loadBadges()
     })
     onUnmounted(() => {
       if (!mediaQuery) return
       if (mediaQuery.removeEventListener) mediaQuery.removeEventListener('change', updateIsMobile)
       else mediaQuery.removeListener(updateIsMobile)
     })
+
     const isLoginPage = computed(() => route.path === '/login')
+    const isAdmin = computed(() => store.getters.isAdmin)
     const activeMenu = computed(() => route.path)
-    const pageTitle = computed(() => TITLES[route.path] || '首页')
-    const username = computed(() => store.state.user?.username || '管理员')
+    const pageTitle = computed(() => TITLES[route.path] || '工作台')
+    const username = computed(() => store.state.user?.realName || store.state.user?.username || '管理员')
     const userInitial = computed(() => (username.value || '管').slice(0, 1))
     const onMenuButton = () => {
       if (isMobile.value) drawerVisible.value = true
@@ -189,86 +234,187 @@ export default {
         router.push('/login')
       }
     }
-    return { zhCn, collapsed, drawerVisible, isMobile, isLoginPage, activeMenu, pageTitle, username, userInitial, onMenuButton, handleCommand }
+    return {
+      zhCn, collapsed, drawerVisible, isMobile, isLoginPage, isAdmin, activeMenu,
+      pageTitle, username, userInitial, onMenuButton, handleCommand,
+      pendingApprovals, unhandledWarnings
+    }
   }
 }
 </script>
 
 <style lang="scss" scoped>
-#app {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
-    'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  color: #1d2129;
-  height: 100vh;
-}
+#app { height: 100vh; color: var(--ld-ink-900); }
 .layout { height: 100vh; }
+
+// ── 侧栏 ──────────────────────────────────────────────────
 .sidebar {
-  background: #1d2129;
-  overflow: hidden;
-  transition: width 0.2s;
-  .el-menu { border-right: none; }
-  .el-menu-item.is-active { background: #0052d9 !important; }
-}
-.sidebar-logo {
-  height: 60px;
+  background: linear-gradient(180deg, #14283f 0%, #112238 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.05);
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 16px;
-  color: #fff;
-  font-size: 16px;
-  font-weight: 600;
-  white-space: nowrap;
-  background: #1d2129;
-  .logo-mark {
-    flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: 6px;
-    background: #0052d9;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 16px;
+  flex-direction: column;
+  overflow: hidden;
+  :deep(.el-menu) {
+    border-right: none;
+    flex: 1;
+    padding: 8px 8px 0;
+    overflow-y: auto;
+    background: transparent;
+  }
+  :deep(.el-menu-item) {
+    height: 42px;
+    line-height: 42px;
+    margin: 2px 0;
+    border-radius: 5px;
+    font-size: 13.5px;
+    .el-icon { font-size: 17px; margin-right: 10px; }
+    &:hover { background: rgba(255, 255, 255, 0.06) !important; }
+    &.is-active {
+      background: rgba(255, 255, 255, 0.11) !important;
+      color: #fff !important;
+      position: relative;
+      &::before {
+        content: ''; position: absolute; left: 0; top: 10px; bottom: 10px;
+        width: 3px; border-radius: 0 3px 3px 0; background: #7fb0e8;
+      }
+    }
   }
 }
-.mobile-drawer {
-  :deep(.el-drawer__body) { padding: 0; background: #1d2129; }
-  .el-menu { border-right: none; }
-  .el-menu-item.is-active { background: #0052d9 !important; }
+
+.sidebar-logo {
+  height: 60px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: #fff;
+  white-space: nowrap;
+  &.is-collapsed { padding: 0 15px; }
+  .logo-mark {
+    flex: none;
+    width: 32px; height: 32px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #e8eff7 0%, #c6d8ec 100%);
+    color: var(--ld-brand-900);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px; font-weight: 700;
+    font-family: 'STSong', 'SimSun', serif;
+  }
+  .logo-text { display: flex; flex-direction: column; line-height: 1.15; }
+  .logo-text b { font-size: 14px; font-weight: 600; letter-spacing: 0.5px; }
+  .logo-text small { font-size: 8px; letter-spacing: 1.2px; color: #8fa6c0; margin-top: 3px; }
 }
+
+.menu-section {
+  padding: 16px 12px 6px;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: #6f86a2;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.menu-badge {
+  display: inline-block;
+  min-width: 17px;
+  height: 17px;
+  line-height: 17px;
+  padding: 0 5px;
+  margin-left: 8px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 10px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  &--danger { background: #b3261e; }
+}
+
+.sidebar-foot {
+  flex: none;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 11px;
+  color: #8fa6c0;
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #4fc98a; box-shadow: 0 0 0 3px rgba(79, 201, 138, 0.15); }
+  .version { margin-left: auto; color: #5f7691; }
+}
+
+:deep(.mobile-drawer) {
+  .el-drawer__body { padding: 0; background: linear-gradient(180deg, #14283f 0%, #112238 100%); }
+  .el-menu { border-right: none; padding: 8px; background: transparent; }
+  .el-menu-item {
+    height: 44px; line-height: 44px; margin: 2px 0; border-radius: 5px; font-size: 14px;
+    &.is-active { background: rgba(255, 255, 255, 0.11) !important; color: #fff !important; }
+  }
+}
+
+// ── 主区 ──────────────────────────────────────────────────
 .main { min-width: 0; }
 .topbar {
   height: 60px;
-  background: #fff;
-  border-bottom: 1px solid #e5e6eb;
+  background: var(--ld-paper-0);
+  border-bottom: 1px solid var(--ld-paper-200);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
-  .topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .topbar-right { display: flex; align-items: center; gap: 20px; }
-  .notify { cursor: pointer; font-size: 18px; color: #4e5969; }
-  .mobile-title { font-size: 16px; font-weight: 600; color: #1d2129; white-space: nowrap; }
-  .user-chip {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    .user-avatar { background: #0052d9; color: #fff; }
-    .user-name { font-size: 14px; color: #1d2129; }
+  padding: 0 20px;
+  .topbar-left, .topbar-right { display: flex; align-items: center; gap: 12px; }
+  .topbar-divider { width: 1px; height: 20px; background: var(--ld-paper-200); }
+}
+
+.icon-btn {
+  position: relative;
+  width: 34px; height: 34px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: 5px;
+  background: transparent;
+  color: var(--ld-ink-500);
+  font-size: 18px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+  &:hover { background: var(--ld-paper-100); color: var(--ld-brand-700); }
+  &:focus-visible { outline: 2px solid var(--ld-brand-500); outline-offset: 2px; }
+  &.notify .notify-dot {
+    position: absolute; top: 5px; right: 5px;
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--ld-danger);
+    border: 1.5px solid var(--ld-paper-0);
   }
 }
-.content { background: #f4f7fc; padding: 24px; }
+
+.crumbs {
+  display: flex; align-items: center; gap: 8px; font-size: 13px;
+  .crumbs-root { color: var(--ld-ink-500); }
+  .crumbs-arrow { color: var(--ld-ink-400); font-size: 11px; }
+  .crumbs-current { color: var(--ld-ink-900); font-weight: 600; }
+}
+
+.user-chip {
+  display: flex; align-items: center; gap: 9px; cursor: pointer;
+  padding: 4px 6px; border-radius: 6px;
+  transition: background 140ms ease;
+  &:hover { background: var(--ld-paper-100); }
+  .user-avatar { background: var(--ld-brand-700); color: #fff; font-size: 13px; font-weight: 600; }
+  .user-meta { display: flex; flex-direction: column; line-height: 1.2; }
+  .user-meta b { font-size: 13px; font-weight: 600; color: var(--ld-ink-900); }
+  .user-meta small { font-size: 10px; color: var(--ld-ink-500); margin-top: 2px; }
+  .user-caret { font-size: 11px; color: var(--ld-ink-400); margin-left: 2px; }
+}
+
+.content { background: var(--ld-paper-50); padding: 22px 24px 32px; }
+
 @media (max-width: 767px) {
-  .topbar {
-    padding: 0 12px;
-    .breadcrumb { display: none; }
-    .topbar-right { gap: 12px; }
-    .user-chip .user-name, .user-chip .el-icon { display: none; }
-  }
-  .content { padding: 12px; }
+  .topbar { padding: 0 12px; }
+  .crumbs { display: none; }
+  .topbar-left .topbar-divider { display: none; }
+  .user-meta, .user-caret { display: none; }
+  .content { padding: 14px 12px 24px; }
 }
 </style>

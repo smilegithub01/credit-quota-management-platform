@@ -1,4 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import store from '../store'
+
+const ADMIN = 'ADMIN'
 
 const routes = [
   {
@@ -13,6 +16,7 @@ const routes = [
   {
     path: '/login',
     name: 'login',
+    meta: { public: true },
     component: () => import('../views/Login.vue')
   },
   {
@@ -44,6 +48,34 @@ const routes = [
     path: '/approval',
     name: 'approval',
     component: () => import('../views/approval/ApprovalList.vue')
+  },
+  {
+    path: '/system/user',
+    name: 'systemUser',
+    meta: { roles: [ADMIN] },
+    component: () => import('../views/system/UserManagement.vue')
+  },
+  {
+    path: '/system/role',
+    name: 'systemRole',
+    meta: { roles: [ADMIN] },
+    component: () => import('../views/system/RoleManagement.vue')
+  },
+  {
+    path: '/system/config',
+    name: 'systemConfig',
+    meta: { roles: [ADMIN] },
+    component: () => import('../views/system/SystemConfig.vue')
+  },
+  {
+    path: '/system/logs',
+    name: 'systemLogs',
+    meta: { roles: [ADMIN] },
+    component: () => import('../views/system/OperationLogs.vue')
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/dashboard'
   }
 ]
 
@@ -51,6 +83,34 @@ const router = createRouter({
   // 使用 hash 模式，保证静态托管（如 GitHub Pages）刷新任意页面都不会 404
   history: createWebHashHistory(),
   routes
+})
+
+router.beforeEach(async (to) => {
+  const token = localStorage.getItem('token')
+
+  if (to.meta.public) {
+    // 已登录用户访问登录页时直接进入仪表盘
+    return token && to.path === '/login' ? '/dashboard' : true
+  }
+
+  if (!token) {
+    return { path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : undefined }
+  }
+
+  // 刷新页面后 vuex 中的角色可能为空，按需拉取一次当前用户
+  if (!store.state.user.roles || store.state.user.roles.length === 0) {
+    await store.dispatch('fetchCurrentUser')
+  }
+
+  const requiredRoles = to.meta.roles
+  if (Array.isArray(requiredRoles) && requiredRoles.length > 0) {
+    const roles = store.state.user.roles || []
+    if (!requiredRoles.some(role => roles.includes(role))) {
+      return '/dashboard'
+    }
+  }
+
+  return true
 })
 
 export default router

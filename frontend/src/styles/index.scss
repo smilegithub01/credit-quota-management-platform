@@ -1,315 +1,256 @@
-// 全局样式
+// ═══════════════════════════════════════════════════════════
+//  Ledger Design System — 全局样式
+// ═══════════════════════════════════════════════════════════
 @use './variables' as *;
 
-// 基础样式重置
-* {
-  box-sizing: border-box;
-}
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;
   padding: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
-    'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-family: var(--ld-font-sans);
   font-size: 14px;
-  line-height: 1.5;
-  color: #1d2129;
-  background-color: #f4f7fc;
+  line-height: 1.55;
+  color: var(--ld-ink-900);
+  background-color: var(--ld-paper-50);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-// 滚动条样式
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+// 数字统一等宽对齐——账簿式精确感，表格金额不再跳动
+.num, .el-table .cell, .stat-number, .amount, .stat-value {
+  font-variant-numeric: tabular-nums;
 }
 
-::-webkit-scrollbar-track {
-  background: #f1f1f1;
-}
-
+// 滚动条：更细、更冷
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
-  border-radius: 3px;
+  background: #c9d4e0;
+  border-radius: 8px;
+  border: 2px solid var(--ld-paper-50);
+  &:hover { background: #a9b9cb; }
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #a8a8a8;
-}
+a { color: var(--ld-brand-700); text-decoration: none; }
 
-// 通用样式类
-.text-center {
-  text-align: center;
-}
+// ── 工具类 ────────────────────────────────────────────────
+.text-center { text-align: center; }
+.text-left { text-align: left; }
+.text-right { text-align: right; }
+.float-left { float: left; }
+.float-right { float: right; }
+.clearfix::after { content: ''; display: table; clear: both; }
 
-.text-left {
-  text-align: left;
-}
-
-.text-right {
-  text-align: right;
-}
-
-.float-left {
-  float: left;
-}
-
-.float-right {
-  float: right;
-}
-
-.clearfix::after {
-  content: '';
-  display: table;
-  clear: both;
-}
-
-// 响应式布局
-.container {
-  width: 100%;
-  padding-right: 15px;
-  padding-left: 15px;
-  margin-right: auto;
-  margin-left: auto;
-}
-
-@media (min-width: 576px) {
-  .container {
-    max-width: 540px;
-  }
-}
-
-@media (min-width: 768px) {
-  .container {
-    max-width: 720px;
-  }
-}
-
-@media (min-width: 992px) {
-  .container {
-    max-width: 960px;
-  }
-}
-
-@media (min-width: 1200px) {
-  .container {
-    max-width: 1140px;
-  }
-}
-
-@media (min-width: 1400px) {
-  .container {
-    max-width: 1320px;
-  }
-}
-
-// 表格样式优化
-.el-table {
-  .el-table__header-wrapper,
-  .el-table__body-wrapper {
-    th,
-    td {
-      white-space: nowrap;
-    }
-  }
-}
-
-// 表单样式优化
-.el-form {
-  .el-form-item {
-    margin-bottom: 20px;
-  }
-  
-  .el-form-item__label {
-    font-weight: 600;
-    color: #606266;
-  }
-}
-
-// 卡片样式
-.card {
-  background: #fff;
-  border-radius: 4px;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
-  padding: 20px;
-  margin-bottom: 20px;
-}
-
-// 按钮样式
-.btn-group {
-  margin-bottom: 20px;
-  
-  .el-button {
-    margin-right: 10px;
-    margin-bottom: 10px;
-  }
-}
-
-// 搜索区域样式
-.search-area {
-  background: #fff;
-  padding: 20px;
-  border-radius: 4px;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
-  margin-bottom: 20px;
-}
-
-// 数据表格区域样式
-.table-area {
-  background: #fff;
-  padding: 20px;
-  border-radius: 4px;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
-}
-
-// 页码区域样式
-.pagination-area {
-  margin-top: 20px;
-  text-align: right;
-}
-
-// 详情页面样式
-.detail-container {
-  background: #fff;
-  padding: 20px;
-  border-radius: 4px;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
-  
-  .detail-title {
-    font-size: 18px;
-    font-weight: 600;
-    margin-bottom: 20px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid #ebeef5;
-  }
-  
-  .detail-item {
-    margin-bottom: 15px;
-    
-    .detail-label {
-      font-weight: 600;
-      color: #909399;
-      display: inline-block;
-      width: 120px;
-    }
-    
-    .detail-value {
-      color: #606266;
-    }
-  }
-}
-
-// 面包屑样式
-.breadcrumb {
-  margin-bottom: 20px;
-}
-
-// 顶部操作栏
-.top-operation {
-  margin-bottom: 20px;
+// ── 页面骨架 ──────────────────────────────────────────────
+// 统一页头：标题 + 描述 + 右侧动作，取代到处重复的 el-breadcrumb
+.page-head {
   display: flex;
+  align-items: flex-end;
   justify-content: space-between;
-  align-items: center;
-}
-
-// 标签页样式
-.el-tabs {
-  background: #fff;
-  padding: 20px;
-  border-radius: 4px;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
-}
-
-// 图表容器样式
-.chart-container {
-  background: #fff;
-  padding: 20px;
-  border-radius: 4px;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
+  gap: 16px;
   margin-bottom: 20px;
-  min-height: 400px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--ld-paper-200);
+  .page-head__title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--ld-ink-900);
+  }
+  .page-head__desc {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: var(--ld-ink-500);
+  }
+  .page-head__actions { display: flex; gap: 8px; flex: none; }
+  @media (max-width: 767px) {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px;
+    .page-head__actions { width: 100%; }
+  }
 }
 
-// 状态标签样式
+// ── 卡片：细边框 + 极轻阴影，靠分隔线而非浮夸投影 ──────────
+.panel {
+  background: var(--ld-paper-0);
+  border: 1px solid var(--ld-paper-200);
+  border-radius: var(--ld-radius-md);
+  box-shadow: var(--ld-shadow-1);
+  overflow: hidden;
+  & + & { margin-top: 16px; }
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--ld-paper-200);
+    background: linear-gradient(180deg, #fcfdfe 0%, var(--ld-paper-0) 100%);
+  }
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ld-ink-900);
+    // 标题左侧细色条——Ledger 标识
+    &::before {
+      content: '';
+      width: 3px;
+      height: 14px;
+      border-radius: 2px;
+      background: var(--ld-brand-700);
+    }
+  }
+  &__body { padding: 20px; }
+}
+
+// 兼容旧类名
+.card, .search-area, .table-area, .chart-container, .detail-container, .el-tabs {
+  background: var(--ld-paper-0);
+  border: 1px solid var(--ld-paper-200);
+  border-radius: var(--ld-radius-md);
+  box-shadow: var(--ld-shadow-1);
+}
+.card { padding: 20px; margin-bottom: 16px; }
+.search-area { padding: 16px 20px; margin-bottom: 16px; }
+.table-area { padding: 0; margin-bottom: 16px; overflow-x: auto; }
+.pagination-area { padding: 14px 20px; text-align: right; border-top: 1px solid var(--ld-paper-200); }
+.top-operation { margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+// ── 表格：账簿式行高与分隔线 ──────────────────────────────
+.el-table {
+  --el-table-border-color: var(--ld-paper-200);
+  --el-table-header-bg-color: #fafbfd;
+  --el-table-row-hover-bg-color: var(--ld-brand-50);
+  font-size: 13px;
+  th.el-table__cell {
+    font-weight: 600;
+    color: var(--ld-ink-700);
+    letter-spacing: 0.01em;
+    background: #fafbfd;
+  }
+  td.el-table__cell { color: var(--ld-ink-900); }
+  .cell { white-space: nowrap; }
+}
+
+// ── 状态标签：柔和底 + 深字，低饱和不刺眼 ──────────────────
 .status-tag {
-  padding: 2px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
   border-radius: 4px;
   font-size: 12px;
-  
-  &.status-success {
-    background-color: #f0f9ff;
-    color: #409eff;
-    border: 1px solid #b3d8ff;
-  }
-  
-  &.status-warning {
-    background-color: #fdf6ec;
-    color: #e6a23c;
-    border: 1px solid #f5dab1;
-  }
-  
-  &.status-danger {
-    background-color: #fef0f0;
-    color: #f56c6c;
-    border: 1px solid #fbc4c4;
-  }
-  
-  &.status-info {
-    background-color: #f4f4f5;
-    color: #909399;
-    border: 1px solid #d3d4d6;
-  }
-}
-// ---- 响应式兼容（Gemini 方案落地，桌面端不动）----
-
-// 表格横向滚动容器：手机上表格在卡片内左右滑，页面本身不出现横向滚动条
-.table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  font-weight: 500;
+  line-height: 20px;
+  &::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  &.status-success { background: #eaf5ef; color: #1f7a4d; }
+  &.status-warning { background: #fbf3e9; color: #a86413; }
+  &.status-danger  { background: #fbecea; color: #b3261e; }
+  &.status-info    { background: var(--ld-brand-50); color: var(--ld-brand-700); }
 }
 
-// 表格区本身也可横向滚动（兜底所有列表页）
-.table-area {
-  overflow-x: auto;
+// Element Plus tag 也收敛一点
+.el-tag {
+  border-radius: 4px;
+  font-weight: 500;
 }
+
+// ── 按钮：单一主色，弱化彩色按钮堆砌 ──────────────────────
+.el-button {
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  &:focus-visible { outline: 2px solid var(--ld-brand-500); outline-offset: 2px; }
+}
+.el-button--primary {
+  box-shadow: 0 1px 2px rgba(20, 40, 63, 0.12);
+  &:hover { box-shadow: 0 2px 6px rgba(20, 40, 63, 0.18); }
+}
+
+// ── 表单：更清晰标签与聚焦环 ──────────────────────────────
+.el-form {
+  .el-form-item { margin-bottom: 18px; }
+  .el-form-item__label { font-weight: 500; color: var(--ld-ink-700); }
+}
+.el-input__wrapper, .el-select__wrapper {
+  border-radius: var(--ld-radius-sm);
+  transition: box-shadow 140ms ease;
+}
+.el-input__wrapper.is-focus, .el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 1px var(--ld-brand-500) inset, 0 0 0 3px rgba(34, 66, 102, 0.1) !important;
+}
+
+// ── 面包屑 ────────────────────────────────────────────────
+.breadcrumb { margin-bottom: 16px; }
+
+// ── 详情项 ────────────────────────────────────────────────
+.detail-container {
+  padding: 20px;
+  .detail-title {
+    font-size: 16px; font-weight: 600; margin-bottom: 18px;
+    padding-bottom: 12px; border-bottom: 1px solid var(--ld-paper-200);
+  }
+  .detail-item {
+    margin-bottom: 14px;
+    .detail-label { font-weight: 500; color: var(--ld-ink-500); display: inline-block; width: 120px; }
+    .detail-value { color: var(--ld-ink-900); }
+  }
+}
+
+// ── 图表容器 ──────────────────────────────────────────────
+.chart-container { padding: 20px; margin-bottom: 16px; min-height: 360px; }
+
+// ── 容器：内容区不再强行限宽，给风控大屏更宽工作区 ─────────
+.container { width: 100%; padding: 0 16px; margin: 0 auto; }
+@media (min-width: 576px)  { .container { max-width: 540px; } }
+@media (min-width: 768px)  { .container { max-width: 720px; } }
+@media (min-width: 992px)  { .container { max-width: 960px; } }
+@media (min-width: 1200px) { .container { max-width: 1140px; } }
+@media (min-width: 1400px) { .container { max-width: 1320px; } }
+
+// ── 空状态：有引导，不只是"暂无数据" ──────────────────────
+.empty-hint { padding: 40px 20px; text-align: center; color: var(--ld-ink-500); }
+
+// ═══════════════════════════════════════════════════════════
+//  响应式兼容（保留此前修复，桌面端不动）
+// ═══════════════════════════════════════════════════════════
+.table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-area { overflow-x: auto; }
 
 @media (max-width: 767px) {
-  // 页面整体禁止横向溢出
   body, #app { overflow-x: hidden; }
-
-  // 搜索区、卡片、图表容器收紧
-  .search-area, .table-area, .card, .chart-container, .detail-container, .el-tabs {
-    padding: 12px;
-  }
-  .search-area { margin-bottom: 12px; }
-  .table-area { margin-bottom: 12px; }
-
-  // 内联表单手机上全宽纵向排列
-  .el-form--inline .el-form-item {
-    display: block;
-    margin-right: 0;
-    margin-bottom: 12px;
-  }
+  .search-area, .table-area, .card, .chart-container, .detail-container, .el-tabs, .panel__body { padding: 12px; }
+  .panel__head { padding: 12px; }
+  .search-area, .table-area { margin-bottom: 12px; }
+  .el-form--inline .el-form-item { display: block; margin-right: 0; margin-bottom: 12px; }
   .el-form--inline .el-form-item__content { width: 100%; }
   .el-form--inline .el-select, .el-form--inline .el-input { width: 100%; }
-
-  // 顶部操作栏换行
   .top-operation { flex-wrap: wrap; gap: 8px; }
-
-  // 分页器：隐藏占宽的 sizes 和 jumper，允许换行
   .el-pagination { flex-wrap: wrap; justify-content: center; }
   .el-pagination .el-pagination__sizes,
   .el-pagination .el-pagination__jump { display: none !important; }
   .pagination-area { text-align: center; }
-
-  // 弹窗手机上占 92%
   .el-dialog { width: 92% !important; }
-
-  // 抽屉详情 label 不挤
   .detail-item .detail-label { width: 90px; }
 }
 
 @media (min-width: 768px) and (max-width: 1024px) {
-  // 平板：内容 padding 收紧，搜索区两列已由 el-col :sm="12" 承担
-  .search-area, .table-area, .card, .chart-container { padding: 16px; }
+  .search-area, .table-area, .card, .chart-container, .panel__body { padding: 16px; }
+}
+
+// 尊重减少动效偏好
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

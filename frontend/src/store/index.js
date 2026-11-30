@@ -1,17 +1,34 @@
 import { createStore } from 'vuex'
 import createPersistedState from 'vuex-persistedstate'
+import { login as loginApi, logout as logoutApi, getCurrentUserInfo } from '../api/system'
+
+const emptyUser = () => ({
+  id: null,
+  userId: null,
+  username: '',
+  realName: '',
+  roles: [],
+  permissions: [],
+  token: null
+})
+
+// 将后端 user 信息转换为前端统一结构
+function normalizeUser(user) {
+  if (!user) return emptyUser()
+  return {
+    id: user.userId != null ? user.userId : null,
+    userId: user.userId != null ? user.userId : null,
+    username: user.username || '',
+    realName: user.realName || '',
+    roles: Array.isArray(user.roles) ? user.roles : [],
+    permissions: Array.isArray(user.permissions) ? user.permissions : []
+  }
+}
 
 // 创建Store实例
 const store = createStore({
   state: {
-    // 用户信息
-    user: {
-      id: null,
-      username: '',
-      roles: [],
-      permissions: [],
-      token: null
-    },
+    user: emptyUser(),
     // 系统配置
     systemConfig: {
       apiUrl: process.env.VUE_APP_API_URL || '/api/v1',
@@ -30,18 +47,12 @@ const store = createStore({
     // 设置用户信息
     SET_USER_INFO(state, userInfo) {
       state.user = { ...state.user, ...userInfo }
-      state.isLoggedIn = !!userInfo.token
+      state.isLoggedIn = !!state.user.token
     },
 
     // 清除用户信息
     CLEAR_USER_INFO(state) {
-      state.user = {
-        id: null,
-        username: '',
-        roles: [],
-        permissions: [],
-        token: null
-      }
+      state.user = emptyUser()
       state.isLoggedIn = false
       localStorage.removeItem('token')
     },
@@ -64,7 +75,7 @@ const store = createStore({
         ...notification,
         timestamp: new Date()
       })
-      
+
       // 自动移除通知（5秒后）
       setTimeout(() => {
         const index = state.notifications.findIndex(n => n.id === id)
@@ -89,44 +100,59 @@ const store = createStore({
   },
 
   actions: {
-    // 用户登录
+    // 用户登录（调用后端 /auth/login）
     async login({ commit }, credentials) {
       commit('SET_LOADING', true)
       try {
-        // 这里应该是实际的API调用
-        // const response = await api.login(credentials)
-        // const { token, user } = response.data
-        
-        // 模拟登录成功
-        const mockUser = {
-          id: 1,
+        const response = await loginApi({
           username: credentials.username,
-          roles: ['admin'],
-          permissions: ['read', 'write', 'admin'],
-          token: 'mock-token-' + Date.now()
+          password: credentials.password
+        })
+        const data = response.data || {}
+        if (!data.token) {
+          throw new Error('登录响应缺少令牌')
         }
-        
-        commit('SET_USER_INFO', mockUser)
-        localStorage.setItem('token', mockUser.token)
-        return { success: true, user: mockUser }
+        const user = { ...normalizeUser(data.user), token: data.token }
+        commit('SET_USER_INFO', user)
+        localStorage.setItem('token', data.token)
+        return { success: true, user }
       } catch (error) {
         commit('ADD_NOTIFICATION', {
           type: 'error',
           message: error.message || '登录失败'
         })
-        return { success: false, error: error.message }
+        return { success: false, error: error.message || '登录失败' }
       } finally {
         commit('SET_LOADING', false)
       }
     },
 
+    // 获取当前登录用户（刷新页面后同步最新角色）
+    async fetchCurrentUser({ commit, state }) {
+      const token = state.user.token || localStorage.getItem('token')
+      if (!token) return null
+      try {
+        const response = await getCurrentUserInfo()
+        const user = { ...normalizeUser(response.data), token }
+        commit('SET_USER_INFO', user)
+        return user
+      } catch (error) {
+        commit('CLEAR_USER_INFO')
+        return null
+      }
+    },
+
     // 用户登出
-    logout({ commit }) {
-      commit('CLEAR_USER_INFO')
-      commit('ADD_NOTIFICATION', {
-        type: 'info',
-        message: '已成功退出登录'
-      })
+    async logout({ commit }) {
+      try {
+        if (localStorage.getItem('token')) {
+          await logoutApi()
+        }
+      } catch (error) {
+        // 无状态 JWT，登出接口失败不影响本地清理
+      } finally {
+        commit('CLEAR_USER_INFO')
+      }
     },
 
     // 添加通知
@@ -143,21 +169,24 @@ const store = createStore({
   getters: {
     // 获取当前用户
     currentUser: state => state.user,
-    
+
     // 检查用户是否已登录
     isLoggedIn: state => state.isLoggedIn,
-    
+
+    // 是否为管理员
+    isAdmin: state => Array.isArray(state.user.roles) && state.user.roles.includes('ADMIN'),
+
     // 检查用户权限
     hasPermission: (state) => (permission) => {
-      return state.user.permissions.includes(permission)
+      return Array.isArray(state.user.permissions) && state.user.permissions.includes(permission)
     },
-    
+
     // 获取系统配置
     systemConfig: state => state.systemConfig,
-    
+
     // 获取加载状态
     isLoading: state => state.loading,
-    
+
     // 获取通知列表
     notifications: state => state.notifications
   },

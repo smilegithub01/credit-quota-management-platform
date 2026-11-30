@@ -1,45 +1,39 @@
 <template>
   <div class="quota-list-container">
+    <div class="page-head">
+      <div>
+        <h2 class="page-head__title">额度管理</h2>
+        <p class="page-head__desc">核定、占用与释放全行授信额度，实时掌握可用余额</p>
+      </div>
+      <div class="page-head__actions">
+        <el-button @click="handleExport"><el-icon><Download /></el-icon>导出</el-button>
+        <el-button type="primary" @click="handleCreate"><el-icon><Plus /></el-icon>新建额度</el-button>
+      </div>
+    </div>
     <div class="search-area">
       <el-form :model="searchForm" inline label-width="80px">
         <el-row :gutter="20">
           <el-col :xs="24" :sm="12" :md="6">
             <el-form-item :label="$t('message.quota.customer')">
-              <el-input 
-                v-model="searchForm.customerId" 
-                :placeholder="$t('message.common.pleaseInput') + $t('message.quota.customer')" 
+              <el-input
+                v-model="searchForm.customerId"
+                :placeholder="$t('message.common.pleaseInput') + '客户编号'"
+                clearable
+                @keyup.enter="handleSearch"
               />
             </el-form-item>
           </el-col>
           <el-col :xs="24" :sm="12" :md="6">
             <el-form-item :label="$t('message.quota.quotaType')">
-              <el-select
-                v-model="searchForm.quotaType"
-                :placeholder="$t('message.common.pleaseSelect') + $t('message.quota.quotaType')"
-                clearable
-              >
-                <el-option
-                  v-for="item in quotaTypeOptions"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-                />
+              <el-select v-model="searchForm.quotaType" :placeholder="$t('message.common.pleaseSelect')" clearable>
+                <el-option v-for="item in quotaTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :xs="24" :sm="12" :md="6">
             <el-form-item :label="$t('message.quota.quotaStatus')">
-              <el-select 
-                v-model="searchForm.quotaStatus" 
-                :placeholder="$t('message.common.pleaseSelect') + $t('message.quota.quotaStatus')"
-                clearable
-              >
-                <el-option 
-                  v-for="item in quotaStatusOptions" 
-                  :key="item.value" 
-                  :label="item.label" 
-                  :value="item.value" 
-                />
+              <el-select v-model="searchForm.quotaStatus" :placeholder="$t('message.common.pleaseSelect')" clearable>
+                <el-option v-for="item in quotaStatusOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -53,55 +47,31 @@
       </el-form>
     </div>
 
-    <div class="top-operation">
-      <el-button type="primary" @click="handleCreate">
-        <el-icon><Plus /></el-icon>
-        {{ $t('message.common.add') }}
-      </el-button>
-      <el-button @click="handleExport">
-        <el-icon><Download /></el-icon>
-        {{ $t('message.common.export') }}
-      </el-button>
-    </div>
-
     <div class="table-area">
-      <el-table
-        :data="quotaList"
-        v-loading="loading"
-        stripe
-        empty-text="暂无数据"
-        style="width: 100%"
-      >
-        <el-table-column prop="quotaId" :label="$t('message.quota.quotaList') + 'ID'" width="110" />
-        <el-table-column prop="customerId" :label="$t('message.quota.customer')" min-width="140" show-overflow-tooltip />
+      <el-table :data="quotaList" v-loading="loading" stripe empty-text="暂无数据" style="width: 100%">
+        <el-table-column prop="quotaId" label="额度ID" width="100" />
+        <el-table-column prop="customerId" :label="$t('message.quota.customer')" min-width="150" show-overflow-tooltip />
         <el-table-column prop="quotaType" :label="$t('message.quota.quotaType')" min-width="130">
-          <template #default="{ row }">
-            {{ getQuotaTypeLabel(row.quotaType) }}
-          </template>
+          <template #default="{ row }">{{ getQuotaTypeLabel(row.quotaType) }}</template>
         </el-table-column>
-        <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" width="140" align="right" show-overflow-tooltip>
-          <template #default="{ row }">
-            ¥{{ formatCurrency(row.totalQuota) }}
-          </template>
+        <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" width="140" align="right">
+          <template #default="{ row }">¥{{ formatCurrency(row.totalQuota) }}</template>
         </el-table-column>
-        <el-table-column prop="usedQuota" :label="$t('message.quota.usedQuota')" width="140" align="right" show-overflow-tooltip>
-          <template #default="{ row }">
-            ¥{{ formatCurrency(row.usedQuota) }}
-          </template>
+        <el-table-column prop="usedQuota" :label="$t('message.quota.usedQuota')" width="140" align="right">
+          <template #default="{ row }">¥{{ formatCurrency(row.usedQuota) }}</template>
         </el-table-column>
-        <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="140" align="right" show-overflow-tooltip>
-          <template #default="{ row }">
-            ¥{{ formatCurrency(row.availableQuota) }}
-          </template>
+        <el-table-column prop="frozenQuota" :label="$t('message.quota.frozenQuota')" width="140" align="right">
+          <template #default="{ row }">¥{{ formatCurrency(row.frozenQuota) }}</template>
+        </el-table-column>
+        <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="140" align="right">
+          <template #default="{ row }">¥{{ formatCurrency(row.availableQuota) }}</template>
         </el-table-column>
         <el-table-column prop="quotaStatus" :label="$t('message.quota.quotaStatus')" width="100">
           <template #default="{ row }">
-            <el-tag :type="getStatusTagType(row.quotaStatus)">
-              {{ getStatusLabel(row.quotaStatus) }}
-            </el-tag>
+            <span class="status-tag" :class="'status-' + getStatusTagType(row.quotaStatus)">{{ getStatusLabel(row.quotaStatus) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="$t('message.common.operate')" width="200" fixed="right">
+        <el-table-column :label="$t('message.common.operate')" width="220" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="handleView(row)">{{ $t('message.common.view') }}</el-button>
             <el-button link type="primary" size="small" @click="handleEdit(row)">{{ $t('message.common.edit') }}</el-button>
@@ -118,13 +88,14 @@
                   <el-dropdown-item command="unfreeze">{{ $t('message.quota.unfreeze') }}</el-dropdown-item>
                   <el-dropdown-item command="enable">{{ $t('message.quota.enable') }}</el-dropdown-item>
                   <el-dropdown-item command="disable">{{ $t('message.quota.disable') }}</el-dropdown-item>
+                  <el-dropdown-item command="delete" divided>{{ $t('message.common.delete') }}</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
-      
+
       <div class="pagination-area">
         <el-pagination
           v-model:current-page="pagination.currentPage"
@@ -138,6 +109,104 @@
       </div>
     </div>
 
+    <!-- 新建 / 编辑额度 -->
+    <el-dialog v-model="formVisible" :title="formMode === 'create' ? '新建额度' : '编辑额度'" width="680px" destroy-on-close>
+      <el-form ref="quotaFormRef" :model="quotaForm" :rules="quotaRules" label-width="110px">
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item :label="$t('message.quota.customer')" prop="customerId">
+              <el-input v-model="quotaForm.customerId" :disabled="formMode !== 'create'" placeholder="客户编号" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="$t('message.quota.quotaType')" prop="quotaType">
+              <el-select v-model="quotaForm.quotaType" :disabled="formMode !== 'create'" style="width: 100%">
+                <el-option v-for="item in quotaTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item :label="$t('message.quota.totalQuota')" prop="totalQuota">
+              <el-input-number v-model="quotaForm.totalQuota" :min="0" :precision="2" :controls="false" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="$t('message.quota.currency')" prop="currency">
+              <el-select v-model="quotaForm.currency" style="width: 100%">
+                <el-option label="人民币 CNY" value="CNY" />
+                <el-option label="美元 USD" value="USD" />
+                <el-option label="欧元 EUR" value="EUR" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item :label="$t('message.quota.quotaLevel')" prop="quotaLevel">
+              <el-select v-model="quotaForm.quotaLevel" style="width: 100%">
+                <el-option v-for="item in quotaLevelOptions" :key="item.value" :label="item.label" :value="item.value" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="$t('message.quota.quotaStatus')" prop="quotaStatus">
+              <el-select v-model="quotaForm.quotaStatus" style="width: 100%">
+                <el-option v-for="item in quotaStatusOptions" :key="item.value" :label="item.label" :value="item.value" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item :label="$t('message.quota.effectiveDate')" prop="effectiveDate">
+              <el-date-picker v-model="quotaForm.effectiveDate" type="date" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="$t('message.quota.expireDate')" prop="expireDate">
+              <el-date-picker v-model="quotaForm.expireDate" type="date" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-form-item label="额度管理员" prop="quotaManager">
+          <el-input v-model="quotaForm.quotaManager" />
+        </el-form-item>
+        <el-form-item label="担保信息" prop="guaranteeInfo">
+          <el-input v-model="quotaForm.guaranteeInfo" type="textarea" :rows="2" />
+        </el-form-item>
+        <el-form-item label="风控措施" prop="riskControlMeasures">
+          <el-input v-model="quotaForm.riskControlMeasures" type="textarea" :rows="2" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="formVisible = false">{{ $t('message.common.cancel') }}</el-button>
+        <el-button type="primary" :loading="saving" @click="handleSave">{{ $t('message.common.save') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 额度操作 -->
+    <el-dialog v-model="operationVisible" :title="operationTitle" width="460px" destroy-on-close>
+      <el-alert type="info" :closable="false" show-icon :title="operationTip" style="margin-bottom: 16px" />
+      <el-form ref="operationFormRef" :model="operationForm" :rules="operationRules" label-width="90px">
+        <el-form-item v-if="operationNeedsAmount" :label="$t('message.quota.adjustmentAmount')" prop="amount">
+          <el-input-number v-model="operationForm.amount" :precision="2" :controls="false" style="width: 100%" />
+        </el-form-item>
+        <el-form-item v-if="operationNeedsAmount" label="业务关联号" prop="referenceId">
+          <el-input v-model="operationForm.referenceId" placeholder="可选" />
+        </el-form-item>
+        <el-form-item label="备注" prop="remarks">
+          <el-input v-model="operationForm.remarks" type="textarea" :rows="2" placeholder="可选" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="operationVisible = false">{{ $t('message.common.cancel') }}</el-button>
+        <el-button type="primary" :loading="operating" @click="handleOperationSubmit">{{ $t('message.common.confirm') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 额度详情 -->
     <el-drawer v-model="detailVisible" title="额度详情" size="420px">
       <div v-if="detailRow" class="detail-container">
         <div class="detail-item"><span class="detail-label">额度ID</span><span class="detail-value">{{ detailRow.quotaId }}</span></div>
@@ -145,53 +214,86 @@
         <div class="detail-item"><span class="detail-label">额度类型</span><span class="detail-value">{{ getQuotaTypeLabel(detailRow.quotaType) }}</span></div>
         <div class="detail-item"><span class="detail-label">总额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.totalQuota) }}</span></div>
         <div class="detail-item"><span class="detail-label">已用额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.usedQuota) }}</span></div>
-        <div class="detail-item"><span class="detail-label">可用额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.availableQuota) }}</span></div>
         <div class="detail-item"><span class="detail-label">冻结额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.frozenQuota) }}</span></div>
+        <div class="detail-item"><span class="detail-label">可用额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.availableQuota) }}</span></div>
         <div class="detail-item"><span class="detail-label">额度层级</span><span class="detail-value">{{ getQuotaLevelLabel(detailRow.quotaLevel) }}</span></div>
         <div class="detail-item"><span class="detail-label">状态</span><span class="detail-value">{{ getStatusLabel(detailRow.quotaStatus) }}</span></div>
-        <div class="detail-item"><span class="detail-label">生效日期</span><span class="detail-value">{{ detailRow.effectiveDate }}</span></div>
-        <div class="detail-item"><span class="detail-label">到期日期</span><span class="detail-value">{{ detailRow.expireDate }}</span></div>
+        <div class="detail-item"><span class="detail-label">生效日期</span><span class="detail-value">{{ formatDateTime(detailRow.effectiveDate) }}</span></div>
+        <div class="detail-item"><span class="detail-label">到期日期</span><span class="detail-value">{{ formatDateTime(detailRow.expireDate) }}</span></div>
       </div>
     </el-drawer>
   </div>
 </template>
 
 <script>
-import { ref, reactive, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox, ElDialog } from 'element-plus'
-import { getQuotaList } from '@/api/quota'
+import { ref, reactive, computed, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  getQuotaList,
+  createQuota,
+  updateQuota,
+  deleteQuota,
+  adjustQuota,
+  occupyQuota,
+  releaseQuota,
+  freezeQuota,
+  unfreezeQuota,
+  enableQuota,
+  disableQuota
+} from '@/api/quota'
+import { exportCsv, formatDateTime } from '@/utils/export'
+
+const emptyQuotaForm = () => ({
+  customerId: '',
+  quotaType: 'CREDIT_LINE',
+  quotaSubtype: '',
+  totalQuota: 0,
+  usedQuota: 0,
+  frozenQuota: 0,
+  availableQuota: 0,
+  currency: 'CNY',
+  quotaLevel: 'CUSTOMER',
+  effectiveDate: '',
+  expireDate: '',
+  quotaStatus: 'ACTIVE',
+  guaranteeInfo: '',
+  riskControlMeasures: '',
+  quotaManager: ''
+})
+
+const OPERATION_META = {
+  adjust: { title: '调整额度', needsAmount: true, tip: '调整金额可正可负，正数增加、负数减少总额度。' },
+  occupy: { title: '占用额度', needsAmount: true, tip: '占用额度会增加已用额度并减少可用额度。' },
+  release: { title: '释放额度', needsAmount: true, tip: '释放额度会减少已用额度并恢复可用额度。' },
+  freeze: { title: '冻结额度', needsAmount: true, tip: '冻结额度会从可用额度中划出，不可继续使用。' },
+  unfreeze: { title: '解冻额度', needsAmount: true, tip: '解冻额度会将冻结金额恢复为可用额度。' },
+  enable: { title: '启用额度', needsAmount: false, tip: '启用后额度状态变更为 ACTIVE。' },
+  disable: { title: '停用额度', needsAmount: false, tip: '停用后该额度不可继续占用。' }
+}
 
 export default {
   name: 'QuotaList',
   setup() {
-    const router = useRouter()
-    
-    // 搜索表单
     const searchForm = reactive({
       customerId: '',
       quotaType: '',
       quotaStatus: ''
     })
-    
-    // 额度列表
-    const quotaList = ref([])
 
-    // 详情抽屉
-    const detailVisible = ref(false)
-    const detailRow = ref(null)
-    
-    // 加载状态
+    const quotaList = ref([])
     const loading = ref(false)
-    
-    // 分页信息
+    const saving = ref(false)
+    const operating = ref(false)
+
     const pagination = reactive({
       currentPage: 1,
       pageSize: 10,
       total: 0
     })
-    
-    // 额度类型选项（字典映射：后端枚举码 -> 中文名）
+
+    const detailVisible = ref(false)
+    const detailRow = ref(null)
+
     const quotaTypeOptions = [
       { value: 'CREDIT_LINE', label: '综合授信' },
       { value: 'TRADE_FINANCE', label: '贸易融资' },
@@ -200,47 +302,69 @@ export default {
       { value: 'FIXED_ASSET_LOAN', label: '固定资产贷款' }
     ]
 
-    // 额度状态选项
     const quotaStatusOptions = [
       { value: 'ACTIVE', label: '激活' },
       { value: 'INACTIVE', label: '停用' },
       { value: 'FROZEN', label: '冻结' },
       { value: 'EXPIRED', label: '已过期' }
     ]
-    
-    // 额度层级选项
+
     const quotaLevelOptions = [
       { value: 'GROUP', label: '集团' },
       { value: 'CUSTOMER', label: '客户' },
       { value: 'PRODUCT', label: '产品' }
     ]
-    
-    // 获取额度列表
+
+    const formVisible = ref(false)
+    const formMode = ref('create')
+    const quotaFormRef = ref(null)
+    const quotaForm = ref(emptyQuotaForm())
+
+    const quotaRules = {
+      customerId: [{ required: true, message: '请输入客户编号', trigger: 'blur' }],
+      quotaType: [{ required: true, message: '请选择额度类型', trigger: 'change' }],
+      totalQuota: [{ required: true, message: '请输入总额度', trigger: 'blur' }],
+      quotaStatus: [{ required: true, message: '请选择额度状态', trigger: 'change' }]
+    }
+
+    const operationVisible = ref(false)
+    const operationType = ref('')
+    const operationRow = ref(null)
+    const operationFormRef = ref(null)
+    const operationForm = reactive({ amount: 0, referenceId: '', remarks: '' })
+    const operationRules = {
+      amount: [{ required: true, message: '请输入金额', trigger: 'blur' }]
+    }
+
+    const operationTitle = computed(() => (OPERATION_META[operationType.value] || {}).title || '额度操作')
+    const operationTip = computed(() => (OPERATION_META[operationType.value] || {}).tip || '')
+    const operationNeedsAmount = computed(() => !!(OPERATION_META[operationType.value] || {}).needsAmount)
+
     const getQuotaListData = async () => {
       loading.value = true
       try {
         const params = {
-          ...searchForm,
-          pageNum: pagination.currentPage,
-          pageSize: pagination.pageSize
+          page: pagination.currentPage,
+          size: pagination.pageSize
         }
+        if (searchForm.customerId) params.customerId = searchForm.customerId
+        if (searchForm.quotaType) params.quotaType = searchForm.quotaType
+        if (searchForm.quotaStatus) params.quotaStatus = searchForm.quotaStatus
         const response = await getQuotaList(params)
-        quotaList.value = response.data.list || []
-        pagination.total = response.data.total || 0
+        quotaList.value = (response.data && response.data.list) || []
+        pagination.total = (response.data && response.data.total) || 0
       } catch (error) {
-        ElMessage.error('获取额度列表失败: ' + error.message)
+        // 错误提示由 request 拦截器统一处理
       } finally {
         loading.value = false
       }
     }
-    
-    // 搜索处理
+
     const handleSearch = () => {
       pagination.currentPage = 1
       getQuotaListData()
     }
-    
-    // 重置搜索
+
     const handleReset = () => {
       Object.keys(searchForm).forEach(key => {
         searchForm[key] = ''
@@ -248,83 +372,167 @@ export default {
       pagination.currentPage = 1
       getQuotaListData()
     }
-    
-    // 创建额度
+
     const handleCreate = () => {
-      ElMessage.success('创建额度功能开发中...')
+      formMode.value = 'create'
+      quotaForm.value = emptyQuotaForm()
+      formVisible.value = true
     }
-    
-    // 查看额度
+
+    const handleEdit = (row) => {
+      formMode.value = 'edit'
+      quotaForm.value = { ...emptyQuotaForm(), ...row }
+      formVisible.value = true
+    }
+
     const handleView = (row) => {
       detailRow.value = row
       detailVisible.value = true
     }
-    
-    // 编辑额度
-    const handleEdit = (row) => {
-      ElMessage.info(`编辑额度: ${row.quotaId}`)
-    }
-    
-    // 额度操作
-    const handleOperate = (row, operation) => {
-      switch(operation) {
-        case 'adjust':
-          ElMessage.info(`调整额度: ${row.quotaId}`)
-          break
-        case 'occupy':
-          ElMessage.info(`占用额度: ${row.quotaId}`)
-          break
-        case 'release':
-          ElMessage.info(`释放额度: ${row.quotaId}`)
-          break
-        case 'freeze':
-          ElMessage.info(`冻结额度: ${row.quotaId}`)
-          break
-        case 'unfreeze':
-          ElMessage.info(`解冻额度: ${row.quotaId}`)
-          break
-        case 'enable':
-          ElMessage.info(`启用额度: ${row.quotaId}`)
-          break
-        case 'disable':
-          ElMessage.info(`停用额度: ${row.quotaId}`)
-          break
-        default:
-          ElMessage.info(`操作额度: ${row.quotaId}`)
+
+    const handleSave = async () => {
+      if (!quotaFormRef.value) return
+      const valid = await quotaFormRef.value.validate().catch(() => false)
+      if (!valid) return
+      saving.value = true
+      try {
+        const payload = { ...quotaForm.value }
+        if (formMode.value === 'create') {
+          payload.availableQuota = payload.totalQuota
+          payload.usedQuota = 0
+          payload.frozenQuota = 0
+          await createQuota(payload)
+          ElMessage.success('创建成功')
+        } else {
+          const used = Number(payload.usedQuota || 0)
+          const frozen = Number(payload.frozenQuota || 0)
+          payload.availableQuota = Number(payload.totalQuota || 0) - used - frozen
+          await updateQuota(payload.quotaId, payload)
+          ElMessage.success('更新成功')
+        }
+        formVisible.value = false
+        getQuotaListData()
+      } catch (error) {
+        // 错误提示由 request 拦截器统一处理
+      } finally {
+        saving.value = false
       }
     }
-    
-    // 导出数据
-    const handleExport = () => {
-      ElMessage.success('导出功能开发中...')
+
+    const handleOperate = (row, operation) => {
+      if (operation === 'delete') {
+        handleDelete(row)
+        return
+      }
+      if (!OPERATION_META[operation]) return
+      operationType.value = operation
+      operationRow.value = row
+      operationForm.amount = 0
+      operationForm.referenceId = ''
+      operationForm.remarks = ''
+      operationVisible.value = true
     }
-    
-    // 分页大小变化
+
+    const handleDelete = async (row) => {
+      try {
+        await ElMessageBox.confirm(`确定要删除额度 ${row.quotaId}（${row.customerId}）吗？`, '删除确认', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        })
+      } catch (error) {
+        return
+      }
+      try {
+        await deleteQuota(row.quotaId)
+        ElMessage.success('删除成功')
+        getQuotaListData()
+      } catch (error) {
+        // 错误提示由 request 拦截器统一处理
+      }
+    }
+
+    const handleOperationSubmit = async () => {
+      if (!operationFormRef.value) return
+      const valid = await operationFormRef.value.validate().catch(() => false)
+      if (!valid) return
+      if (!operationRow.value) return
+      operating.value = true
+      try {
+        const payload = {
+          quotaId: operationRow.value.quotaId,
+          customerId: operationRow.value.customerId,
+          quotaType: operationRow.value.quotaType,
+          amount: operationForm.amount,
+          referenceId: operationForm.referenceId,
+          remarks: operationForm.remarks
+        }
+        const handlers = {
+          adjust: adjustQuota,
+          occupy: occupyQuota,
+          release: releaseQuota,
+          freeze: freezeQuota,
+          unfreeze: unfreezeQuota,
+          enable: enableQuota,
+          disable: disableQuota
+        }
+        const response = await handlers[operationType.value](payload)
+        const result = response.data || {}
+        if (result.success === false) {
+          ElMessage.warning(result.message || '操作未成功')
+        } else {
+          ElMessage.success('操作成功')
+          operationVisible.value = false
+          getQuotaListData()
+        }
+      } catch (error) {
+        // 错误提示由 request 拦截器统一处理
+      } finally {
+        operating.value = false
+      }
+    }
+
+    const handleExport = () => {
+      const ok = exportCsv(
+        '额度列表',
+        [
+          { label: '额度ID', prop: 'quotaId' },
+          { label: '客户编号', prop: 'customerId' },
+          { label: '额度类型', formatter: row => getQuotaTypeLabel(row.quotaType) },
+          { label: '总额度', formatter: row => formatCurrency(row.totalQuota) },
+          { label: '已用额度', formatter: row => formatCurrency(row.usedQuota) },
+          { label: '冻结额度', formatter: row => formatCurrency(row.frozenQuota) },
+          { label: '可用额度', formatter: row => formatCurrency(row.availableQuota) },
+          { label: '状态', formatter: row => getStatusLabel(row.quotaStatus) },
+          { label: '生效日期', formatter: row => formatDateTime(row.effectiveDate) },
+          { label: '到期日期', formatter: row => formatDateTime(row.expireDate) }
+        ],
+        quotaList.value
+      )
+      if (!ok) ElMessage.warning('当前没有可导出的数据')
+    }
+
     const handleSizeChange = (size) => {
       pagination.pageSize = size
       pagination.currentPage = 1
       getQuotaListData()
     }
-    
-    // 当前页变化
+
     const handleCurrentChange = (page) => {
       pagination.currentPage = page
       getQuotaListData()
     }
-    
-    // 获取额度类型中文标签（未知编码原样展示，不截断）
+
     const getQuotaTypeLabel = (type) => {
       const option = quotaTypeOptions.find(item => item.value === type)
-      return option ? option.label : type
+      return option ? option.label : (type || '-')
     }
 
-    // 获取额度层级标签
     const getQuotaLevelLabel = (level) => {
       const option = quotaLevelOptions.find(item => item.value === level)
-      return option ? option.label : level
+      return option ? option.label : (level || '-')
     }
-    
-    // 获取状态标签类型
+
     const getStatusTagType = (status) => {
       switch (status) {
         case 'ACTIVE': return 'success'
@@ -334,43 +542,53 @@ export default {
         default: return 'info'
       }
     }
-    
-    // 获取状态标签
+
     const getStatusLabel = (status) => {
       const option = quotaStatusOptions.find(item => item.value === status)
-      return option ? option.label : status
+      return option ? option.label : (status || '-')
     }
-    
-    // 格式化货币
+
     const formatCurrency = (value) => {
-      if (!value) return '0.00'
-      return Number(value).toLocaleString('zh-CN', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-      })
+      const num = Number(value || 0)
+      return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     }
-    
-    // 初始化数据
+
     onMounted(() => {
       getQuotaListData()
     })
-    
+
     return {
       searchForm,
       quotaList,
+      loading,
+      saving,
+      operating,
+      pagination,
       detailVisible,
       detailRow,
-      loading,
-      pagination,
       quotaTypeOptions,
       quotaStatusOptions,
       quotaLevelOptions,
+      formVisible,
+      formMode,
+      quotaForm,
+      quotaFormRef,
+      quotaRules,
+      operationVisible,
+      operationTitle,
+      operationTip,
+      operationNeedsAmount,
+      operationForm,
+      operationFormRef,
+      operationRules,
       handleSearch,
       handleReset,
       handleCreate,
-      handleView,
       handleEdit,
+      handleView,
+      handleSave,
       handleOperate,
+      handleOperationSubmit,
       handleExport,
       handleSizeChange,
       handleCurrentChange,
@@ -378,7 +596,8 @@ export default {
       getQuotaLevelLabel,
       getStatusTagType,
       getStatusLabel,
-      formatCurrency
+      formatCurrency,
+      formatDateTime
     }
   }
 }
@@ -390,7 +609,8 @@ export default {
     background: #fff;
     padding: 20px;
     border-radius: 6px;
-    border: 1px solid #e5e6eb; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
+    border: 1px solid #e5e6eb;
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
     margin-bottom: 20px;
   }
 
@@ -402,12 +622,24 @@ export default {
     background: #fff;
     padding: 20px;
     border-radius: 6px;
-    border: 1px solid #e5e6eb; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
+    border: 1px solid #e5e6eb;
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
   }
 
   .pagination-area {
     margin-top: 20px;
     text-align: right;
+  }
+
+  .detail-container {
+    .detail-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid #f2f3f5;
+      .detail-label { color: #86909c; }
+      .detail-value { color: #1d2129; }
+    }
   }
 }
 </style>

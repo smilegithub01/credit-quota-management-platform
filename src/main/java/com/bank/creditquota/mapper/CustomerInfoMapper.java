@@ -23,7 +23,12 @@ public interface CustomerInfoMapper {
     
     List<CustomerInfo> selectByStatus(@Param("status") String status);
 
-    List<CustomerInfo> selectPage(@Param("offset") int offset, @Param("limit") int limit, @Param("keyword") String keyword);
+    List<CustomerInfo> selectPage(@Param("offset") int offset, @Param("limit") int limit,
+                                  @Param("keyword") String keyword,
+                                  @Param("customerType") String customerType,
+                                  @Param("status") String status);
 
-    long countPage(@Param("keyword") String keyword);
+    long countPage(@Param("keyword") String keyword,
+                   @Param("customerType") String customerType,
+                   @Param("status") String status);
 }

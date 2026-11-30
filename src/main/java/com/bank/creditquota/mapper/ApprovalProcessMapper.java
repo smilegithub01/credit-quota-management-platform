@@ -15,7 +15,10 @@ public interface ApprovalProcessMapper {
     List<ApprovalProcess> selectByProcessStatus(@Param("processStatus") String processStatus);
     List<ApprovalProcess> selectByCurrentAssignee(@Param("currentAssignee") String currentAssignee);
 
-    List<ApprovalProcess> selectPage(@Param("offset") int offset, @Param("limit") int limit, @Param("status") String status);
+    List<ApprovalProcess> selectPage(@Param("offset") int offset, @Param("limit") int limit,
+                                     @Param("status") String status,
+                                     @Param("businessType") String businessType);
 
-    long countPage(@Param("status") String status);
+    long countPage(@Param("status") String status,
+                   @Param("businessType") String businessType);
 }

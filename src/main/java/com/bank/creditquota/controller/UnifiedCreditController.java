@@ -58,10 +58,12 @@ public class UnifiedCreditController {
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String customerType,
+            @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "1") int pageNum,
             @RequestParam(defaultValue = "10") int pageSize) {
         if (page != null) {
-            return ResponseEntity.ok(unifiedCreditService.pageCustomers(page, size != null ? size : 10, keyword));
+            return ResponseEntity.ok(unifiedCreditService.pageCustomers(page, size != null ? size : 10, keyword, customerType, status));
         }
         List<CustomerInfo> customerList = unifiedCreditService.getAllCustomers(pageNum, pageSize);
         return ResponseEntity.ok(customerList);
@@ -283,9 +285,11 @@ public class UnifiedCreditController {
     public ResponseEntity<Object> getAllCreditQuotas(
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
-            @RequestParam(required = false) String customerId) {
+            @RequestParam(required = false) String customerId,
+            @RequestParam(required = false) String quotaType,
+            @RequestParam(required = false) String quotaStatus) {
         if (page != null) {
-            return ResponseEntity.ok(unifiedCreditService.pageQuotas(page, size != null ? size : 10, customerId));
+            return ResponseEntity.ok(unifiedCreditService.pageQuotas(page, size != null ? size : 10, customerId, quotaType, quotaStatus));
         }
         return ResponseEntity.ok(unifiedCreditService.getAllCreditQuotas());
     }
@@ -499,9 +503,11 @@ public class UnifiedCreditController {
     public ResponseEntity<Object> getAllRiskWarnings(
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
-            @RequestParam(required = false) String status) {
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String riskLevel,
+            @RequestParam(required = false) String customerId) {
         if (page != null) {
-            return ResponseEntity.ok(unifiedCreditService.pageRiskWarnings(page, size != null ? size : 10, status));
+            return ResponseEntity.ok(unifiedCreditService.pageRiskWarnings(page, size != null ? size : 10, status, riskLevel, customerId));
         }
         return ResponseEntity.ok(unifiedCreditService.getAllRiskWarnings());
     }
@@ -523,9 +529,10 @@ public class UnifiedCreditController {
     public ResponseEntity<Object> getAllApprovalProcesses(
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
-            @RequestParam(required = false) String status) {
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String businessType) {
         if (page != null) {
-            return ResponseEntity.ok(unifiedCreditService.pageApprovalProcesses(page, size != null ? size : 10, status));
+            return ResponseEntity.ok(unifiedCreditService.pageApprovalProcesses(page, size != null ? size : 10, status, businessType));
         }
         return ResponseEntity.ok(unifiedCreditService.getAllApprovalProcesses());
     }

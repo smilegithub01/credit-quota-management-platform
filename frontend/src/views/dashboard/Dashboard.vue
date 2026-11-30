@@ -1,60 +1,104 @@
 <template>
-  <div class="dashboard-container">
-    <div class="dashboard-header">
-      <h2>欢迎使用银行信贷额度管控平台</h2>
-      <p>实时监控信贷额度使用情况，高效管控风险</p>
+  <div class="dashboard">
+    <!-- 页头 -->
+    <div class="page-head">
+      <div>
+        <h2 class="page-head__title">工作台</h2>
+        <p class="page-head__desc">{{ greeting }}，{{ username }} · 今天是 {{ today }}</p>
+      </div>
+      <div class="page-head__actions">
+        <el-date-picker v-model="range" type="daterange" range-separator="至" start-placeholder="开始日期"
+          end-placeholder="结束日期" size="default" :clearable="false" class="date-range" />
+      </div>
     </div>
 
-    <div class="dashboard-stats">
-      <el-row :gutter="20">
-        <el-col :xs="24" :sm="12" :md="6" v-for="stat in stats" :key="stat.label">
-          <div class="stat-card">
-            <div class="stat-icon" :class="stat.cls">
-              <el-icon><component :is="stat.icon" /></el-icon>
-            </div>
-            <div class="stat-content">
-              <div class="stat-number">{{ stat.value }}</div>
-              <div class="stat-label">{{ stat.label }}</div>
-              <div class="stat-trend" :class="stat.trendUp ? 'up' : 'down'">
-                {{ stat.trendUp ? '▲' : '▼' }} {{ stat.trend }} 较昨日
-              </div>
-            </div>
-          </div>
-        </el-col>
-      </el-row>
-    </div>
-
-    <el-row :gutter="20" class="dashboard-charts">
-      <el-col :xs="24" :lg="16">
-        <div class="chart-container">
-          <div class="chart-header"><h3>额度使用趋势</h3></div>
-          <div id="quota-trend-chart" class="chart"></div>
+    <!-- 待办行动区：此刻该处理什么 -->
+    <div class="action-strip">
+      <div class="action-card" @click="$router.push('/approval')">
+        <div class="action-card__icon action-card__icon--amber"><el-icon><DocumentChecked /></el-icon></div>
+        <div class="action-card__body">
+          <span class="action-card__label">待我审批</span>
+          <span class="action-card__value">{{ summary.pendingApprovals ?? 0 }}<small>件</small></span>
         </div>
-      </el-col>
-      <el-col :xs="24" :lg="8">
-        <div class="chart-container">
-          <div class="chart-header"><h3>风险分布</h3></div>
-          <div id="risk-distribution-chart" class="chart"></div>
+        <el-icon class="action-card__arrow"><Right /></el-icon>
+      </div>
+      <div class="action-card" @click="$router.push('/risk/warning')">
+        <div class="action-card__icon action-card__icon--red"><el-icon><Bell /></el-icon></div>
+        <div class="action-card__body">
+          <span class="action-card__label">未处理预警</span>
+          <span class="action-card__value">{{ summary.unhandledWarnings ?? 0 }}<small>件</small></span>
+        </div>
+        <el-icon class="action-card__arrow"><Right /></el-icon>
+      </div>
+      <div class="action-card" @click="$router.push('/risk/monitor')">
+        <div class="action-card__icon action-card__icon--blue"><el-icon><Monitor /></el-icon></div>
+        <div class="action-card__body">
+          <span class="action-card__label">监控中指标</span>
+          <span class="action-card__value">{{ summary.monitoringIndexes ?? 0 }}<small>项</small></span>
+        </div>
+        <el-icon class="action-card__arrow"><Right /></el-icon>
+      </div>
+    </div>
+
+    <!-- KPI -->
+    <el-row :gutter="16" class="kpi-row">
+      <el-col :xs="12" :sm="12" :md="6" v-for="stat in stats" :key="stat.label">
+        <div class="kpi">
+          <div class="kpi__top">
+            <span class="kpi__label">{{ stat.label }}</span>
+            <span class="kpi__icon" :class="'tint-' + stat.cls"><el-icon><component :is="stat.icon" /></el-icon></span>
+          </div>
+          <div class="kpi__value">{{ stat.value }}</div>
+          <div class="kpi__hint">{{ stat.hint }}</div>
         </div>
       </el-col>
     </el-row>
 
-    <el-row :gutter="20">
-      <el-col :xs="24" :lg="12">
-        <div class="chart-container">
-          <div class="chart-header"><h3>客户类型分布</h3></div>
-          <div id="customer-type-chart" class="chart"></div>
+    <!-- 趋势 + 风险分布 -->
+    <el-row :gutter="16" class="chart-row">
+      <el-col :xs="24" :lg="16">
+        <div class="panel chart-panel">
+          <div class="panel__head">
+            <h3 class="panel__title">额度占用趋势</h3>
+            <el-tag size="small" type="info" effect="plain">近 7 天</el-tag>
+          </div>
+          <div class="panel__body"><div id="quota-trend-chart" class="chart"></div></div>
         </div>
       </el-col>
-      <el-col :xs="24" :lg="12">
-        <div class="chart-container">
-          <div class="chart-header"><h3>近期操作日志</h3></div>
-          <div class="table-wrap">
-          <el-table :data="recentLogs" style="width: 100%">
-            <el-table-column prop="operator" label="操作人" width="120" />
-            <el-table-column prop="operation" label="操作内容" show-overflow-tooltip />
-            <el-table-column prop="time" label="时间" width="150" />
-          </el-table>
+      <el-col :xs="24" :lg="8">
+        <div class="panel chart-panel">
+          <div class="panel__head"><h3 class="panel__title">风险分布</h3></div>
+          <div class="panel__body"><div id="risk-distribution-chart" class="chart"></div></div>
+        </div>
+      </el-col>
+    </el-row>
+
+    <!-- 客户结构 + 操作日志 -->
+    <el-row :gutter="16" class="chart-row">
+      <el-col :xs="24" :lg="10">
+        <div class="panel chart-panel">
+          <div class="panel__head"><h3 class="panel__title">客户类型结构</h3></div>
+          <div class="panel__body"><div id="customer-type-chart" class="chart"></div></div>
+        </div>
+      </el-col>
+      <el-col :xs="24" :lg="14">
+        <div class="panel chart-panel">
+          <div class="panel__head">
+            <h3 class="panel__title">近期操作</h3>
+            <el-link type="primary" :underline="false" @click="$router.push('/system/logs')" v-if="isAdmin">
+              查看全部 <el-icon><Right /></el-icon>
+            </el-link>
+          </div>
+          <div class="panel__body log-body">
+            <el-table :data="recentLogs" style="width: 100%" empty-text="暂无操作记录" size="small">
+              <el-table-column prop="operator" label="操作人" width="100" />
+              <el-table-column label="操作内容" show-overflow-tooltip min-width="140">
+                <template #default="{ row }">{{ row.method }} {{ row.path }}</template>
+              </el-table-column>
+              <el-table-column label="时间" width="150">
+                <template #default="{ row }">{{ formatDateTime(row.createdTime) }}</template>
+              </el-table-column>
+            </el-table>
           </div>
         </div>
       </el-col>
@@ -63,160 +107,230 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useStore } from 'vuex'
 import * as echarts from 'echarts'
+import {
+  getDashboardSummary, getQuotaTrend, getRiskDistribution, getCustomerTypeDistribution
+} from '@/api/dashboard'
+import { getOperationLogList } from '@/api/system'
+import { formatDateTime } from '@/utils/export'
 
-const PALETTE = ['#0052D9', '#00B42A', '#FF7D00', '#722ED1', '#13C2C2']
+const PALETTE = ['#224266', '#1f7a4d', '#a86413', '#6b5ca8', '#3d8a9c']
+
+const CUSTOMER_TYPE_LABELS = {
+  ENTERPRISE: '企业', INDIVIDUAL: '个人', FINANCIAL: '金融机构',
+  GOVERNMENT: '政府机构', UNKNOWN: '其他'
+}
+const RISK_LEVEL_LABELS = { LOW: '低风险', MEDIUM: '中风险', HIGH: '高风险', CRITICAL: '危急风险' }
+
+function formatMoney(value) {
+  const num = Number(value || 0)
+  if (num >= 100000000) return '¥' + (num / 100000000).toFixed(2) + '亿'
+  if (num >= 10000) return '¥' + (num / 10000).toFixed(2) + '万'
+  return '¥' + num.toFixed(2)
+}
 
 export default {
   name: 'Dashboard',
   setup() {
+    const store = useStore()
+    const summary = ref({})
+    const monitoringIndexCount = ref(0)
     const stats = ref([
-      { value: '1,245', label: '客户总数', icon: 'User', cls: 'tint-blue', trend: '1.2%', trendUp: true },
-      { value: '¥8.6亿', label: '总额度', icon: 'Coin', cls: 'tint-green', trend: '0.8%', trendUp: true },
-      { value: '234', label: '待审批', icon: 'Document', cls: 'tint-orange', trend: '3.1%', trendUp: false },
-      { value: '12', label: '风险预警', icon: 'Warning', cls: 'tint-red', trend: '2', trendUp: false }
+      { value: '-', label: '客户总数', icon: 'User', cls: 'blue', hint: '实时统计' },
+      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '实时统计' },
+      { value: '-', label: '待审批', icon: 'Document', cls: 'amber', hint: '进行中的审批流程' },
+      { value: '-', label: '风险预警', icon: 'Warning', cls: 'red', hint: '未处理 / 处理中' }
     ])
-    const recentLogs = ref([
-      { operator: '张三', operation: '新增客户：某某公司', time: '2026-02-05 10:30' },
-      { operator: '李四', operation: '调整额度：某某公司', time: '2026-02-05 09:45' },
-      { operator: '王五', operation: '处理风险预警', time: '2026-02-05 09:15' },
-      { operator: '赵六', operation: '审批通过：额度申请', time: '2026-02-05 08:30' },
-      { operator: '钱七', operation: '新增集团关系', time: '2026-02-04 17:20' }
-    ])
+    const recentLogs = ref([])
+    const range = ref([])
 
-    let quotaTrendChart = null
-    let riskDistributionChart = null
-    let customerTypeChart = null
+    const today = computed(() => new Date().toLocaleDateString('zh-CN', {
+      year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'
+    }))
+    const hour = new Date().getHours()
+    const greeting = computed(() => hour < 6 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好')
+    const username = computed(() => store.state.user?.realName || store.state.user?.username || '专员')
+    const isAdmin = computed(() => store.getters.isAdmin)
+
+    let quotaTrendChart = null, riskDistributionChart = null, customerTypeChart = null
 
     const initCharts = () => {
       quotaTrendChart = echarts.init(document.getElementById('quota-trend-chart'))
       quotaTrendChart.setOption({
         color: PALETTE,
-        tooltip: { trigger: 'axis', valueFormatter: (v) => '¥' + Number(v).toLocaleString('zh-CN') },
-        legend: { data: ['总额度', '已用额度', '可用额度'] },
-        grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
-        xAxis: { type: 'category', boundaryGap: false, data: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'] },
-        yAxis: { type: 'value', axisLabel: { formatter: (v) => '¥' + (v / 10000).toLocaleString('zh-CN') + '万' } },
-        series: [
-          { name: '总额度', type: 'line', smooth: true, data: [12000000, 13200000, 10100000, 13400000, 9000000, 23000000, 21000000] },
-          { name: '已用额度', type: 'line', smooth: true, areaStyle: { opacity: 0.08 }, data: [2200000, 1820000, 1910000, 2340000, 2900000, 3300000, 3100000] },
-          { name: '可用额度', type: 'line', smooth: true, areaStyle: { opacity: 0.08 }, data: [9800000, 11380000, 8190000, 11060000, 6100000, 19700000, 17900000] }
-        ]
+        tooltip: { trigger: 'axis', valueFormatter: (v) => formatMoney(v) },
+        grid: { left: '3%', right: '4%', bottom: '3%', top: '8%', containLabel: true },
+        xAxis: { type: 'category', boundaryGap: false, data: [], axisLine: { lineStyle: { color: '#d8e0ea' } }, axisTick: { show: false } },
+        yAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef1f5', type: 'dashed' } }, axisLabel: { formatter: (v) => formatMoney(v) } },
+        series: [{ name: '额度占用', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6,
+          lineStyle: { width: 2.5 }, areaStyle: { opacity: 0.1 }, data: [] }]
       })
-
       riskDistributionChart = echarts.init(document.getElementById('risk-distribution-chart'))
       riskDistributionChart.setOption({
-        color: ['#00B42A', '#FF7D00', '#F53F3F', '#722ED1'],
-        tooltip: { trigger: 'item' },
-        legend: { orient: 'horizontal', left: 'center', bottom: 0 },
-        series: [{
-          name: '风险等级', type: 'pie', radius: '55%', center: ['50%', '45%'],
-          data: [
-            { value: 1048, name: '低风险' },
-            { value: 735, name: '中风险' },
-            { value: 580, name: '高风险' },
-            { value: 484, name: '危急风险' }
-          ],
-          emphasis: { itemStyle: { shadowBlur: 10, shadowOffsetX: 0, shadowColor: 'rgba(0, 0, 0, 0.5)' } }
-        }]
+        color: ['#1f7a4d', '#a86413', '#b3261e', '#6b5ca8'],
+        tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+        legend: { orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 9, itemHeight: 9, textStyle: { fontSize: 11, color: '#5c6b7f' } },
+        series: [{ name: '风险等级', type: 'pie', radius: ['42%', '62%'], center: ['50%', '44%'],
+          itemStyle: { borderColor: '#fff', borderWidth: 2 }, label: { show: false }, data: [] }]
       })
-
       customerTypeChart = echarts.init(document.getElementById('customer-type-chart'))
       customerTypeChart.setOption({
-        color: ['#0052D9'],
+        color: PALETTE,
         tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-        grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
-        xAxis: { type: 'value' },
-        yAxis: { type: 'category', data: ['企业', '个人', '金融机构', '政府机构'] },
-        series: [{ name: '客户数量', type: 'bar', label: { show: true, position: 'right' }, data: [800, 300, 100, 45] }]
+        grid: { left: '3%', right: '10%', bottom: '3%', top: '6%', containLabel: true },
+        xAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef1f5', type: 'dashed' } } },
+        yAxis: { type: 'category', data: [], axisLine: { show: false }, axisTick: { show: false } },
+        series: [{ name: '客户数量', type: 'bar', barWidth: 14, itemStyle: { borderRadius: [0, 3, 3, 0] },
+          label: { show: true, position: 'right', color: '#5c6b7f' }, data: [] }]
       })
     }
 
-    const resizeCharts = () => {
-      quotaTrendChart?.resize()
-      riskDistributionChart?.resize()
-      customerTypeChart?.resize()
+    const loadSummary = async () => {
+      const response = await getDashboardSummary()
+      const data = response.data || {}
+      summary.value = data
+      stats.value = [
+        { value: String(data.customerCount ?? 0), label: '客户总数', icon: 'User', cls: 'blue', hint: '实时统计' },
+        { value: formatMoney(data.totalQuota), label: '授信总额', icon: 'Coin', cls: 'green', hint: '已用 ' + formatMoney(data.usedQuota) },
+        { value: String(data.pendingApprovals ?? 0), label: '待审批', icon: 'Document', cls: 'amber', hint: '进行中的审批流程' },
+        { value: String(data.unhandledWarnings ?? 0), label: '风险预警', icon: 'Warning', cls: 'red', hint: '未处理 / 处理中' }
+      ]
     }
-
+    const loadQuotaTrend = async () => {
+      const response = await getQuotaTrend()
+      const list = Array.isArray(response.data) ? response.data : []
+      quotaTrendChart?.setOption({
+        xAxis: { data: list.map(item => String(item.date || '').substring(5)) },
+        series: [{ data: list.map(item => Number(item.amount || 0)) }]
+      })
+    }
+    const loadRiskDistribution = async () => {
+      const response = await getRiskDistribution()
+      const data = response.data || {}
+      const pieData = Object.keys(RISK_LEVEL_LABELS).map(level => ({
+        name: RISK_LEVEL_LABELS[level], value: Number(data[level] || 0)
+      }))
+      riskDistributionChart?.setOption({ series: [{ data: pieData }] })
+      // 风险分布总数即当前监控中的指标数（summary 接口不返回该字段）
+      monitoringIndexCount.value = pieData.reduce((sum, item) => sum + item.value, 0)
+    }
+    const loadCustomerTypes = async () => {
+      const response = await getCustomerTypeDistribution()
+      const data = response.data || {}
+      const entries = Object.entries(data)
+      customerTypeChart?.setOption({
+        yAxis: { data: entries.map(([type]) => CUSTOMER_TYPE_LABELS[type] || type) },
+        series: [{ data: entries.map(([, count]) => Number(count || 0)) }]
+      })
+    }
+    const loadRecentLogs = async () => {
+      if (!isAdmin.value) return
+      try {
+        const response = await getOperationLogList({ page: 1, size: 8 })
+        recentLogs.value = (response.data && response.data.list) || []
+      } catch (error) { /* 非管理员或异常时保持空 */ }
+    }
+    const loadAll = async () => {
+      await Promise.allSettled([loadSummary(), loadQuotaTrend(), loadRiskDistribution(), loadCustomerTypes(), loadRecentLogs()])
+      summary.value = { ...summary.value, monitoringIndexes: monitoringIndexCount.value }
+    }
+    const resizeCharts = () => {
+      quotaTrendChart?.resize(); riskDistributionChart?.resize(); customerTypeChart?.resize()
+    }
     onMounted(() => {
-      initCharts()
-      window.addEventListener('resize', resizeCharts)
+      initCharts(); loadAll(); window.addEventListener('resize', resizeCharts)
     })
-
     onUnmounted(() => {
       window.removeEventListener('resize', resizeCharts)
-      quotaTrendChart?.dispose()
-      riskDistributionChart?.dispose()
-      customerTypeChart?.dispose()
+      quotaTrendChart?.dispose(); riskDistributionChart?.dispose(); customerTypeChart?.dispose()
     })
-
-    return { stats, recentLogs }
+    return { stats, summary, recentLogs, range, today, greeting, username, isAdmin, formatDateTime }
   }
 }
 </script>
 
 <style lang="scss" scoped>
-.dashboard-container {
-  padding: 0;
-  .dashboard-header {
-    margin-bottom: 20px;
-    h2 { margin: 0 0 8px 0; font-size: 20px; color: #1d2129; font-weight: 600; }
-    p { margin: 0; color: #86909c; font-size: 14px; }
+.dashboard { max-width: 1600px; margin: 0 auto; }
+
+.date-range { width: 250px; }
+
+// ── 待办行动条 ────────────────────────────────────────────
+.action-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.action-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  background: var(--ld-paper-0);
+  border: 1px solid var(--ld-paper-200);
+  border-radius: var(--ld-radius-md);
+  box-shadow: var(--ld-shadow-1);
+  cursor: pointer;
+  transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+  &:hover { transform: translateY(-2px); box-shadow: var(--ld-shadow-2); border-color: var(--ld-brand-200); }
+  &:focus-visible { outline: 2px solid var(--ld-brand-500); outline-offset: 2px; }
+  &__icon {
+    width: 44px; height: 44px; flex: none;
+    border-radius: 8px; display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+    &--amber { background: #fbf3e9; color: var(--ld-warning); }
+    &--red   { background: #fbecea; color: var(--ld-danger); }
+    &--blue  { background: var(--ld-brand-50); color: var(--ld-brand-700); }
   }
-  .dashboard-stats {
-    margin-bottom: 20px;
-    .stat-card {
-      display: flex;
-      align-items: center;
-      padding: 20px;
-      background: #fff;
-      border: 1px solid #e5e6eb;
-      border-radius: 6px;
-      box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
-      transition: box-shadow 0.2s ease;
-      &:hover { box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.08); }
-      .stat-icon {
-        width: 48px;
-        height: 48px;
-        border-radius: 6px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-right: 16px;
-        flex: none;
-        .el-icon { font-size: 22px; }
-        &.tint-blue { background: #e6eefc; color: #0052d9; }
-        &.tint-green { background: #e6f7eb; color: #00b42a; }
-        &.tint-orange { background: #fff3e6; color: #ff7d00; }
-        &.tint-red { background: #fee8e8; color: #f53f3f; }
-      }
-      .stat-content {
-        flex: 1;
-        min-width: 0;
-        .stat-number { font-size: 24px; font-weight: 600; color: #1d2129; margin-bottom: 2px; font-variant-numeric: tabular-nums; }
-        .stat-label { font-size: 13px; color: #86909c; }
-        .stat-trend { font-size: 12px; margin-top: 4px; &.up { color: #00b42a; } &.down { color: #f53f3f; } }
-      }
-    }
+  &__body { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+  &__label { font-size: 12px; color: var(--ld-ink-500); margin-bottom: 5px; }
+  &__value { font-size: 25px; font-weight: 650; color: var(--ld-ink-900); font-variant-numeric: tabular-nums;
+    small { font-size: 12px; font-weight: 400; color: var(--ld-ink-500); margin-left: 4px; } }
+  &__arrow { margin-left: auto; color: var(--ld-ink-400); font-size: 14px; }
+}
+
+// ── KPI ──────────────────────────────────────────────────
+.kpi-row { margin-bottom: 2px; }
+.kpi {
+  background: var(--ld-paper-0);
+  border: 1px solid var(--ld-paper-200);
+  border-radius: var(--ld-radius-md);
+  box-shadow: var(--ld-shadow-1);
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  &__top { display: flex; align-items: flex-start; justify-content: space-between; }
+  &__label { font-size: 12px; color: var(--ld-ink-500); font-weight: 500; }
+  &__icon {
+    width: 34px; height: 34px; border-radius: 7px;
+    display: flex; align-items: center; justify-content: center; font-size: 17px;
+    &.tint-blue  { background: var(--ld-brand-50); color: var(--ld-brand-700); }
+    &.tint-green { background: #eaf5ef; color: var(--ld-success); }
+    &.tint-amber { background: #fbf3e9; color: var(--ld-warning); }
+    &.tint-red   { background: #fbecea; color: var(--ld-danger); }
   }
-  .dashboard-charts { margin-bottom: 20px; }
-  .chart-container {
-    background: #fff;
-    border: 1px solid #e5e6eb;
-    border-radius: 6px;
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
-    padding: 20px;
-    margin-bottom: 20px;
-    .chart-header {
-      margin-bottom: 15px;
-      h3 { margin: 0; font-size: 16px; font-weight: 600; color: #1d2129; }
-    }
-    .chart { height: 300px; }
-  }
-  @media (max-width: 767px) {
-    .chart-container .chart { height: 260px; }
-    .dashboard-stats .stat-card { margin-bottom: 12px; }
-  }
+  &__value { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; color: var(--ld-ink-900);
+    font-variant-numeric: tabular-nums; margin: 8px 0 3px; }
+  &__hint { font-size: 11px; color: var(--ld-ink-400); }
+}
+
+// ── 图表 ─────────────────────────────────────────────────
+.chart-row { margin-bottom: 0; }
+.chart-panel { margin-bottom: 16px; }
+.chart-panel .chart { height: 300px; }
+.log-body { padding: 8px 12px 12px; }
+
+@media (max-width: 767px) {
+  .date-range { width: 100%; }
+  .action-strip { grid-template-columns: 1fr; gap: 10px; }
+  .action-card { padding: 13px 14px; }
+  .action-card__icon { width: 40px; height: 40px; }
+  .chart-panel .chart { height: 260px; }
+  .kpi { padding: 14px; }
+  .kpi__value { font-size: 22px; }
+}
+@media (min-width: 768px) and (max-width: 991px) {
+  .action-strip { grid-template-columns: repeat(3, 1fr); }
 }
 </style>

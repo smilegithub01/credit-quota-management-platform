@@ -36,7 +36,12 @@ public interface CreditQuotaMapper {
     int updateQuotaStatus(@Param("quotaId") Long quotaId, 
                          @Param("status") String status);
 
-    List<CreditQuota> selectPage(@Param("offset") int offset, @Param("limit") int limit, @Param("customerId") String customerId);
+    List<CreditQuota> selectPage(@Param("offset") int offset, @Param("limit") int limit,
+                                 @Param("customerId") String customerId,
+                                 @Param("quotaType") String quotaType,
+                                 @Param("quotaStatus") String quotaStatus);
 
-    long countPage(@Param("customerId") String customerId);
+    long countPage(@Param("customerId") String customerId,
+                   @Param("quotaType") String quotaType,
+                   @Param("quotaStatus") String quotaStatus);
 }

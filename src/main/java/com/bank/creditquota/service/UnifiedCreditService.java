@@ -333,22 +333,22 @@ public interface UnifiedCreditService {
     List<RiskMonitoringIndex> checkAllRiskIndexes();
 
     /**
-     * 客户分页查询（keyword 模糊匹配客户名/ID）
+     * 客户分页查询（keyword 模糊匹配客户名/ID，可按类型、状态过滤）
      */
-    PageResult<CustomerInfo> pageCustomers(int pageNum, int pageSize, String keyword);
+    PageResult<CustomerInfo> pageCustomers(int pageNum, int pageSize, String keyword, String customerType, String status);
 
     /**
-     * 额度分页查询（可按客户过滤）
+     * 额度分页查询（可按客户、额度类型、额度状态过滤）
      */
-    PageResult<CreditQuota> pageQuotas(int pageNum, int pageSize, String customerId);
+    PageResult<CreditQuota> pageQuotas(int pageNum, int pageSize, String customerId, String quotaType, String quotaStatus);
 
     /**
-     * 风险预警分页查询（可按状态过滤）
+     * 风险预警分页查询（可按状态、风险等级、客户过滤）
      */
-    PageResult<RiskWarning> pageRiskWarnings(int pageNum, int pageSize, String status);
+    PageResult<RiskWarning> pageRiskWarnings(int pageNum, int pageSize, String status, String riskLevel, String customerId);
 
     /**
-     * 审批流程分页查询（可按状态过滤）
+     * 审批流程分页查询（可按状态、业务类型过滤）
      */
-    PageResult<ApprovalProcess> pageApprovalProcesses(int pageNum, int pageSize, String status);
+    PageResult<ApprovalProcess> pageApprovalProcesses(int pageNum, int pageSize, String status, String businessType);
 }
