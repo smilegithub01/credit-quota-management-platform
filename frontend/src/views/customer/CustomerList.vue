@@ -53,7 +53,8 @@
     </div>
 
     <div class="table-area">
-      <el-table :data="customerList" v-loading="loading" stripe style="width: 100%">
+      <div class="table-wrap">
+      <el-table :data="customerList" v-loading="loading" stripe style="width: 100%; min-width: 1280px">
         <el-table-column prop="customerId" label="客户编号" width="160" show-overflow-tooltip />
         <el-table-column prop="customerName" :label="$t('message.customer.customerName')" min-width="180" show-overflow-tooltip />
         <el-table-column prop="customerType" :label="$t('message.customer.customerType')" width="110">
@@ -81,6 +82,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
 
       <div class="pagination-area">
         <el-pagination
