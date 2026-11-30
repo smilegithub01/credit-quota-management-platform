@@ -1,60 +1,56 @@
-// Element Plus 自定义变量
-$--colors: (
-  'primary': (
-    'base': #409eff,
-  ),
-  'success': (
-    'base': #67c23a,
-  ),
-  'warning': (
-    'base': #e6a23c,
-  ),
-  'danger': (
-    'base': #f56c6c,
-  ),
-  'info': (
-    'base': #909399,
-  )
-);
+// 设计系统 Token：金融级科技蓝，严谨、克制
+// 主色
+$primary-color: #0052d9;
+$primary-light: #e6eefc;
+$primary-dark: #003a9e;
 
-// 主题色
-$primary-color: #409eff;
-$success-color: #67c23a;
-$warning-color: #e6a23c;
-$danger-color: #f56c6c;
-$info-color: #909399;
+// 语义色
+$success-color: #00b42a;
+$warning-color: #ff7d00;
+$danger-color: #f53f3f;
+$info-color: #165dff;
 
 // 背景色
-$body-bg: #f5f5f5;
+$body-bg: #f4f7fc;
 $card-bg: #ffffff;
-$border-color: #dcdfe6;
+$border-color: #e5e6eb;
+$sidebar-bg: #1d2129;
+$sidebar-text: #c9cdd4;
 
 // 文字颜色
-$text-primary: #303133;
-$text-regular: #606266;
-$text-secondary: #909399;
-$text-placeholder: #c0c4cc;
+$text-primary: #1d2129;
+$text-regular: #4e5969;
+$text-secondary: #86909c;
+$text-placeholder: #c9cdd4;
 
 // 边框
 $border-radius-base: 4px;
-$border-radius-small: 2px;
+$border-radius-card: 6px;
+$border-radius-small: 4px;
 $border-radius-large: 6px;
 
-// 阴影
-$box-shadow-base: 0 2px 4px rgba(0, 0, 0, 0.12), 0 0 6px rgba(0, 0, 0, 0.04);
-$box-shadow-dark: 0 2px 4px rgba(0, 0, 0, 0.12), 0 0 6px rgba(0, 0, 0, 0.12);
-$box-shadow-light: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+// 阴影（极克制）
+$box-shadow-base: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
+$box-shadow-dark: 0 4px 16px 0 rgba(0, 0, 0, 0.08);
+$box-shadow-light: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
 
 // 间距
-$spacing-xs: 5px;
-$spacing-sm: 10px;
-$spacing-md: 15px;
-$spacing-lg: 20px;
-$spacing-xl: 25px;
+$spacing-xs: 4px;
+$spacing-sm: 8px;
+$spacing-md: 16px;
+$spacing-lg: 24px;
+$spacing-xl: 32px;
 
 // 宽度
-$sidebar-width: 200px;
+$sidebar-width: 220px;
+$sidebar-collapsed-width: 64px;
+$header-height: 60px;
 $content-max-width: 1200px;
+
+// 字体
+$font-family-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+  'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+$font-size-base: 14px;
 
 // 断点
 $sm: 576px;
@@ -63,7 +59,6 @@ $lg: 992px;
 $xl: 1200px;
 $xxl: 1600px;
 
-// 响应式断点
 $breakpoints: (
   'xs': '(max-width: #{$sm - 1})',
   'sm': '(min-width: #{$sm})',
@@ -71,3 +66,23 @@ $breakpoints: (
   'lg': '(min-width: #{$lg})',
   'xl': '(min-width: #{$xl})'
 );
+
+// Element Plus 主题覆盖（CSS 变量，Element Plus 2.x 读取这些变量）
+:root {
+  --el-color-primary: #0052d9;
+  --el-color-primary-light-3: #4d7fe3;
+  --el-color-primary-light-5: #80a6ec;
+  --el-color-primary-light-7: #b3c9f5;
+  --el-color-primary-light-8: #ccdaf8;
+  --el-color-primary-light-9: #e6eefc;
+  --el-color-primary-dark-2: #003a9e;
+  --el-color-success: #00b42a;
+  --el-color-warning: #ff7d00;
+  --el-color-danger: #f53f3f;
+  --el-color-info: #165dff;
+  --el-text-color-primary: #1d2129;
+  --el-text-color-regular: #4e5969;
+  --el-text-color-secondary: #86909c;
+  --el-border-color: #e5e6eb;
+  --el-border-radius-base: 4px;
+}

@@ -1,61 +1,69 @@
 <template>
   <div class="login-container">
-    <el-card class="login-card">
-      <div class="login-header">
-        <h2>{{ $t('message.login.title') }}</h2>
+    <div class="brand-wall">
+      <div class="brand-inner">
+        <div class="brand-logo"><span class="logo-mark">信</span>银行信贷额度管控平台</div>
+        <h1>风险可控<br />价值创造</h1>
+        <p>全行授信额度统一管控 · 实时监控 · 智能预警</p>
+        <div class="brand-stats">
+          <div><b>1,245</b><span>客户总数</span></div>
+          <div><b>¥8.6亿</b><span>总额度</span></div>
+          <div><b>99.9%</b><span>系统可用性</span></div>
+        </div>
       </div>
-      
-      <el-form 
-        ref="loginFormRef"
-        :model="loginForm" 
-        :rules="loginRules"
-        class="login-form"
-        @keyup.enter="handleLogin"
-      >
-        <el-form-item prop="username">
-          <el-input
-            v-model="loginForm.username"
-            :placeholder="$t('message.login.username')"
-            size="large"
-            prefix-icon="User"
-          />
-        </el-form-item>
-        
-        <el-form-item prop="password">
-          <el-input
-            v-model="loginForm.password"
-            :placeholder="$t('message.login.password')"
-            size="large"
-            type="password"
-            show-password
-            prefix-icon="Lock"
-          />
-        </el-form-item>
-        
-        <el-form-item>
-          <el-checkbox v-model="loginForm.remember">{{ $t('message.login.remember') }}</el-checkbox>
-          <el-link type="primary" href="#" class="forgot-password">
-            {{ $t('message.login.forgotPassword') }}
-          </el-link>
-        </el-form-item>
-        
-        <el-form-item>
-          <el-button
-            type="primary"
-            size="large"
-            :loading="loading"
-            @click="handleLogin"
-            class="login-button"
-          >
-            {{ $t('message.login.loginButton') }}
-          </el-button>
-        </el-form-item>
-      </el-form>
-      
-      <div class="login-footer">
-        <el-link href="#">{{ $t('message.login.register') }}</el-link>
-      </div>
-    </el-card>
+    </div>
+    <div class="login-panel">
+      <el-card class="login-card" shadow="never">
+        <div class="login-header">
+          <h2>欢迎回来</h2>
+          <p>请使用行员账号登录</p>
+        </div>
+        <el-form
+          ref="loginFormRef"
+          :model="loginForm"
+          :rules="loginRules"
+          class="login-form"
+          @keyup.enter="handleLogin"
+        >
+          <el-form-item prop="username">
+            <el-input
+              v-model="loginForm.username"
+              :placeholder="$t('message.login.username')"
+              size="large"
+              prefix-icon="User"
+            />
+          </el-form-item>
+          <el-form-item prop="password">
+            <el-input
+              v-model="loginForm.password"
+              :placeholder="$t('message.login.password')"
+              size="large"
+              type="password"
+              show-password
+              prefix-icon="Lock"
+            />
+          </el-form-item>
+          <div class="login-options">
+            <el-checkbox v-model="loginForm.remember">{{ $t('message.login.remember') }}</el-checkbox>
+            <el-link type="primary" href="#">{{ $t('message.login.forgotPassword') }}</el-link>
+          </div>
+          <el-form-item>
+            <el-button
+              type="primary"
+              size="large"
+              :loading="loading"
+              @click="handleLogin"
+              class="login-button"
+            >
+              {{ $t('message.login.loginButton') }}
+            </el-button>
+          </el-form-item>
+        </el-form>
+        <div class="login-footer">
+          <el-link href="#">{{ $t('message.login.register') }}</el-link>
+        </div>
+      </el-card>
+    </div>
   </div>
 </template>
 
@@ -70,15 +78,11 @@ export default {
   setup() {
     const router = useRouter()
     const store = useStore()
-    
-    // 登录表单数据
     const loginForm = reactive({
       username: '',
       password: '',
       remember: false
     })
-    
-    // 表单验证规则
     const loginRules = {
       username: [
         { required: true, message: '请输入用户名', trigger: 'blur' },
@@ -89,37 +93,24 @@ export default {
         { min: 6, message: '密码长度不能少于6位', trigger: 'blur' }
       ]
     }
-    
-    // 加载状态
     const loading = ref(false)
     const loginFormRef = ref(null)
-    
-    // 处理登录
     const handleLogin = async () => {
-      // 验证表单
       if (!loginFormRef.value) return
-      
       const valid = await loginFormRef.value.validate().catch(() => false)
       if (!valid) return
-      
-      // 调用登录方法
       loading.value = true
       try {
         const result = await store.dispatch('login', {
           username: loginForm.username,
           password: loginForm.password
         })
-        
         if (result.success) {
           ElMessage.success('登录成功')
-          
-          // 记住密码逻辑
           if (loginForm.remember) {
             localStorage.setItem('username', loginForm.username)
           }
-          
-          // 跳转到首页
-          router.push({ path: '/' })
+          router.push({ path: '/dashboard' })
         } else {
           ElMessage.error(result.error || '登录失败')
         }
@@ -129,7 +120,6 @@ export default {
         loading.value = false
       }
     }
-    
     return {
       loginForm,
       loginRules,
@@ -144,55 +134,75 @@ export default {
 <style lang="scss" scoped>
 .login-container {
   display: flex;
-  justify-content: center;
-  align-items: center;
   min-height: 100vh;
-  background: linear-gradient(135deg, #74b9ff, #0984e3);
-  
-  .login-card {
-    width: 400px;
-    padding: 20px;
-    
-    .login-header {
-      text-align: center;
-      margin-bottom: 30px;
-      
-      h2 {
-        margin: 0;
-        color: #333;
-      }
+  background: #fff;
+}
+.brand-wall {
+  flex: 1;
+  background: linear-gradient(160deg, #003a9e 0%, #0052d9 55%, #165dff 100%);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  padding: 48px;
+  .brand-inner { max-width: 520px; }
+  .brand-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 48px;
+    .logo-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
-    
-    .login-form {
-      :deep(.el-form-item__content) {
-        display: block;
-      }
-      
-      .forgot-password {
-        float: right;
-        margin-top: 5px;
-      }
-      
-      .login-button {
-        width: 100%;
-        height: 45px;
-        font-size: 16px;
-      }
-    }
-    
-    .login-footer {
-      text-align: center;
-      margin-top: 20px;
-    }
+  }
+  h1 { font-size: 40px; line-height: 1.3; margin: 0 0 16px; font-weight: 600; }
+  p { font-size: 15px; color: rgba(255, 255, 255, 0.8); margin: 0 0 48px; }
+  .brand-stats {
+    display: flex;
+    gap: 40px;
+    div { display: flex; flex-direction: column; gap: 4px; }
+    b { font-size: 22px; }
+    span { font-size: 12px; color: rgba(255, 255, 255, 0.7); }
   }
 }
-
-@media (max-width: 480px) {
-  .login-container {
-    .login-card {
-      width: 90%;
-      margin: 0 20px;
+.login-panel {
+  width: 480px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #f4f7fc;
+  .login-card {
+    width: 100%;
+    max-width: 380px;
+    border: 1px solid #e5e6eb;
+    border-radius: 6px;
+    padding: 8px;
+    .login-header {
+      margin-bottom: 28px;
+      h2 { margin: 0 0 6px; font-size: 22px; color: #1d2129; }
+      p { margin: 0; font-size: 14px; color: #86909c; }
     }
+    .login-options {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    .login-button { width: 100%; height: 44px; font-size: 16px; }
+    .login-footer { text-align: center; margin-top: 16px; }
   }
+}
+@media (max-width: 768px) {
+  .brand-wall { display: none; }
+  .login-panel { width: 100%; }
 }
 </style>

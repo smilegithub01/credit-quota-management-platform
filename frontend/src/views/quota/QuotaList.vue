@@ -1,7 +1,7 @@
 <template>
   <div class="quota-list-container">
     <div class="search-area">
-      <el-form :model="searchForm" inline label-width="100px">
+      <el-form :model="searchForm" inline label-width="80px">
         <el-row :gutter="20">
           <el-col :span="6">
             <el-form-item :label="$t('message.quota.customer')">
@@ -57,63 +57,55 @@
     </div>
 
     <div class="table-area">
-      <el-table 
-        :data="quotaList" 
+      <el-table
+        :data="quotaList"
         v-loading="loading"
         stripe
+        empty-text="暂无数据"
         style="width: 100%"
       >
-        <el-table-column prop="quotaId" :label="$t('message.quota.quotaList') + 'ID'" width="120" />
-        <el-table-column prop="customerId" :label="$t('message.quota.customer')" width="150" />
-        <el-table-column prop="quotaType" :label="$t('message.quota.quotaType')" width="120" />
-        <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" width="120">
+        <el-table-column prop="quotaId" :label="$t('message.quota.quotaList') + 'ID'" width="110" />
+        <el-table-column prop="customerId" :label="$t('message.quota.customer')" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="quotaType" :label="$t('message.quota.quotaType')" width="110" />
+        <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" width="140" show-overflow-tooltip>
           <template #default="{ row }">
             ¥{{ formatCurrency(row.totalQuota) }}
           </template>
         </el-table-column>
-        <el-table-column prop="usedQuota" :label="$t('message.quota.usedQuota')" width="120">
+        <el-table-column prop="usedQuota" :label="$t('message.quota.usedQuota')" width="140" show-overflow-tooltip>
           <template #default="{ row }">
             ¥{{ formatCurrency(row.usedQuota) }}
           </template>
         </el-table-column>
-        <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="120">
+        <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="140" show-overflow-tooltip>
           <template #default="{ row }">
             ¥{{ formatCurrency(row.availableQuota) }}
           </template>
         </el-table-column>
-        <el-table-column prop="frozenQuota" :label="$t('message.quota.frozenQuota')" width="120">
-          <template #default="{ row }">
-            ¥{{ formatCurrency(row.frozenQuota) }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="quotaLevel" :label="$t('message.quota.quotaLevel')" width="120">
-          <template #default="{ row }">
-            {{ getQuotaLevelLabel(row.quotaLevel) }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="quotaStatus" :label="$t('message.quota.quotaStatus')" width="120">
+        <el-table-column prop="quotaStatus" :label="$t('message.quota.quotaStatus')" width="100">
           <template #default="{ row }">
             <el-tag :type="getStatusTagType(row.quotaStatus)">
               {{ getStatusLabel(row.quotaStatus) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="effectiveDate" :label="$t('message.quota.effectiveDate')" width="120" />
-        <el-table-column prop="expireDate" :label="$t('message.quota.expireDate')" width="120" />
-        <el-table-column :label="$t('message.common.operate')" width="250" fixed="right">
+        <el-table-column :label="$t('message.common.operate')" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" @click="handleView(row)">{{ $t('message.common.view') }}</el-button>
-            <el-button size="small" type="primary" @click="handleEdit(row)">{{ $t('message.common.edit') }}</el-button>
-            <el-dropdown split-button type="primary" size="small" @click="handleOperate(row, 'adjust')">
-              {{ $t('message.quota.quotaAdjustment') }}
+            <el-button link type="primary" size="small" @click="handleView(row)">{{ $t('message.common.view') }}</el-button>
+            <el-button link type="primary" size="small" @click="handleEdit(row)">{{ $t('message.common.edit') }}</el-button>
+            <el-dropdown @command="(cmd) => handleOperate(row, cmd)">
+              <el-button link type="primary" size="small">
+                更多<el-icon><ArrowDown /></el-icon>
+              </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item @click="handleOperate(row, 'occupy')">{{ $t('message.quota.occupy') }}</el-dropdown-item>
-                  <el-dropdown-item @click="handleOperate(row, 'release')">{{ $t('message.quota.release') }}</el-dropdown-item>
-                  <el-dropdown-item @click="handleOperate(row, 'freeze')">{{ $t('message.quota.freeze') }}</el-dropdown-item>
-                  <el-dropdown-item @click="handleOperate(row, 'unfreeze')">{{ $t('message.quota.unfreeze') }}</el-dropdown-item>
-                  <el-dropdown-item @click="handleOperate(row, 'enable')">{{ $t('message.quota.enable') }}</el-dropdown-item>
-                  <el-dropdown-item @click="handleOperate(row, 'disable')">{{ $t('message.quota.disable') }}</el-dropdown-item>
+                  <el-dropdown-item command="adjust">{{ $t('message.quota.quotaAdjustment') }}</el-dropdown-item>
+                  <el-dropdown-item command="occupy">{{ $t('message.quota.occupy') }}</el-dropdown-item>
+                  <el-dropdown-item command="release">{{ $t('message.quota.release') }}</el-dropdown-item>
+                  <el-dropdown-item command="freeze">{{ $t('message.quota.freeze') }}</el-dropdown-item>
+                  <el-dropdown-item command="unfreeze">{{ $t('message.quota.unfreeze') }}</el-dropdown-item>
+                  <el-dropdown-item command="enable">{{ $t('message.quota.enable') }}</el-dropdown-item>
+                  <el-dropdown-item command="disable">{{ $t('message.quota.disable') }}</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
@@ -133,6 +125,22 @@
         />
       </div>
     </div>
+
+    <el-drawer v-model="detailVisible" title="额度详情" size="420px">
+      <div v-if="detailRow" class="detail-container">
+        <div class="detail-item"><span class="detail-label">额度ID</span><span class="detail-value">{{ detailRow.quotaId }}</span></div>
+        <div class="detail-item"><span class="detail-label">客户</span><span class="detail-value">{{ detailRow.customerId }}</span></div>
+        <div class="detail-item"><span class="detail-label">额度类型</span><span class="detail-value">{{ detailRow.quotaType }}</span></div>
+        <div class="detail-item"><span class="detail-label">总额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.totalQuota) }}</span></div>
+        <div class="detail-item"><span class="detail-label">已用额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.usedQuota) }}</span></div>
+        <div class="detail-item"><span class="detail-label">可用额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.availableQuota) }}</span></div>
+        <div class="detail-item"><span class="detail-label">冻结额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.frozenQuota) }}</span></div>
+        <div class="detail-item"><span class="detail-label">额度层级</span><span class="detail-value">{{ getQuotaLevelLabel(detailRow.quotaLevel) }}</span></div>
+        <div class="detail-item"><span class="detail-label">状态</span><span class="detail-value">{{ getStatusLabel(detailRow.quotaStatus) }}</span></div>
+        <div class="detail-item"><span class="detail-label">生效日期</span><span class="detail-value">{{ detailRow.effectiveDate }}</span></div>
+        <div class="detail-item"><span class="detail-label">到期日期</span><span class="detail-value">{{ detailRow.expireDate }}</span></div>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
@@ -156,6 +164,10 @@ export default {
     
     // 额度列表
     const quotaList = ref([])
+
+    // 详情抽屉
+    const detailVisible = ref(false)
+    const detailRow = ref(null)
     
     // 加载状态
     const loading = ref(false)
@@ -223,7 +235,8 @@ export default {
     
     // 查看额度
     const handleView = (row) => {
-      ElMessage.info(`查看额度: ${row.quotaId}`)
+      detailRow.value = row
+      detailVisible.value = true
     }
     
     // 编辑额度
@@ -318,6 +331,8 @@ export default {
     return {
       searchForm,
       quotaList,
+      detailVisible,
+      detailRow,
       loading,
       pagination,
       quotaStatusOptions,
@@ -345,8 +360,8 @@ export default {
   .search-area {
     background: #fff;
     padding: 20px;
-    border-radius: 4px;
-    box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+    border-radius: 6px;
+    border: 1px solid #e5e6eb; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
     margin-bottom: 20px;
   }
 
@@ -357,8 +372,8 @@ export default {
   .table-area {
     background: #fff;
     padding: 20px;
-    border-radius: 4px;
-    box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+    border-radius: 6px;
+    border: 1px solid #e5e6eb; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
   }
 
   .pagination-area {

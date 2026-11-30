@@ -1,40 +1,185 @@
 <template>
   <div id="app">
-    <el-container>
-      <el-header class="header">
-        <h1>银行信贷额度管控平台</h1>
-      </el-header>
-      <el-main>
-        <router-view />
-      </el-main>
+    <!-- 登录页：裸页，不带导航 -->
+    <router-view v-if="isLoginPage" />
+    <!-- 业务页：侧边栏 + 顶栏 + 内容区 -->
+    <el-container v-else class="layout">
+      <el-aside :width="collapsed ? '64px' : '220px'" class="sidebar">
+        <div class="sidebar-logo">
+          <span class="logo-mark">信</span>
+          <span v-if="!collapsed" class="logo-text">信贷额度管控</span>
+        </div>
+        <el-menu
+          :default-active="activeMenu"
+          :collapse="collapsed"
+          background-color="#1d2129"
+          text-color="#c9cdd4"
+          active-text-color="#ffffff"
+          router
+        >
+          <el-menu-item index="/dashboard">
+            <el-icon><Odometer /></el-icon>
+            <template #title>仪表盘</template>
+          </el-menu-item>
+          <el-menu-item index="/quota">
+            <el-icon><Coin /></el-icon>
+            <template #title>额度管理</template>
+          </el-menu-item>
+          <el-menu-item index="/customer">
+            <el-icon><User /></el-icon>
+            <template #title>客户管理</template>
+          </el-menu-item>
+          <el-sub-menu index="risk">
+            <template #title>
+              <el-icon><Warning /></el-icon>
+              <span>风险管理</span>
+            </template>
+            <el-menu-item index="/risk">风险列表</el-menu-item>
+            <el-menu-item index="/risk/monitor">风险监控</el-menu-item>
+            <el-menu-item index="/risk/warning">风险预警</el-menu-item>
+          </el-sub-menu>
+          <el-menu-item index="/approval">
+            <el-icon><DocumentChecked /></el-icon>
+            <template #title>审批流程</template>
+          </el-menu-item>
+        </el-menu>
+      </el-aside>
+      <el-container class="main">
+        <el-header class="topbar">
+          <div class="topbar-left">
+            <el-button text @click="collapsed = !collapsed">
+              <el-icon><Fold v-if="!collapsed" /><Expand v-else /></el-icon>
+            </el-button>
+            <el-breadcrumb separator="/">
+              <el-breadcrumb-item>银行信贷额度管控平台</el-breadcrumb-item>
+              <el-breadcrumb-item>{{ pageTitle }}</el-breadcrumb-item>
+            </el-breadcrumb>
+          </div>
+          <div class="topbar-right">
+            <el-badge :value="12" class="notify">
+              <el-icon><Bell /></el-icon>
+            </el-badge>
+            <el-dropdown @command="handleCommand">
+              <span class="user-chip">
+                <el-avatar :size="32" class="user-avatar">{{ userInitial }}</el-avatar>
+                <span class="user-name">{{ username }}</span>
+                <el-icon><ArrowDown /></el-icon>
+              </span>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="logout">退出登录</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+        </el-header>
+        <el-main class="content">
+          <router-view />
+        </el-main>
+      </el-container>
     </el-container>
   </div>
 </template>
 
 <script>
+import { ref, computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useStore } from 'vuex'
+import { ElMessage } from 'element-plus'
+
+const TITLES = {
+  '/dashboard': '仪表盘',
+  '/quota': '额度管理',
+  '/customer': '客户管理',
+  '/risk': '风险列表',
+  '/risk/monitor': '风险监控',
+  '/risk/warning': '风险预警',
+  '/approval': '审批流程'
+}
+
 export default {
-  name: 'App'
+  name: 'App',
+  setup() {
+    const route = useRoute()
+    const router = useRouter()
+    const store = useStore()
+    const collapsed = ref(false)
+    const isLoginPage = computed(() => route.path === '/login')
+    const activeMenu = computed(() => route.path)
+    const pageTitle = computed(() => TITLES[route.path] || '首页')
+    const username = computed(() => store.state.user?.username || '管理员')
+    const userInitial = computed(() => (username.value || '管').slice(0, 1))
+    const handleCommand = (command) => {
+      if (command === 'logout') {
+        store.dispatch('logout')
+        ElMessage.success('已退出登录')
+        router.push('/login')
+      }
+    }
+    return { collapsed, isLoginPage, activeMenu, pageTitle, username, userInitial, handleCommand }
+  }
 }
 </script>
 
-<style>
+<style lang="scss" scoped>
 #app {
-  font-family: Avenir, Helvetica, Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color: #2c3e50;
+  color: #1d2129;
+  height: 100vh;
 }
-
-.header {
-  background-color: #409EFF;
-  color: white;
+.layout { height: 100vh; }
+.sidebar {
+  background: #1d2129;
+  overflow: hidden;
+  transition: width 0.2s;
+  .sidebar-logo {
+    height: 60px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 16px;
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    .logo-mark {
+      flex: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+      background: #0052d9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+    }
+  }
+  .el-menu { border-right: none; }
+  .el-menu-item.is-active { background: #0052d9 !important; }
+}
+.main { min-width: 0; }
+.topbar {
+  height: 60px;
+  background: #fff;
+  border-bottom: 1px solid #e5e6eb;
   display: flex;
   align-items: center;
-  padding: 0 20px;
+  justify-content: space-between;
+  padding: 0 16px;
+  .topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .topbar-right { display: flex; align-items: center; gap: 20px; }
+  .notify { cursor: pointer; font-size: 18px; color: #4e5969; }
+  .user-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    .user-avatar { background: #0052d9; color: #fff; }
+    .user-name { font-size: 14px; color: #1d2129; }
+  }
 }
-
-.header h1 {
-  margin: 0;
-  font-size: 20px;
-}
+.content { background: #f4f7fc; padding: 24px; }
 </style>
