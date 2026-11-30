@@ -150,7 +150,14 @@ const zhCN = {
       handling: '处理中',
       handled: '已处理',
       ignored: '已忽略',
-      resolved: '已解除'
+      resolved: '已解除',
+      riskType: '风险类型',
+      warningId: '预警编号',
+      warningTime: '预警时间',
+      indexId: '指标编号',
+      currentValue: '当前值',
+      threshold: '阈值',
+      lastCheckTime: '上次检查时间'
     },
     // 审批流程
     approval: {
@@ -180,7 +187,14 @@ const zhCN = {
       urgent: '紧急',
       approved: '批准',
       rejected: '拒绝',
-      transferred: '转办'
+      transferred: '转办',
+      processId: '流程编号',
+      processType: '流程类型',
+      applicant: '申请人',
+      applyTime: '申请时间',
+      progress: '进度',
+      nodeName: '节点名称',
+      result: '处理结果'
     },
     // 系统管理
     system: {
@@ -362,7 +376,14 @@ const enUS = {
       handling: 'Handling',
       handled: 'Handled',
       ignored: 'Ignored',
-      resolved: 'Resolved'
+      resolved: 'Resolved',
+      riskType: 'Risk Type',
+      warningId: 'Warning ID',
+      warningTime: 'Warning Time',
+      indexId: 'Index ID',
+      currentValue: 'Current Value',
+      threshold: 'Threshold',
+      lastCheckTime: 'Last Check Time'
     },
     // 审批流程
     approval: {
@@ -392,7 +413,14 @@ const enUS = {
       urgent: 'Urgent',
       approved: 'Approved',
       rejected: 'Rejected',
-      transferred: 'Transferred'
+      transferred: 'Transferred',
+      processId: 'Process ID',
+      processType: 'Process Type',
+      applicant: 'Applicant',
+      applyTime: 'Apply Time',
+      progress: 'Progress',
+      nodeName: 'Node Name',
+      result: 'Result'
     },
     // 系统管理
     system: {

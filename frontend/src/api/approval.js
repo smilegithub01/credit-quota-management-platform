@@ -3,7 +3,33 @@ import request from '@/utils/request'
 // 审批流程相关API
 
 const toPageResult = (response) => {
-  const list = Array.isArray(response.data) ? response.data : []
+  const rawList = Array.isArray(response.data) ? response.data : []
+  const list = rawList.map(item => {
+    // 业务类型中文映射：QUOTA_ADJUST→额度调整，QUOTA_CREATE→新增授信，QUOTA_FREEZE→额度冻结
+    let processType = item.businessType || ''
+    if (processType === 'QUOTA_ADJUST') processType = '额度调整'
+    else if (processType === 'QUOTA_CREATE') processType = '新增授信'
+    else if (processType === 'QUOTA_FREEZE') processType = '额度冻结'
+
+    // 流程状态码映射：RUNNING→IN_PROGRESS，COMPLETED→COMPLETED
+    let status = item.processStatus || ''
+    if (status === 'RUNNING') status = 'IN_PROGRESS'
+    else if (status === 'COMPLETED') status = 'COMPLETED'
+
+    // 进度派生：COMPLETED 时 100，否则 0
+    const progress = item.processStatus === 'COMPLETED' ? 100 : 0
+
+    return {
+      ...item,
+      processId: item.processId ?? '',
+      processType: processType,
+      applicant: item.createdBy ?? '',
+      applyTime: item.startTime ?? '',
+      currentNode: item.currentNode ?? '',
+      status: status,
+      progress: progress
+    }
+  })
   return { code: 200, message: 'success', data: { list, total: list.length } }
 }
 

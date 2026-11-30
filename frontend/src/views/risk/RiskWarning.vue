@@ -196,7 +196,8 @@ export default {
       { value: 'PENDING', label: '待处理' },
       { value: 'HANDLED', label: '已处理' },
       { value: 'IGNORED', label: '已忽略' },
-      { value: 'RESOLVED', label: '已解决' }
+      { value: 'RESOLVED', label: '已解决' },
+      { value: 'PROCESSING', label: '处理中' }
     ]
     
     // 获取风险列表
@@ -310,6 +311,7 @@ export default {
         case 'HANDLED': return 'info'
         case 'IGNORED': return 'info'
         case 'RESOLVED': return 'success'
+        case 'PROCESSING': return 'primary'
         default: return 'info'
       }
     }
