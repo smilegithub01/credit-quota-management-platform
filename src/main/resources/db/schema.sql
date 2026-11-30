@@ -178,6 +178,10 @@ CREATE TABLE t_quota_usage_detail (
     operator VARCHAR(64) COMMENT '操作员',
     transaction_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '交易时间',
     remark TEXT COMMENT '备注',
+    created_by VARCHAR(64) COMMENT '创建人',
+    created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_by VARCHAR(64) COMMENT '更新人',
+    updated_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     INDEX idx_quota_id (quota_id),
     INDEX idx_customer_id (customer_id),
     INDEX idx_usage_id (usage_id),
@@ -224,6 +228,8 @@ CREATE TABLE t_risk_warning (
     resolve_date TIMESTAMP NULL COMMENT '解除日期',
     created_by VARCHAR(64) COMMENT '创建人',
     created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_by VARCHAR(64) COMMENT '更新人',
+    updated_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     INDEX idx_customer_id (customer_id),
     INDEX idx_warning_type (warning_type),
     INDEX idx_risk_level (risk_level),
@@ -320,3 +326,10 @@ INSERT INTO t_sys_param_config (param_id, param_group, param_code, param_name, p
 ('CUST_LEVEL_A', 'CUSTOMER_CONFIG', 'CUSTOMER_LEVEL_A', 'A级客户', 'A', '优质客户', 'ACTIVE'),
 ('CUST_LEVEL_B', 'CUSTOMER_CONFIG', 'CUSTOMER_LEVEL_B', 'B级客户', 'B', '一般客户', 'ACTIVE'),
 ('CUST_LEVEL_C', 'CUSTOMER_CONFIG', 'CUSTOMER_LEVEL_C', 'C级客户', 'C', '关注客户', 'ACTIVE');
+-- 兼容已存在的旧库：补齐 Mapper 需要的审计字段（字段已存在时报错会被 continue-on-error 忽略）
+ALTER TABLE t_risk_warning ADD COLUMN updated_by VARCHAR(64) NULL COMMENT '更新人' AFTER created_time;
+ALTER TABLE t_risk_warning ADD COLUMN updated_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间' AFTER updated_by;
+ALTER TABLE t_quota_usage_detail ADD COLUMN created_by VARCHAR(64) NULL COMMENT '创建人';
+ALTER TABLE t_quota_usage_detail ADD COLUMN created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间';
+ALTER TABLE t_quota_usage_detail ADD COLUMN updated_by VARCHAR(64) NULL COMMENT '更新人';
+ALTER TABLE t_quota_usage_detail ADD COLUMN updated_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间';
