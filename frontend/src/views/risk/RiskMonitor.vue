@@ -3,7 +3,7 @@
     <div class="search-area">
       <el-form :model="searchForm" inline label-width="100px">
         <el-row :gutter="20">
-          <el-col :span="6">
+          <el-col :xs="24" :sm="12" :md="6">
             <el-form-item :label="$t('message.risk.customer')">
               <el-input 
                 v-model="searchForm.customerId" 
@@ -11,7 +11,7 @@
               />
             </el-form-item>
           </el-col>
-          <el-col :span="6">
+          <el-col :xs="24" :sm="12" :md="6">
             <el-form-item :label="$t('message.risk.indexType')">
               <el-select 
                 v-model="searchForm.indexType" 
@@ -27,7 +27,7 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="6">
+          <el-col :xs="24" :sm="12" :md="6">
             <el-form-item>
               <el-button type="primary" @click="handleSearch">{{ $t('message.common.search') }}</el-button>
               <el-button @click="handleReset">{{ $t('message.common.reset') }}</el-button>
@@ -50,7 +50,7 @@
 
     <div class="dashboard-cards">
       <el-row :gutter="20">
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :md="6">
           <el-card class="dashboard-card">
             <div class="card-content">
               <div class="card-icon low-risk">
@@ -63,7 +63,7 @@
             </div>
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :md="6">
           <el-card class="dashboard-card">
             <div class="card-content">
               <div class="card-icon medium-risk">
@@ -76,7 +76,7 @@
             </div>
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :md="6">
           <el-card class="dashboard-card">
             <div class="card-content">
               <div class="card-icon high-risk">
@@ -89,7 +89,7 @@
             </div>
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :md="6">
           <el-card class="dashboard-card">
             <div class="card-content">
               <div class="card-icon critical-risk">

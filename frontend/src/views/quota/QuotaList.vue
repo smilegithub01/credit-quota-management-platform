@@ -3,7 +3,7 @@
     <div class="search-area">
       <el-form :model="searchForm" inline label-width="80px">
         <el-row :gutter="20">
-          <el-col :span="6">
+          <el-col :xs="24" :sm="12" :md="6">
             <el-form-item :label="$t('message.quota.customer')">
               <el-input 
                 v-model="searchForm.customerId" 
@@ -11,7 +11,7 @@
               />
             </el-form-item>
           </el-col>
-          <el-col :span="6">
+          <el-col :xs="24" :sm="12" :md="6">
             <el-form-item :label="$t('message.quota.quotaType')">
               <el-input 
                 v-model="searchForm.quotaType" 
@@ -19,7 +19,7 @@
               />
             </el-form-item>
           </el-col>
-          <el-col :span="6">
+          <el-col :xs="24" :sm="12" :md="6">
             <el-form-item :label="$t('message.quota.quotaStatus')">
               <el-select 
                 v-model="searchForm.quotaStatus" 
@@ -35,7 +35,7 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="6">
+          <el-col :xs="24" :sm="12" :md="6">
             <el-form-item>
               <el-button type="primary" @click="handleSearch">{{ $t('message.common.search') }}</el-button>
               <el-button @click="handleReset">{{ $t('message.common.reset') }}</el-button>

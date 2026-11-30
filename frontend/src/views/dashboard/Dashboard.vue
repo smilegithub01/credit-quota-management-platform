@@ -7,7 +7,7 @@
 
     <div class="dashboard-stats">
       <el-row :gutter="20">
-        <el-col :span="6" v-for="stat in stats" :key="stat.label">
+        <el-col :xs="24" :sm="12" :md="6" v-for="stat in stats" :key="stat.label">
           <div class="stat-card">
             <div class="stat-icon" :class="stat.cls">
               <el-icon><component :is="stat.icon" /></el-icon>
@@ -25,13 +25,13 @@
     </div>
 
     <el-row :gutter="20" class="dashboard-charts">
-      <el-col :span="16">
+      <el-col :xs="24" :lg="16">
         <div class="chart-container">
           <div class="chart-header"><h3>额度使用趋势</h3></div>
           <div id="quota-trend-chart" class="chart"></div>
         </div>
       </el-col>
-      <el-col :span="8">
+      <el-col :xs="24" :lg="8">
         <div class="chart-container">
           <div class="chart-header"><h3>风险分布</h3></div>
           <div id="risk-distribution-chart" class="chart"></div>
@@ -40,20 +40,22 @@
     </el-row>
 
     <el-row :gutter="20">
-      <el-col :span="12">
+      <el-col :xs="24" :lg="12">
         <div class="chart-container">
           <div class="chart-header"><h3>客户类型分布</h3></div>
           <div id="customer-type-chart" class="chart"></div>
         </div>
       </el-col>
-      <el-col :span="12">
+      <el-col :xs="24" :lg="12">
         <div class="chart-container">
           <div class="chart-header"><h3>近期操作日志</h3></div>
+          <div class="table-wrap">
           <el-table :data="recentLogs" style="width: 100%">
             <el-table-column prop="operator" label="操作人" width="120" />
             <el-table-column prop="operation" label="操作内容" show-overflow-tooltip />
             <el-table-column prop="time" label="时间" width="150" />
           </el-table>
+          </div>
         </div>
       </el-col>
     </el-row>
@@ -211,6 +213,10 @@ export default {
       h3 { margin: 0; font-size: 16px; font-weight: 600; color: #1d2129; }
     }
     .chart { height: 300px; }
+  }
+  @media (max-width: 767px) {
+    .chart-container .chart { height: 260px; }
+    .dashboard-stats .stat-card { margin-bottom: 12px; }
   }
 }
 </style>
