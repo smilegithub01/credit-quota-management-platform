@@ -490,6 +490,9 @@ const enUS = {
 
 // 创建i18n实例
 const i18n = createI18n({
+  // 模板继续使用 $t（legacy 模式），同时允许 setup() 中调用 useI18n()
+  legacy: true,
+  allowComposition: true,
   locale: localStorage.getItem('lang') || 'zh-CN', // 默认语言
   fallbackLocale: 'zh-CN', // 回退语言
   messages: {
