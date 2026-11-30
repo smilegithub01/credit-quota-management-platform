@@ -32,6 +32,9 @@ public class AuthFilter extends OncePerRequestFilter {
     @Value("${app.auth.enabled:true}")
     private boolean enabled;
 
+    @Value("${app.cors.allowed-origins:https://smilegithub01.github.io,http://localhost:8080,http://localhost:8081}")
+    private String[] allowedOrigins;
+
     public AuthFilter(AuthService authService) {
         this.authService = authService;
     }
@@ -50,14 +53,14 @@ public class AuthFilter extends OncePerRequestFilter {
         }
         String header = request.getHeader("Authorization");
         if (header == null || !header.startsWith("Bearer ")) {
-            reject(response, 401, "未登录或令牌缺失");
+            reject(request, response, 401, "未登录或令牌缺失");
             return;
         }
         Map<String, Object> claims;
         try {
             claims = JwtUtil.parse(header.substring(7), authService.getSecret());
         } catch (Exception e) {
-            reject(response, 401, e.getMessage());
+            reject(request, response, 401, e.getMessage());
             return;
         }
         String username = String.valueOf(claims.get("sub"));
@@ -67,22 +70,37 @@ public class AuthFilter extends OncePerRequestFilter {
         request.setAttribute("authRoles", roles);
 
         if (path.startsWith("/api/v1/system") && !roles.contains("ADMIN")) {
-            reject(response, 403, "需要管理员权限");
+            reject(request, response, 403, "需要管理员权限");
             return;
         }
         boolean writeMethod = "POST".equalsIgnoreCase(request.getMethod())
                 || "PUT".equalsIgnoreCase(request.getMethod())
                 || "DELETE".equalsIgnoreCase(request.getMethod());
         if (writeMethod && !path.startsWith("/api/v1/auth") && roles.contains("VIEWER") && roles.size() == 1) {
-            reject(response, 403, "只读角色无权执行写操作");
+            reject(request, response, 403, "只读角色无权执行写操作");
             return;
         }
         chain.doFilter(request, response);
     }
 
-    private void reject(HttpServletResponse response, int status, String message) throws IOException {
+    private void reject(HttpServletRequest request, HttpServletResponse response, int status, String message) throws IOException {
+        // 过滤器层直接写响应会绕过 Spring MVC 的 CORS 处理，
+        // 必须手动补 CORS 头，否则浏览器会把 401/403 判定为跨域失败而非业务错误。
+        String origin = request.getHeader("Origin");
+        if (origin != null && isAllowedOrigin(origin)) {
+            response.setHeader("Access-Control-Allow-Origin", origin);
+            response.setHeader("Vary", "Origin");
+        }
         response.setStatus(status);
         response.setContentType("application/json;charset=UTF-8");
         response.getWriter().write("{\"code\":" + status + ",\"message\":\"" + message + "\",\"data\":null}");
+    }
+
+    private boolean isAllowedOrigin(String origin) {
+        if (allowedOrigins == null) return false;
+        for (String allowed : allowedOrigins) {
+            if (origin.equals(allowed.trim())) return true;
+        }
+        return false;
     }
 }

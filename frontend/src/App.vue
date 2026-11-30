@@ -153,7 +153,7 @@
 </template>
 
 <script>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { ElMessage } from 'element-plus'
@@ -193,6 +193,8 @@ export default {
     }
 
     const loadBadges = async () => {
+      // 未登录（含登录页）不发请求，避免无效 401 触发跨域噪声
+      if (!localStorage.getItem('token')) return
       try {
         const res = await getDashboardSummary()
         const data = res.data || {}
@@ -218,6 +220,8 @@ export default {
     })
 
     const isLoginPage = computed(() => route.path === '/login')
+    // 登录成功后（离开登录页）补拉一次角标，避免登录后角标为空直到刷新
+    watch(isLoginPage, (login) => { if (!login && localStorage.getItem('token')) loadBadges() })
     const isAdmin = computed(() => store.getters.isAdmin)
     const activeMenu = computed(() => route.path)
     const pageTitle = computed(() => TITLES[route.path] || '工作台')
