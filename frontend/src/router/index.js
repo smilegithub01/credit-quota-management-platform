@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHashHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
 
 const routes = [
@@ -6,6 +6,16 @@ const routes = [
     path: '/',
     name: 'home',
     component: HomeView
+  },
+  {
+    path: '/dashboard',
+    name: 'dashboard',
+    component: () => import('../views/dashboard/Dashboard.vue')
+  },
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('../views/Login.vue')
   },
   {
     path: '/customer',
@@ -23,6 +33,16 @@ const routes = [
     component: () => import('../views/risk/RiskList.vue')
   },
   {
+    path: '/risk/monitor',
+    name: 'riskMonitor',
+    component: () => import('../views/risk/RiskMonitor.vue')
+  },
+  {
+    path: '/risk/warning',
+    name: 'riskWarning',
+    component: () => import('../views/risk/RiskWarning.vue')
+  },
+  {
     path: '/approval',
     name: 'approval',
     component: () => import('../views/approval/ApprovalList.vue')
@@ -30,7 +50,8 @@ const routes = [
 ]
 
 const router = createRouter({
-  history: createWebHistory(process.env.BASE_URL),
+  // 使用 hash 模式，保证静态托管（如 GitHub Pages）刷新任意页面都不会 404
+  history: createWebHashHistory(),
   routes
 })
 

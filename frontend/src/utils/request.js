@@ -31,35 +31,39 @@ service.interceptors.response.use(
   response => {
     const res = response.data
 
-    // 如果自定义code不是200，则判断为错误
-    if (res.code !== 200) {
-      ElMessage({
-        message: res.message || 'Error',
-        type: 'error',
-        duration: 5 * 1000
-      })
-
-      // 50008: 非法的token; 50012: 其他客户端登录了;  50014: Token 过期了;
-      if (res.code === 50008 || res.code === 50012 || res.code === 50014) {
-        // 重新登录
-        ElMessageBox.confirm(
-          '你已被登出，可以取消继续留在该页面，或者重新登录',
-          '确定登出',
-          {
-            confirmButtonText: '重新登录',
-            cancelButtonText: '取消',
-            type: 'warning'
-          }
-        ).then(() => {
-          store.dispatch('logout').then(() => {
-            location.reload() // 为了重新实例化vue-router对象 避免bug
-          })
+    // 后端已使用统一响应结构 { code, message, data }
+    if (res && typeof res === 'object' && !Array.isArray(res) && 'code' in res) {
+      if (res.code !== 200 && res.code !== 0) {
+        ElMessage({
+          message: res.message || 'Error',
+          type: 'error',
+          duration: 5 * 1000
         })
+
+        // 50008: 非法的token; 50012: 其他客户端登录了;  50014: Token 过期了;
+        if (res.code === 50008 || res.code === 50012 || res.code === 50014) {
+          // 重新登录
+          ElMessageBox.confirm(
+            '你已被登出，可以取消继续留在该页面，或者重新登录',
+            '确定登出',
+            {
+              confirmButtonText: '重新登录',
+              cancelButtonText: '取消',
+              type: 'warning'
+            }
+          ).then(() => {
+            store.dispatch('logout').then(() => {
+              location.reload() // 为了重新实例化vue-router对象 避免bug
+            })
+          })
+        }
+        return Promise.reject(new Error(res.message || 'Error'))
       }
-      return Promise.reject(new Error(res.message || 'Error'))
-    } else {
       return res
     }
+
+    // 后端直接返回实体或数组时，包装为统一结构
+    return { code: 200, message: 'success', data: res }
   },
   error => {
     // 响应错误处理

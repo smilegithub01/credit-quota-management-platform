@@ -1315,4 +1315,25 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     public List<ApprovalNode> getApprovalNodesByProcess(String processId) {
         return approvalNodeMapper.selectByProcessId(processId);
     }
+
+    // 列表查询
+    @Override
+    public List<CreditQuota> getAllCreditQuotas() {
+        return creditQuotaMapper.selectAll();
+    }
+
+    @Override
+    public List<RiskMonitoringIndex> getAllRiskMonitoringIndexes() {
+        return riskMonitoringIndexMapper.selectAll();
+    }
+
+    @Override
+    public List<RiskWarning> getAllRiskWarnings() {
+        return riskWarningMapper.selectAll();
+    }
+
+    @Override
+    public List<ApprovalProcess> getAllApprovalProcesses() {
+        return approvalProcessMapper.selectAll();
+    }
 }
