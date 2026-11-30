@@ -1033,8 +1033,11 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
     @Override
     public QuotaUsageDetail recordQuotaUsageDetail(QuotaUsageDetail quotaUsageDetail) {
-        // 设置创建时间
-        quotaUsageDetail.setUsageTime(LocalDateTime.now());
+        // 设置交易时间与创建时间
+        if (quotaUsageDetail.getTransactionTime() == null) {
+            quotaUsageDetail.setTransactionTime(LocalDateTime.now());
+        }
+        quotaUsageDetail.setCreatedTime(LocalDateTime.now());
         
         // 保存到数据库
         quotaUsageDetailMapper.insert(quotaUsageDetail);

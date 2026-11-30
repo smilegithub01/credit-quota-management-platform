@@ -10,22 +10,22 @@ const routes = [
   {
     path: '/customer',
     name: 'customer',
-    component: () => import('../views/CustomerView.vue')
+    component: () => import('../views/customer/CustomerList.vue')
   },
   {
     path: '/quota',
     name: 'quota',
-    component: () => import('../views/QuotaView.vue')
+    component: () => import('../views/quota/QuotaList.vue')
   },
   {
     path: '/risk',
     name: 'risk',
-    component: () => import('../views/RiskView.vue')
+    component: () => import('../views/risk/RiskList.vue')
   },
   {
     path: '/approval',
     name: 'approval',
-    component: () => import('../views/ApprovalView.vue')
+    component: () => import('../views/approval/ApprovalList.vue')
   }
 ]
 
