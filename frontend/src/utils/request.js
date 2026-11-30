@@ -4,7 +4,7 @@ import store from '../store'
 
 // 创建axios实例
 const service = axios.create({
-  baseURL: process.env.VUE_APP_API_URL || 'http://localhost:8080/api/unified-credit', // API的base_url
+  baseURL: process.env.VUE_APP_API_URL || '/api/v1', // API的base_url，生产环境通过 VUE_APP_API_URL 覆盖
   timeout: 15000 // 请求超时时间
 })
 

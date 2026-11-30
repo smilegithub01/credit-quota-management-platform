@@ -14,7 +14,7 @@ const store = createStore({
     },
     // 系统配置
     systemConfig: {
-      apiUrl: process.env.VUE_APP_API_URL || 'http://localhost:8080/api/unified-credit',
+      apiUrl: process.env.VUE_APP_API_URL || '/api/v1',
       theme: 'default',
       language: 'zh-CN'
     },

@@ -38,6 +38,9 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          PUBLIC_PATH: /${{ github.event.repository.name }}/
+          VUE_APP_API_URL: ${{ vars.VUE_APP_API_URL }}
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
