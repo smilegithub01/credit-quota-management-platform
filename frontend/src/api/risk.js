@@ -3,6 +3,15 @@ import { getCustomerList } from './customer' // 引入同目录的 getCustomerLi
 
 // 风险管理相关API
 
+// 文件内共用时间格式化函数
+const formatDateTime = (timeStr) => {
+  if (!timeStr) return ''
+  if (timeStr.includes('T')) {
+    return timeStr.substring(0, 16).replace('T', ' ')
+  }
+  return timeStr.substring(0, 10)
+}
+
 // 客户名称缓存 Map
 let customerNameMap = null
 
@@ -58,7 +67,7 @@ export async function getRiskMonitoringIndex(params) {
       riskLevel: item.riskLevel ?? '',
       currentValue: item.indexValue ?? '',
       threshold: item.thresholdValue ?? '',
-      lastCheckTime: item.calcDate ?? item.createdTime ?? '',
+      lastCheckTime: formatDateTime(item.calcDate ?? item.createdTime),
       customerName: customerName
     }
   })
@@ -129,7 +138,7 @@ export async function getRiskWarningList(params) {
       handleTime: item.handleTime ?? '',
       handleResult: item.handleResult ?? '',
       riskType: riskType,
-      warningTime: item.warningDate ?? item.createdTime ?? '',
+      warningTime: formatDateTime(item.warningDate ?? item.createdTime),
       status: status,
       customerName: customerName
     }

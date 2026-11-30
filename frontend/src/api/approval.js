@@ -2,6 +2,15 @@ import request from '@/utils/request'
 
 // 审批流程相关API
 
+// 文件内共用时间格式化函数
+const formatDateTime = (timeStr) => {
+  if (!timeStr) return ''
+  if (timeStr.includes('T')) {
+    return timeStr.substring(0, 16).replace('T', ' ')
+  }
+  return timeStr.substring(0, 10)
+}
+
 const toPageResult = (response) => {
   const rawList = Array.isArray(response.data) ? response.data : []
   const list = rawList.map(item => {
@@ -24,7 +33,7 @@ const toPageResult = (response) => {
       processId: item.processId ?? '',
       processType: processType,
       applicant: item.createdBy ?? '',
-      applyTime: item.startTime ?? '',
+      applyTime: formatDateTime(item.startTime),
       currentNode: item.currentNode ?? '',
       status: status,
       progress: progress

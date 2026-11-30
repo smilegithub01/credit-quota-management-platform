@@ -157,7 +157,19 @@ const zhCN = {
       indexId: '指标编号',
       currentValue: '当前值',
       threshold: '阈值',
-      lastCheckTime: '上次检查时间'
+      lastCheckTime: '上次检查时间',
+      customer: '客户',
+      status: '状态',
+      createWarning: '新建预警',
+      handle: '处理',
+      followUp: '跟进',
+      lowRisk: '低风险',
+      mediumRisk: '中风险',
+      highRisk: '高风险',
+      criticalRisk: '危急风险',
+      createIndex: '新建指标',
+      checkAll: '全部检查',
+      check: '检查'
     },
     // 审批流程
     approval: {
@@ -194,7 +206,12 @@ const zhCN = {
       applyTime: '申请时间',
       progress: '进度',
       nodeName: '节点名称',
-      result: '处理结果'
+      result: '处理结果',
+      status: '状态',
+      startProcess: '发起流程',
+      approve: '批准',
+      reject: '驳回',
+      track: '跟踪'
     },
     // 系统管理
     system: {
@@ -383,7 +400,19 @@ const enUS = {
       indexId: 'Index ID',
       currentValue: 'Current Value',
       threshold: 'Threshold',
-      lastCheckTime: 'Last Check Time'
+      lastCheckTime: 'Last Check Time',
+      customer: 'Customer',
+      status: 'Status',
+      createWarning: 'Create Warning',
+      handle: 'Handle',
+      followUp: 'Follow Up',
+      lowRisk: 'Low Risk',
+      mediumRisk: 'Medium Risk',
+      highRisk: 'High Risk',
+      criticalRisk: 'Critical Risk',
+      createIndex: 'Create Index',
+      checkAll: 'Check All',
+      check: 'Check'
     },
     // 审批流程
     approval: {
@@ -420,7 +449,12 @@ const enUS = {
       applyTime: 'Apply Time',
       progress: 'Progress',
       nodeName: 'Node Name',
-      result: 'Result'
+      result: 'Result',
+      status: 'Status',
+      startProcess: 'Start Process',
+      approve: 'Approve',
+      reject: 'Reject',
+      track: 'Track'
     },
     // 系统管理
     system: {
