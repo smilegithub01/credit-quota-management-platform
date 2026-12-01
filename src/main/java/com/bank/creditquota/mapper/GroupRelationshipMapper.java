@@ -24,4 +24,7 @@ public interface GroupRelationshipMapper {
     List<GroupRelationship> selectByRelationshipType(@Param("relationshipType") String relationshipType);
     
     List<GroupRelationship> selectByStatus(@Param("status") String status);
+
+    /** 删除演示用途的集团关系（创建人为 DEMO） */
+    int deleteByCreatedBy(@Param("createdBy") String createdBy);
 }

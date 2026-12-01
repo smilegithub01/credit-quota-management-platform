@@ -712,13 +712,15 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
             quotaUsageDetail.setTransactionType("FREEZE");
+            quotaUsageDetail.setBusinessRefNo(request.getReferenceId());
             quotaUsageDetail.setTransactionAmount(request.getAmount());
             quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().add(request.getAmount())); // 冻结前的可用额度
             quotaUsageDetail.setAfterBalance(newAvailableQuota);
-            quotaUsageDetail.setBusinessType("CREDIT");
+            quotaUsageDetail.setBusinessType(resolveBusinessType(request));
+            quotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
             quotaUsageDetail.setOperator(request.getReferenceId());
-            quotaUsageDetail.setRemark("额度冻结");
-            quotaUsageDetail.setCreatedBy(request.getReferenceId());
+            quotaUsageDetail.setRemark(resolveRemark(request, "额度冻结"));
+            quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
             response.setCustomerId(creditQuota.getCustomerId());
@@ -782,13 +784,15 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
             quotaUsageDetail.setTransactionType("UNFREEZE");
+            quotaUsageDetail.setBusinessRefNo(request.getReferenceId());
             quotaUsageDetail.setTransactionAmount(request.getAmount());
             quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().subtract(request.getAmount())); // 解冻前的可用额度
             quotaUsageDetail.setAfterBalance(newAvailableQuota);
-            quotaUsageDetail.setBusinessType("CREDIT");
+            quotaUsageDetail.setBusinessType(resolveBusinessType(request));
+            quotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
             quotaUsageDetail.setOperator(request.getReferenceId());
-            quotaUsageDetail.setRemark("额度解冻");
-            quotaUsageDetail.setCreatedBy(request.getReferenceId());
+            quotaUsageDetail.setRemark(resolveRemark(request, "额度解冻"));
+            quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
             response.setCustomerId(creditQuota.getCustomerId());
@@ -836,6 +840,9 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
             creditQuotaMapper.updateById(creditQuota);
 
+            // 记录启用流水，确保启停操作在业务明细中可追溯
+            recordQuotaUsageDetail(buildStatusDetail(request, creditQuota, "ENABLE", "额度启用"));
+
             response.setCustomerId(creditQuota.getCustomerId());
             response.setQuotaType(creditQuota.getQuotaType());
             response.setTotalAmount(creditQuota.getTotalQuota());
@@ -880,6 +887,9 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             creditQuota.setUpdatedTime(LocalDateTime.now());
 
             creditQuotaMapper.updateById(creditQuota);
+
+            // 记录停用流水，确保启停操作在业务明细中可追溯
+            recordQuotaUsageDetail(buildStatusDetail(request, creditQuota, "DISABLE", "额度停用"));
 
             response.setCustomerId(creditQuota.getCustomerId());
             response.setQuotaType(creditQuota.getQuotaType());
@@ -943,13 +953,15 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
             quotaUsageDetail.setTransactionType("ADJUST");
+            quotaUsageDetail.setBusinessRefNo(request.getReferenceId());
             quotaUsageDetail.setTransactionAmount(request.getAmount());
             quotaUsageDetail.setBeforeBalance(oldAvailable);
             quotaUsageDetail.setAfterBalance(newAvailable);
-            quotaUsageDetail.setBusinessType("CREDIT");
+            quotaUsageDetail.setBusinessType(resolveBusinessType(request));
+            quotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
             quotaUsageDetail.setOperator(request.getReferenceId());
-            quotaUsageDetail.setRemark("额度调整");
-            quotaUsageDetail.setCreatedBy(request.getReferenceId());
+            quotaUsageDetail.setRemark(resolveRemark(request, "额度调整"));
+            quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
             response.setCustomerId(creditQuota.getCustomerId());
@@ -1014,13 +1026,15 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             groupQuotaUsageDetail.setQuotaId(groupQuota.getQuotaId());
             groupQuotaUsageDetail.setCustomerId(groupQuota.getCustomerId());
             groupQuotaUsageDetail.setTransactionType("OCCUPY");
+            groupQuotaUsageDetail.setBusinessRefNo(request.getReferenceId());
             groupQuotaUsageDetail.setTransactionAmount(request.getAmount());
             groupQuotaUsageDetail.setBeforeBalance(groupQuota.getAvailableQuota().add(request.getAmount()));
             groupQuotaUsageDetail.setAfterBalance(newGroupAvailableQuota);
             groupQuotaUsageDetail.setBusinessType("GROUP_QUOTA_DISTRIBUTE");
+            groupQuotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
             groupQuotaUsageDetail.setOperator(request.getReferenceId());
             groupQuotaUsageDetail.setRemark("集团额度分配-占用集团额度");
-            groupQuotaUsageDetail.setCreatedBy(request.getReferenceId());
+            groupQuotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(groupQuotaUsageDetail);
 
             // 创建子客户额度记录
@@ -1049,13 +1063,15 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             subQuotaUsageDetail.setQuotaId(subQuota.getQuotaId());
             subQuotaUsageDetail.setCustomerId(subQuota.getCustomerId());
             subQuotaUsageDetail.setTransactionType("OCCUPY");
+            subQuotaUsageDetail.setBusinessRefNo(request.getReferenceId() + "-SUB");
             subQuotaUsageDetail.setTransactionAmount(BigDecimal.ZERO); // 初始分配不占用额度
             subQuotaUsageDetail.setBeforeBalance(subQuota.getAvailableQuota());
             subQuotaUsageDetail.setAfterBalance(subQuota.getAvailableQuota());
             subQuotaUsageDetail.setBusinessType("GROUP_QUOTA_DISTRIBUTE");
+            subQuotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
             subQuotaUsageDetail.setOperator(request.getReferenceId());
             subQuotaUsageDetail.setRemark("集团额度分配-子客户额度创建");
-            subQuotaUsageDetail.setCreatedBy(request.getReferenceId());
+            subQuotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(subQuotaUsageDetail);
 
             response.setCustomerId(request.getCustomerId());
@@ -1610,6 +1626,25 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
     private String resolveRemark(QuotaRequestDTO request, String fallback) {
         return request.getRemarks() != null && !request.getRemarks().isBlank() ? request.getRemarks() : fallback;
+    }
+
+    /** 启用/停用类操作的流水：金额为 0，前后余额取当前可用额度 */
+    private QuotaUsageDetail buildStatusDetail(QuotaRequestDTO request, CreditQuota quota,
+                                               String transactionType, String defaultRemark) {
+        QuotaUsageDetail detail = new QuotaUsageDetail();
+        detail.setQuotaId(quota.getQuotaId());
+        detail.setCustomerId(quota.getCustomerId());
+        detail.setTransactionType(transactionType);
+        detail.setBusinessRefNo(request.getReferenceId());
+        detail.setTransactionAmount(BigDecimal.ZERO);
+        detail.setBeforeBalance(quota.getAvailableQuota());
+        detail.setAfterBalance(quota.getAvailableQuota());
+        detail.setBusinessType(resolveBusinessType(request));
+        detail.setBusinessSystem(resolveBusinessSystem(request));
+        detail.setOperator(request.getReferenceId());
+        detail.setRemark(resolveRemark(request, defaultRemark));
+        detail.setCreatedBy(resolveCreatedBy(request));
+        return detail;
     }
 
     /** 有效期校验：返回 null 表示在有效期内 */

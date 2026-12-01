@@ -112,4 +112,8 @@
         WHERE status = #{status}
         ORDER BY created_time DESC
     </select>
+
+    <delete id="deleteByCreatedBy">
+        DELETE FROM t_group_relationship WHERE created_by = #{createdBy}
+    </delete>
 </mapper>

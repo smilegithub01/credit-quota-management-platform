@@ -32,4 +32,11 @@ public class DemoGenerateRequestDTO {
 
     /** 随机种子，便于复现同一批数据 */
     private Long seed;
+
+    /**
+     * 要造数的接口动作，默认全部。
+     * 可选：OCCUPY / RELEASE / PRE_OCCUPY / CANCEL_PRE_OCCUPY / FREEZE / UNFREEZE
+     *      / ADJUST / DISABLE / ENABLE / DISTRIBUTE
+     */
+    private List<String> actions;
 }

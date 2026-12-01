@@ -104,6 +104,10 @@
         ORDER BY transaction_time DESC
     </select>
 
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*) FROM t_quota_usage_detail
+    </select>
+
     <select id="selectByQuotaId" parameterType="java.lang.Long" resultMap="QuotaUsageDetailResultMap">
         SELECT <include refid="Base_Column_List"/>
         FROM t_quota_usage_detail
@@ -150,12 +154,17 @@
         SELECT COUNT(*) FROM t_quota_usage_detail WHERE created_by = #{createdBy}
     </select>
 
-    <!-- 演示数据对每个额度的净占用 = 占用 - 释放，供重置时回滚 used_quota 使用 -->
+    <!-- 演示数据对每个额度的净变化：已用 / 冻结 / 总额度，供重置时精确回滚 -->
     <select id="selectNetOccupiedByQuota" resultType="java.util.Map">
         SELECT quota_id AS quotaId,
                SUM(CASE WHEN transaction_type = 'OCCUPY' THEN transaction_amount
                         WHEN transaction_type = 'RELEASE' THEN -transaction_amount
-                        ELSE 0 END) AS netAmount
+                        ELSE 0 END) AS netAmount,
+               SUM(CASE WHEN transaction_type IN ('PRE_OCCUPY', 'FREEZE') THEN transaction_amount
+                        WHEN transaction_type IN ('CANCEL_PRE_OCCUPY', 'UNFREEZE') THEN -transaction_amount
+                        ELSE 0 END) AS netFrozen,
+               SUM(CASE WHEN transaction_type = 'ADJUST' THEN transaction_amount ELSE 0 END) AS netAdjust,
+               MAX(CASE WHEN transaction_type = 'DISABLE' THEN 1 ELSE 0 END) AS wasDisabled
         FROM t_quota_usage_detail
         WHERE created_by = #{createdBy}
         GROUP BY quota_id
@@ -171,8 +180,52 @@
         ORDER BY occupyAmount DESC
     </select>
 
+    <select id="countByTransactionType" resultType="java.util.Map">
+        SELECT transaction_type AS transactionType, COUNT(*) AS cnt
+        FROM t_quota_usage_detail
+        GROUP BY transaction_type
+        ORDER BY cnt DESC
+    </select>
+
     <delete id="deleteByCreatedBy">
         DELETE FROM t_quota_usage_detail WHERE created_by = #{createdBy}
     </delete>
+
+    <!-- ============ 业务明细（带客户/额度信息的分页查询） ============ -->
+    <sql id="UsageDetailJoin">
+        FROM t_quota_usage_detail d
+        LEFT JOIN t_customer_info c ON c.customer_id = d.customer_id
+        LEFT JOIN t_credit_quota q ON q.quota_id = d.quota_id
+        <where>
+            <if test="quotaId != null"> AND d.quota_id = #{quotaId} </if>
+            <if test="customerId != null and customerId != ''"> AND d.customer_id = #{customerId} </if>
+            <if test="transactionType != null and transactionType != ''"> AND d.transaction_type = #{transactionType} </if>
+            <if test="businessSystem != null and businessSystem != ''"> AND d.business_system = #{businessSystem} </if>
+            <if test="keyword != null and keyword != ''">
+                AND (d.business_ref_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR c.customer_name LIKE CONCAT('%', #{keyword}, '%')
+                     OR d.operator LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectUsageDetailPage" resultType="com.bank.creditquota.dto.UsageDetailDTO">
+        SELECT d.detail_id AS detailId, d.quota_id AS quotaId, d.customer_id AS customerId,
+               c.customer_name AS customerName, q.quota_type AS quotaType,
+               q.quota_subtype AS quotaSubtype, q.quota_level AS quotaLevel,
+               d.usage_id AS usageId, d.transaction_type AS transactionType,
+               d.transaction_amount AS transactionAmount, d.before_balance AS beforeBalance,
+               d.after_balance AS afterBalance, d.business_type AS businessType,
+               d.business_system AS businessSystem, d.business_ref_no AS businessRefNo,
+               d.operator, d.transaction_time AS transactionTime, d.remark,
+               d.created_by AS createdBy, d.created_time AS createdTime
+        <include refid="UsageDetailJoin"/>
+        ORDER BY d.transaction_time DESC, d.detail_id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countUsageDetailPage" resultType="long">
+        SELECT COUNT(*) <include refid="UsageDetailJoin"/>
+    </select>
 
 </mapper>

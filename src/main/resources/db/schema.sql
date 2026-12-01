@@ -169,7 +169,7 @@ CREATE TABLE t_quota_usage_detail (
     quota_id BIGINT NOT NULL COMMENT '额度ID',
     customer_id VARCHAR(64) NOT NULL COMMENT '客户ID',
     usage_id VARCHAR(64) COMMENT '用信申请ID',
-    transaction_type ENUM('OCCUPY', 'RELEASE', 'FREEZE', 'UNFREEZE', 'ADJUST') NOT NULL COMMENT '交易类型',
+    transaction_type VARCHAR(32) NOT NULL COMMENT '交易类型(OCCUPY/RELEASE/PRE_OCCUPY/CANCEL_PRE_OCCUPY/FREEZE/UNFREEZE/ADJUST...)',
     transaction_amount DECIMAL(18,2) NOT NULL COMMENT '交易金额',
     before_balance DECIMAL(18,2) NOT NULL COMMENT '交易前余额',
     after_balance DECIMAL(18,2) NOT NULL COMMENT '交易后余额',
@@ -338,6 +338,8 @@ ALTER TABLE t_quota_usage_detail ADD COLUMN updated_time TIMESTAMP DEFAULT CURRE
 -- P0（报表支撑）：占用流水补「来源业务系统」维度，供"哪个业务系统占得最多"类报表使用
 ALTER TABLE t_quota_usage_detail ADD COLUMN business_system VARCHAR(64) NULL COMMENT '来源业务系统编码' AFTER business_type;
 ALTER TABLE t_quota_usage_detail ADD INDEX idx_business_system (business_system);
+-- P1（全接口造数）：交易类型从 ENUM 扩为 VARCHAR，否则 PRE_OCCUPY / CANCEL_PRE_OCCUPY 等类型写入会被数据库拒绝
+ALTER TABLE t_quota_usage_detail MODIFY COLUMN transaction_type VARCHAR(32) NOT NULL COMMENT '交易类型(OCCUPY/RELEASE/PRE_OCCUPY/CANCEL_PRE_OCCUPY/FREEZE/UNFREEZE/ADJUST...)';
 
 -- ============ 演示数据（主键固定，重复执行会因主键冲突被 continue-on-error 跳过） ============
 

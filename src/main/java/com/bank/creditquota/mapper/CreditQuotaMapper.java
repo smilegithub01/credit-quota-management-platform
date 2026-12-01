@@ -39,6 +39,15 @@ public interface CreditQuotaMapper {
      */
     int adjustUsedQuota(@Param("quotaId") Long quotaId,
                         @Param("delta") BigDecimal delta);
+
+    /** 删除演示用途的额度（额度类型带指定前缀） */
+    int deleteByQuotaTypePrefix(@Param("prefix") String prefix);
+
+    /** 演示数据重置：回滚冻结额度净变化（delta 可为负） */
+    int adjustFrozenQuota(@Param("quotaId") Long quotaId, @Param("delta") BigDecimal delta);
+
+    /** 演示数据重置：回滚总额度净变化（delta 可为负） */
+    int adjustTotalQuota(@Param("quotaId") Long quotaId, @Param("delta") BigDecimal delta);
     
     int updateQuotaStatus(@Param("quotaId") Long quotaId, 
                          @Param("status") String status);

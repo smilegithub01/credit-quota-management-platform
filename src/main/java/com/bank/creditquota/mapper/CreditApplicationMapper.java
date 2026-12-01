@@ -22,4 +22,7 @@ public interface CreditApplicationMapper {
     List<CreditApplication> selectByApplicationType(@Param("applicationType") String applicationType);
     
     List<CreditApplication> selectByStatus(@Param("status") String status);
+
+    /** 删除演示用途的授信批复（申请ID带指定前缀） */
+    int deleteByApplicationIdPrefix(@Param("prefix") String prefix);
 }

@@ -33,7 +33,8 @@
         quota_manager, created_by, created_time, updated_by, updated_time
     </sql>
 
-    <insert id="insert" parameterType="com.bank.creditquota.entity.CreditQuota">
+    <insert id="insert" parameterType="com.bank.creditquota.entity.CreditQuota"
+            useGeneratedKeys="true" keyProperty="quotaId">
         INSERT INTO t_credit_quota (
             customer_id, quota_type, quota_subtype, total_quota, used_quota,
             frozen_quota, currency, quota_level, parent_quota_id,
@@ -123,6 +124,24 @@
     <update id="adjustUsedQuota">
         UPDATE t_credit_quota
         SET used_quota = GREATEST(used_quota + #{delta}, 0),
+            updated_time = NOW()
+        WHERE quota_id = #{quotaId}
+    </update>
+
+    <delete id="deleteByQuotaTypePrefix">
+        DELETE FROM t_credit_quota WHERE quota_type LIKE CONCAT(#{prefix}, '%')
+    </delete>
+
+    <update id="adjustFrozenQuota">
+        UPDATE t_credit_quota
+        SET frozen_quota = GREATEST(frozen_quota + #{delta}, 0),
+            updated_time = NOW()
+        WHERE quota_id = #{quotaId}
+    </update>
+
+    <update id="adjustTotalQuota">
+        UPDATE t_credit_quota
+        SET total_quota = GREATEST(total_quota + #{delta}, 0),
             updated_time = NOW()
         WHERE quota_id = #{quotaId}
     </update>

@@ -2,242 +2,673 @@
   <div class="demo-page">
     <div class="page-head">
       <div>
-        <h1 class="page-head__title">演示数据</h1>
+        <h1 class="page-head__title">演示数据与业务视图</h1>
         <p class="page-head__desc">
-          模拟业务系统调用额度接口造数：走真实占额 / 释放链路，产出的流水与生产环境一致。
+          按真实接口造数，逐笔查看业务流水，并分别查看客户 / 批复 / 限额三层数据。
         </p>
       </div>
       <div class="page-head__actions">
         <el-button :loading="loadingStatus" @click="loadStatus">
           <el-icon><Refresh /></el-icon>刷新概览
         </el-button>
-        <el-button type="danger" plain :loading="resetting" @click="handleReset">
-          重置演示数据
-        </el-button>
+        <el-button type="danger" plain :loading="resetting" @click="handleReset">重置演示数据</el-button>
       </div>
     </div>
 
-    <!-- 机制说明 -->
     <div class="panel">
       <div class="panel__head">
-        <h2 class="panel__title">造数机制</h2>
-        <span class="hint">DEMO ONLY</span>
-      </div>
-      <div class="panel__body">
-        <div class="rule-grid">
-          <div class="rule">
-            <span class="rule__index">01</span>
-            <b>走真实接口</b>
-            <p>逐笔调用 <code>POST /api/v1/quotas/{id}/occupy</code> 与 <code>/release</code>，占用校验、幂等、额度扣减都真实发生，不直接写库。</p>
-          </div>
-          <div class="rule">
-            <span class="rule__index">02</span>
-            <b>时间回填</b>
-            <p>造数成功后把 DEMO 标记流水的交易时间按历史时间线打散，让趋势类报表有曲线可看。</p>
-          </div>
-          <div class="rule">
-            <span class="rule__index">03</span>
-            <b>可整批回滚</b>
-            <p>演示流水统一打 <code>created_by = DEMO</code> 标记，重置时先回滚已用额度再删除流水，可反复演示。</p>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 造数参数 -->
-    <div class="panel">
-      <div class="panel__head">
-        <h2 class="panel__title">造数参数</h2>
-        <span class="hint">本次演示已生成 {{ status.demoEvents || 0 }} 条演示流水</span>
-      </div>
-      <div class="panel__body">
-        <el-form :model="form" label-width="96px" class="demo-form">
-          <el-row :gutter="20">
-            <el-col :xs="24" :sm="12" :md="8">
-              <el-form-item label="业务笔数">
-                <el-input-number v-model="form.eventCount" :min="1" :max="300" :step="10" controls-position="right" />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12" :md="8">
-              <el-form-item label="回溯天数">
-                <el-input-number v-model="form.days" :min="1" :max="180" controls-position="right" />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12" :md="8">
-              <el-form-item label="参与额度数">
-                <el-input-number v-model="form.quotaCount" :min="1" :max="20" controls-position="right" />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12" :md="8">
-              <el-form-item label="释放比例">
-                <el-input-number v-model="releasePercent" :min="0" :max="100" :step="5" controls-position="right" />
-                <span class="unit">%</span>
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12" :md="8">
-              <el-form-item label="随机种子">
-                <el-input v-model="form.seed" placeholder="留空则每次不同" clearable />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :md="8">
-              <el-form-item label="占额接口">
-                <span class="static-value">{{ apiPreview }}</span>
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item label="业务系统">
-                <el-checkbox-group v-model="form.businessSystems">
-                  <el-checkbox v-for="sys in status.businessSystems || []" :key="sys.code" :value="sys.code">
-                    {{ sys.label }}
-                  </el-checkbox>
-                </el-checkbox-group>
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item>
-                <el-button type="primary" :loading="generating" @click="handleGenerate">
-                  {{ generating ? '正在调用占额接口…' : '一键造数' }}
-                </el-button>
-                <span class="form-tip">笔数越多耗时越长，单笔约 10~30ms</span>
-              </el-form-item>
-            </el-col>
-          </el-row>
-        </el-form>
-      </div>
-    </div>
-
-    <!-- 本次结果 -->
-    <div v-if="result" class="panel">
-      <div class="panel__head">
-        <h2 class="panel__title">本次造数结果</h2>
-        <span class="hint">耗时 {{ result.elapsedMs }} ms</span>
-      </div>
-      <div class="panel__body">
-        <el-alert :title="result.message" :type="result.success ? 'success' : 'warning'" show-icon :closable="false" />
-        <div class="result-grid">
-          <div class="stat">
-            <span class="stat__label">占用成功</span>
-            <b class="stat__value">{{ result.occupiedEvents }}</b>
-            <small>{{ money(result.occupyAmount) }}</small>
-          </div>
-          <div class="stat">
-            <span class="stat__label">部分释放</span>
-            <b class="stat__value">{{ result.releasedEvents }}</b>
-            <small>{{ money(result.releaseAmount) }}</small>
-          </div>
-          <div class="stat">
-            <span class="stat__label">失败 / 跳过</span>
-            <b class="stat__value">{{ result.failedEvents }}</b>
-            <small>受可用额度约束</small>
-          </div>
-          <div class="stat">
-            <span class="stat__label">参与额度</span>
-            <b class="stat__value">{{ result.quotaCount }}</b>
-            <small>窗口 {{ result.windowDays }} 天</small>
-          </div>
-        </div>
-        <div v-if="result.failureMessages && result.failureMessages.length" class="failures">
-          <div class="failures__title">失败样例</div>
-          <ul>
-            <li v-for="(msg, idx) in result.failureMessages" :key="idx">{{ msg }}</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-
-    <!-- 额度占用概览 -->
-    <div class="panel">
-      <div class="panel__head">
-        <h2 class="panel__title">额度占用概览</h2>
-        <span class="hint">{{ status.quotas ? status.quotas.length : 0 }} 条额度</span>
+        <h2 class="panel__title">数据总览</h2>
+        <span class="hint">DEMO EVENTS · {{ status.demoEvents || 0 }}</span>
       </div>
       <div class="panel__body panel__body--flush">
-        <div class="table-wrap" v-loading="loadingStatus">
-          <el-table :data="status.quotas || []" size="small" empty-text="暂无额度数据">
-            <el-table-column prop="quotaId" label="额度ID" width="80" />
-            <el-table-column prop="customerName" label="客户" min-width="180" show-overflow-tooltip />
-            <el-table-column prop="quotaType" label="额度类型" min-width="150" show-overflow-tooltip />
-            <el-table-column prop="quotaLevel" label="层级" width="96" />
-            <el-table-column label="总额度" width="130" align="right">
-              <template #default="{ row }">{{ money(row.totalQuota) }}</template>
-            </el-table-column>
-            <el-table-column label="已用" width="130" align="right">
-              <template #default="{ row }">{{ money(row.usedQuota) }}</template>
-            </el-table-column>
-            <el-table-column label="可用" width="130" align="right">
-              <template #default="{ row }">{{ money(row.availableQuota) }}</template>
-            </el-table-column>
-            <el-table-column label="占用率" width="110" align="right">
-              <template #default="{ row }">
-                <span :class="['rate', { 'rate--high': row.usageRate >= 80, 'rate--over': row.overLimit }]">
-                  {{ row.usageRate }}%
-                </span>
-              </template>
-            </el-table-column>
-            <el-table-column label="状态" width="96">
-              <template #default="{ row }">
-                <span class="status-tag" :class="row.quotaStatus === 'ACTIVE' ? 'status-tag--ok' : 'status-tag--muted'">
-                  {{ row.quotaStatus }}
-                </span>
-              </template>
-            </el-table-column>
-          </el-table>
-        </div>
-      </div>
-    </div>
-
-    <!-- 业务系统占用分布 -->
-    <div class="panel">
-      <div class="panel__head">
-        <h2 class="panel__title">来源业务系统分布</h2>
-        <span class="hint">按流水聚合</span>
-      </div>
-      <div class="panel__body">
-        <div v-if="!status.bySystem || !status.bySystem.length" class="empty-hint">暂无流水，先点「一键造数」</div>
-        <div v-else class="sys-list">
-          <div v-for="sys in status.bySystem" :key="sys.code" class="sys-row">
-            <span class="sys-row__name">{{ sys.label }}</span>
-            <div class="sys-row__bar">
-              <i :style="{ width: barWidth(sys.occupyAmount) + '%' }"></i>
-            </div>
-            <span class="sys-row__num">{{ sys.eventCount }} 笔 / {{ money(sys.occupyAmount) }}</span>
+        <div class="overview-grid">
+          <div class="stat">
+            <span class="stat__label">演示流水</span>
+            <b class="stat__value">{{ status.demoEvents || 0 }}</b>
+            <small>created_by = DEMO</small>
+          </div>
+          <div class="stat" v-for="item in status.byAction || []" :key="item.type">
+            <span class="stat__label">{{ actionLabel(item.type) }}</span>
+            <b class="stat__value">{{ item.count }}</b>
+            <small>{{ item.type }}</small>
           </div>
         </div>
       </div>
     </div>
+
+    <el-tabs v-model="activeTab" class="demo-tabs" @tab-change="onTabChange">
+      <!-- ============ 造数中心 ============ -->
+      <el-tab-pane name="generate">
+        <template #label><span class="tab-label">造数中心</span></template>
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">全接口造数</h2>
+            <span class="hint">勾选接口 · 走真实 HTTP · 成对执行可回滚</span>
+          </div>
+          <div class="panel__body">
+            <el-form :model="form" label-width="96px" class="demo-form">
+              <el-row :gutter="20">
+                <el-col :xs="24" :sm="12" :md="8">
+                  <el-form-item label="每组笔数">
+                    <el-input-number v-model="form.eventCount" :min="1" :max="30" :step="1" controls-position="right" />
+                  </el-form-item>
+                </el-col>
+                <el-col :xs="24" :sm="12" :md="8">
+                  <el-form-item label="回溯天数">
+                    <el-input-number v-model="form.days" :min="1" :max="180" controls-position="right" />
+                  </el-form-item>
+                </el-col>
+                <el-col :xs="24" :sm="12" :md="8">
+                  <el-form-item label="参与额度数">
+                    <el-input-number v-model="form.quotaCount" :min="1" :max="20" controls-position="right" />
+                  </el-form-item>
+                </el-col>
+                <el-col :xs="24" :sm="12" :md="8">
+                  <el-form-item label="随机种子">
+                    <el-input v-model="form.seed" placeholder="留空则每次不同" clearable />
+                  </el-form-item>
+                </el-col>
+                <el-col :xs="24" :md="16">
+                  <el-form-item label="业务系统">
+                    <el-checkbox-group v-model="form.businessSystems">
+                      <el-checkbox v-for="sys in status.businessSystems || []" :key="sys.code" :value="sys.code">
+                        {{ sys.label }}
+                      </el-checkbox>
+                    </el-checkbox-group>
+                  </el-form-item>
+                </el-col>
+              </el-row>
+
+              <div class="action-section">
+                <div class="action-section__head">
+                  <b>选择要造数的接口</b>
+                  <span>
+                    <el-button link type="primary" @click="selectAllActions">全选</el-button>
+                    <el-button link @click="clearActions">清空</el-button>
+                  </span>
+                </div>
+                <div class="action-grid">
+                  <label v-for="action in status.actions || []" :key="action.code" class="action-card"
+                         :class="{ 'is-checked': form.actions.includes(action.code) }">
+                    <input type="checkbox" :value="action.code" v-model="form.actions" />
+                    <span class="action-card__body">
+                      <b>{{ action.label }}</b>
+                      <code>{{ action.path }}</code>
+                    </span>
+                  </label>
+                </div>
+                <p class="action-note">
+                  释放 / 撤销预占 / 解冻 / 启用会先自动造出前置流水并成对执行，净状态回到原状；重置即可整批回滚。
+                </p>
+              </div>
+
+              <el-form-item>
+                <el-button type="primary" :loading="generating" @click="handleGenerate">
+                  {{ generating ? '正在调用接口…' : '一键造数' }}
+                </el-button>
+                <span class="form-tip">每个接口按「每组笔数」执行一组</span>
+              </el-form-item>
+            </el-form>
+          </div>
+        </div>
+
+        <div v-if="result" class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">本次造数结果</h2>
+            <span class="hint">耗时 {{ result.elapsedMs }} ms</span>
+          </div>
+          <div class="panel__body">
+            <el-alert :title="result.message" :type="result.success ? 'success' : 'warning'" show-icon :closable="false" />
+            <div class="action-result">
+              <div v-for="row in result.actionResults || []" :key="row.code" class="action-result__row">
+                <span class="action-result__name">{{ row.label }}</span>
+                <code>{{ row.code }}</code>
+                <span class="action-result__ok">成功 {{ row.success }}</span>
+                <span class="action-result__fail" :class="{ 'has-fail': row.failed > 0 }">失败 {{ row.failed }}</span>
+              </div>
+            </div>
+            <div v-if="result.failureMessages && result.failureMessages.length" class="failures">
+              <div class="failures__title">失败样例</div>
+              <ul><li v-for="(msg, idx) in result.failureMessages" :key="idx">{{ msg }}</li></ul>
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- ============ 业务明细 ============ -->
+      <el-tab-pane name="details">
+        <template #label><span class="tab-label">业务明细</span></template>
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">占用 / 释放 / 预占流水明细</h2>
+            <span class="hint">共 {{ detailPage.total }} 条</span>
+          </div>
+          <div class="panel__body">
+            <el-form :model="detailQuery" inline label-width="72px">
+              <el-form-item label="关键词">
+                <el-input v-model="detailQuery.keyword" placeholder="业务单号 / 客户名" clearable
+                          style="width: 190px" @keyup.enter="loadDetails(1)" />
+              </el-form-item>
+              <el-form-item label="交易类型">
+                <el-select v-model="detailQuery.transactionType" placeholder="全部" clearable style="width: 160px">
+                  <el-option v-for="a in status.actions || []" :key="a.code"
+                             :label="a.label + ' (' + a.code + ')'" :value="a.code" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="业务系统">
+                <el-select v-model="detailQuery.businessSystem" placeholder="全部" clearable style="width: 150px">
+                  <el-option v-for="sys in status.businessSystems || []" :key="sys.code"
+                             :label="sys.label" :value="sys.code" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="额度ID">
+                <el-input v-model="detailQuery.quotaId" placeholder="如 1" clearable style="width: 110px" />
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" @click="loadDetails(1)">查询</el-button>
+                <el-button @click="resetDetailQuery">清空</el-button>
+              </el-form-item>
+            </el-form>
+          </div>
+          <div class="panel__body panel__body--flush">
+            <div class="table-wrap" v-loading="loadingDetails">
+              <el-table :data="detailPage.list || []" size="small" empty-text="暂无流水，先去造数中心生成">
+                <el-table-column prop="detailId" label="ID" width="70" />
+                <el-table-column prop="transactionTime" label="交易时间" width="150">
+                  <template #default="{ row }">{{ shortTime(row.transactionTime) }}</template>
+                </el-table-column>
+                <el-table-column prop="transactionType" label="交易类型" width="150">
+                  <template #default="{ row }">
+                    <span class="type-tag">{{ actionLabel(row.transactionType) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="businessRefNo" label="业务单号" min-width="190" show-overflow-tooltip />
+                <el-table-column prop="customerName" label="客户" min-width="170" show-overflow-tooltip />
+                <el-table-column prop="quotaType" label="额度类型" min-width="140" show-overflow-tooltip />
+                <el-table-column prop="businessSystem" label="来源系统" width="130">
+                  <template #default="{ row }">{{ systemLabel(row.businessSystem) }}</template>
+                </el-table-column>
+                <el-table-column prop="businessType" label="业务类型" width="120" />
+                <el-table-column label="金额" width="130" align="right">
+                  <template #default="{ row }">{{ money(row.transactionAmount) }}</template>
+                </el-table-column>
+                <el-table-column label="交易后可用" width="130" align="right">
+                  <template #default="{ row }">{{ money(row.afterBalance) }}</template>
+                </el-table-column>
+                <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip />
+              </el-table>
+            </div>
+            <div class="pager">
+              <el-pagination background layout="total, sizes, prev, pager, next" :total="detailPage.total"
+                             :page-size="detailPage.pageSize" :current-page="detailPage.pageNum"
+                             :page-sizes="[10, 20, 50, 100]" @current-change="loadDetails"
+                             @size-change="handleSizeChange" />
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- ============ 客户维度 ============ -->
+      <el-tab-pane name="customers">
+        <template #label><span class="tab-label">客户维度</span></template>
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">客户授信全景</h2>
+            <span class="hint">{{ (layers.customers || []).length }} 位客户</span>
+          </div>
+          <div class="panel__body panel__body--flush">
+            <div class="table-wrap" v-loading="loadingLayers">
+              <el-table :data="layers.customers || []" size="small" empty-text="暂无客户">
+                <el-table-column prop="customerId" label="客户ID" width="110" />
+                <el-table-column label="客户名称" min-width="200" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <el-button link type="primary" class="drill-link" @click="openDrilldown(row)">
+                      {{ row.customerName }}
+                    </el-button>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="customerType" label="类型" width="120" />
+                <el-table-column prop="customerLevel" label="等级" width="70" />
+                <el-table-column prop="industryType" label="行业" min-width="120" show-overflow-tooltip />
+                <el-table-column prop="quotaCount" label="额度数" width="80" align="right" />
+                <el-table-column prop="applicationCount" label="批复数" width="80" align="right" />
+                <el-table-column label="总额度" width="130" align="right">
+                  <template #default="{ row }">{{ money(row.totalQuota) }}</template>
+                </el-table-column>
+                <el-table-column label="已用" width="130" align="right">
+                  <template #default="{ row }">{{ money(row.usedQuota) }}</template>
+                </el-table-column>
+                <el-table-column label="占用率" width="100" align="right">
+                  <template #default="{ row }">
+                    <span :class="['rate', { 'rate--high': row.usageRate >= 80, 'rate--over': row.overLimit }]">
+                      {{ row.usageRate }}%
+                    </span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="status" label="状态" width="100" />
+              </el-table>
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- ============ 批复维度 ============ -->
+      <el-tab-pane name="approvals">
+        <template #label><span class="tab-label">批复维度</span></template>
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">授信批复明细</h2>
+            <span class="hint">{{ (layers.approvals || []).length }} 笔申请</span>
+          </div>
+          <div class="panel__body panel__body--flush">
+            <div class="table-wrap" v-loading="loadingLayers">
+              <el-table :data="layers.approvals || []" size="small" empty-text="暂无批复">
+                <el-table-column prop="applicationId" label="申请ID" width="140" />
+                <el-table-column prop="customerName" label="客户" min-width="180" show-overflow-tooltip />
+                <el-table-column prop="applicationType" label="申请类型" width="130" />
+                <el-table-column label="申请金额" width="130" align="right">
+                  <template #default="{ row }">{{ money(row.applicationAmount) }}</template>
+                </el-table-column>
+                <el-table-column prop="termMonths" label="期限(月)" width="90" align="right" />
+                <el-table-column prop="guaranteeMethod" label="担保方式" min-width="140" show-overflow-tooltip />
+                <el-table-column prop="approveResult" label="批复结果" width="110" />
+                <el-table-column prop="status" label="状态" width="110" />
+                <el-table-column prop="applicationDate" label="申请日期" width="150">
+                  <template #default="{ row }">{{ shortTime(row.applicationDate) }}</template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- ============ 限额分层 ============ -->
+      <el-tab-pane name="quotas">
+        <template #label><span class="tab-label">限额分层</span></template>
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">六级额度分层视图</h2>
+            <span class="hint">按 GROUP / CUSTOMER / PRODUCT 分层，parentQuotaId 体现父子链路</span>
+          </div>
+          <div class="panel__body">
+            <el-radio-group v-model="quotaLevelFilter" size="small">
+              <el-radio-button value="ALL">全部 ({{ (layers.quotas || []).length }})</el-radio-button>
+              <el-radio-button value="GROUP">集团级 ({{ (layers.quotaLevels?.GROUP || []).length }})</el-radio-button>
+              <el-radio-button value="CUSTOMER">客户级 ({{ (layers.quotaLevels?.CUSTOMER || []).length }})</el-radio-button>
+              <el-radio-button value="PRODUCT">产品级 ({{ (layers.quotaLevels?.PRODUCT || []).length }})</el-radio-button>
+            </el-radio-group>
+          </div>
+          <div class="panel__body panel__body--flush">
+            <div class="table-wrap" v-loading="loadingLayers">
+              <el-table :data="filteredQuotas" size="small" empty-text="该层级暂无额度">
+                <el-table-column prop="quotaId" label="额度ID" width="90" />
+                <el-table-column prop="quotaLevel" label="层级" width="100">
+                  <template #default="{ row }">
+                    <span class="level-tag" :class="'level-' + String(row.quotaLevel).toLowerCase()">{{ row.quotaLevel }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="parentQuotaId" label="父额度ID" width="100">
+                  <template #default="{ row }">{{ row.parentQuotaId || '—' }}</template>
+                </el-table-column>
+                <el-table-column prop="customerName" label="客户" min-width="180" show-overflow-tooltip />
+                <el-table-column prop="quotaType" label="额度类型" min-width="140" show-overflow-tooltip />
+                <el-table-column prop="quotaSubtype" label="子类型" width="120" />
+                <el-table-column label="总额度" width="130" align="right">
+                  <template #default="{ row }">{{ money(row.totalQuota) }}</template>
+                </el-table-column>
+                <el-table-column label="已用" width="130" align="right">
+                  <template #default="{ row }">{{ money(row.usedQuota) }}</template>
+                </el-table-column>
+                <el-table-column label="冻结" width="120" align="right">
+                  <template #default="{ row }">{{ money(row.frozenQuota) }}</template>
+                </el-table-column>
+                <el-table-column label="占用率" width="100" align="right">
+                  <template #default="{ row }">
+                    <span :class="['rate', { 'rate--high': row.usageRate >= 80, 'rate--over': row.overLimit }]">
+                      {{ row.usageRate }}%
+                    </span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="quotaStatus" label="状态" width="100" />
+              </el-table>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" v-if="(layers.groupRelations || []).length">
+          <div class="panel__head"><h2 class="panel__title">集团关系链路</h2></div>
+          <div class="panel__body panel__body--flush">
+            <div class="table-wrap">
+              <el-table :data="layers.groupRelations" size="small">
+                <el-table-column prop="parentCustomerName" label="集团客户" min-width="200" />
+                <el-table-column prop="childCustomerName" label="成员客户" min-width="200" />
+                <el-table-column prop="relationshipType" label="关系类型" width="130" />
+                <el-table-column prop="controlRatio" label="控股比例" width="110" align="right">
+                  <template #default="{ row }">{{ row.controlRatio }}%</template>
+                </el-table-column>
+                <el-table-column prop="status" label="状态" width="100" />
+              </el-table>
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- ============ 集团维度 ============ -->
+      <el-tab-pane name="groups">
+        <template #label><span class="tab-label">集团维度</span></template>
+
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">集团 / 单一客户分层总览</h2>
+            <span class="hint">展开行查看成员客户 · GROUP / SINGLE 分层</span>
+          </div>
+          <div class="panel__body panel__body--flush">
+            <div class="overview-grid">
+              <div class="stat">
+                <span class="stat__label">集团数</span>
+                <b class="stat__value">{{ groupsSummary.groupCount }}</b>
+                <small>groupCount</small>
+              </div>
+              <div class="stat">
+                <span class="stat__label">覆盖客户数</span>
+                <b class="stat__value">{{ groupsSummary.coveredCustomers }}</b>
+                <small>members 汇总</small>
+              </div>
+              <div class="stat">
+                <span class="stat__label">总授信</span>
+                <b class="stat__value">{{ money(groupsSummary.totalQuota) }}</b>
+                <small>groups.totalQuota 汇总</small>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">集团汇总与成员</h2>
+            <span class="hint">{{ groups.length }} 组</span>
+          </div>
+          <div class="panel__body panel__body--flush">
+            <div class="table-wrap" v-loading="loadingGroups">
+              <el-table :data="groups" size="small" row-key="groupId" empty-text="暂无集团数据，先去造数中心生成">
+                <el-table-column type="expand">
+                  <template #default="{ row }">
+                    <div class="group-members">
+                      <div class="group-members__head">
+                        <b>{{ row.groupName }} · {{ row.groupType === 'SINGLE' ? '单一客户' : '成员客户' }}</b>
+                        <span class="hint">{{ row.groupType === 'SINGLE' ? '本行即该客户额度汇总' : (row.members || []).length + ' 位' }}</span>
+                      </div>
+                      <div class="table-wrap">
+                        <el-table :data="row.members || []" size="small"
+                                  :empty-text="row.groupType === 'SINGLE' ? '单一客户组，本行即该客户额度汇总，无下级成员' : '该集团暂无成员客户'">
+                          <el-table-column prop="customerName" label="客户名称" min-width="170" show-overflow-tooltip />
+                          <el-table-column label="控股比例" width="100" align="right">
+                            <template #default="{ row: m }">{{ m.controlRatio }}%</template>
+                          </el-table-column>
+                          <el-table-column prop="quotaCount" label="额度数" width="80" align="right" />
+                          <el-table-column prop="approvalCount" label="批复数" width="80" align="right" />
+                          <el-table-column label="总额度" width="120" align="right">
+                            <template #default="{ row: m }">{{ money(m.totalQuota) }}</template>
+                          </el-table-column>
+                          <el-table-column label="已用" width="120" align="right">
+                            <template #default="{ row: m }">{{ money(m.usedQuota) }}</template>
+                          </el-table-column>
+                          <el-table-column label="可用" width="120" align="right">
+                            <template #default="{ row: m }">{{ money(m.availableQuota) }}</template>
+                          </el-table-column>
+                          <el-table-column label="占用率" width="100" align="right">
+                            <template #default="{ row: m }">
+                              <span :class="['rate', { 'rate--high': m.usageRate >= 80, 'rate--over': m.overLimit }]">
+                                {{ m.usageRate }}%
+                              </span>
+                            </template>
+                          </el-table-column>
+                        </el-table>
+                      </div>
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="groupName" label="集团名称" min-width="200" show-overflow-tooltip />
+                <el-table-column label="类型" width="100">
+                  <template #default="{ row }">
+                    <span class="level-tag" :class="row.groupType === 'GROUP' ? 'level-group' : 'level-customer'">
+                      {{ row.groupType === 'GROUP' ? '集团' : '单一' }}
+                    </span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="memberCount" label="成员数" width="80" align="right" />
+                <el-table-column label="总额度" width="130" align="right">
+                  <template #default="{ row }">{{ money(row.totalQuota) }}</template>
+                </el-table-column>
+                <el-table-column label="已用" width="130" align="right">
+                  <template #default="{ row }">{{ money(row.usedQuota) }}</template>
+                </el-table-column>
+                <el-table-column label="可用" width="130" align="right">
+                  <template #default="{ row }">{{ money(row.availableQuota) }}</template>
+                </el-table-column>
+                <el-table-column label="占用率" width="100" align="right">
+                  <template #default="{ row }">
+                    <span :class="['rate', { 'rate--high': row.usageRate >= 80, 'rate--over': row.overLimit }]">
+                      {{ row.usageRate }}%
+                    </span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+    </el-tabs>
+
+    <!-- ============ 客户下钻抽屉 ============ -->
+    <el-drawer v-model="drillDrawerVisible" :size="drillSize" direction="rtl">
+      <template #header>
+        <div class="drill-header">
+          <b>{{ drillData ? drillData.customerName : '客户下钻' }}</b>
+          <span class="hint" v-if="drillData">客户ID · {{ drillData.customerId }}</span>
+        </div>
+      </template>
+
+      <div class="drill-body" v-loading="drillLoading">
+        <template v-if="drillData">
+          <!-- ① 客户基本信息 + 所属集团 -->
+          <section class="drill-section">
+            <h3 class="drill-section__title">客户基本信息</h3>
+            <div class="drill-kv">
+              <div class="drill-kv__item">
+                <span class="drill-kv__label">客户名称</span>
+                <span class="drill-kv__value">{{ drillData.customerName || '—' }}</span>
+              </div>
+              <div class="drill-kv__item">
+                <span class="drill-kv__label">客户类型</span>
+                <span class="drill-kv__value">{{ drillData.customerType || '—' }}</span>
+              </div>
+              <div class="drill-kv__item">
+                <span class="drill-kv__label">客户等级</span>
+                <span class="drill-kv__value">{{ drillData.customerLevel || '—' }}</span>
+              </div>
+              <div class="drill-kv__item">
+                <span class="drill-kv__label">所属行业</span>
+                <span class="drill-kv__value">{{ drillData.industryType || '—' }}</span>
+              </div>
+            </div>
+            <div v-if="(drillData.parentGroups || []).length" class="group-tags">
+              <span class="group-tag" v-for="g in drillData.parentGroups" :key="g.groupId">
+                {{ g.groupName }} · 控股 {{ g.controlRatio }}%
+              </span>
+            </div>
+            <p v-else class="drill-muted">无所属集团</p>
+          </section>
+
+          <!-- ② 授信批复列表 -->
+          <section class="drill-section">
+            <h3 class="drill-section__title">
+              授信批复 <span class="hint">{{ (drillData.approvals || []).length }} 笔</span>
+            </h3>
+            <div class="table-wrap">
+              <el-table :data="drillData.approvals || []" size="small" empty-text="暂无批复">
+                <el-table-column prop="applicationId" label="申请ID" width="130" />
+                <el-table-column prop="applicationType" label="申请类型" width="130" />
+                <el-table-column label="申请金额" width="120" align="right">
+                  <template #default="{ row }">{{ money(row.applicationAmount) }}</template>
+                </el-table-column>
+                <el-table-column prop="approveResult" label="批复结果" width="110" />
+                <el-table-column prop="status" label="状态" width="100" />
+                <el-table-column label="批复日期" width="150">
+                  <template #default="{ row }">{{ shortTime(row.approveDate) }}</template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </section>
+
+          <!-- ③ 额度树（父子层级） -->
+          <section class="drill-section">
+            <h3 class="drill-section__title">
+              额度分层树 <span class="hint">父子层级 · 层层下钻</span>
+            </h3>
+            <div class="table-wrap">
+              <el-table :data="drillData.quotaTree || []" size="small" row-key="quotaId"
+                        :tree-props="{ children: 'children' }" default-expand-all empty-text="暂无额度">
+                <el-table-column prop="quotaLevel" label="层级" width="100">
+                  <template #default="{ row }">
+                    <span class="level-tag" :class="'level-' + String(row.quotaLevel || '').toLowerCase()">{{ row.quotaLevel }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="quotaType" label="额度类型" min-width="140" show-overflow-tooltip />
+                <el-table-column prop="quotaSubtype" label="子类型" width="110" />
+                <el-table-column label="总额度" width="120" align="right">
+                  <template #default="{ row }">{{ money(row.totalQuota) }}</template>
+                </el-table-column>
+                <el-table-column label="已用" width="120" align="right">
+                  <template #default="{ row }">{{ money(row.usedQuota) }}</template>
+                </el-table-column>
+                <el-table-column label="可用" width="120" align="right">
+                  <template #default="{ row }">{{ money(row.availableQuota) }}</template>
+                </el-table-column>
+                <el-table-column label="冻结" width="110" align="right">
+                  <template #default="{ row }">{{ money(row.frozenQuota) }}</template>
+                </el-table-column>
+                <el-table-column label="占用率" width="100" align="right">
+                  <template #default="{ row }">
+                    <span :class="['rate', { 'rate--high': row.usageRate >= 80, 'rate--over': row.overLimit }]">
+                      {{ row.usageRate }}%
+                    </span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="quotaStatus" label="状态" width="100" />
+              </el-table>
+            </div>
+          </section>
+
+          <!-- ④ 业务流水明细 -->
+          <section class="drill-section">
+            <h3 class="drill-section__title">
+              业务流水明细 <span class="hint">{{ (drillData.usages || []).length }} 笔</span>
+            </h3>
+            <div class="table-wrap">
+              <el-table :data="drillData.usages || []" size="small" empty-text="暂无流水">
+                <el-table-column prop="detailId" label="ID" width="70" />
+                <el-table-column label="交易类型" width="140">
+                  <template #default="{ row }"><span class="type-tag">{{ actionLabel(row.transactionType) }}</span></template>
+                </el-table-column>
+                <el-table-column label="金额" width="120" align="right">
+                  <template #default="{ row }">{{ money(row.transactionAmount) }}</template>
+                </el-table-column>
+                <el-table-column prop="businessRefNo" label="业务单号" min-width="170" show-overflow-tooltip />
+                <el-table-column label="来源系统" width="120">
+                  <template #default="{ row }">{{ systemLabel(row.businessSystem) }}</template>
+                </el-table-column>
+                <el-table-column label="交易时间" width="150">
+                  <template #default="{ row }">{{ shortTime(row.transactionTime) }}</template>
+                </el-table-column>
+                <el-table-column prop="remark" label="备注" min-width="150" show-overflow-tooltip />
+              </el-table>
+            </div>
+          </section>
+        </template>
+
+        <div v-else-if="!drillLoading" class="empty-hint">
+          <div>{{ drillError ? '下钻数据加载失败，请重试' : '暂无下钻数据' }}</div>
+          <el-button v-if="drillError" link type="primary" style="margin-top: 8px" @click="loadDrilldown">重试</el-button>
+        </div>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
 <script>
 import { getDemoStatus, generateDemoData, resetDemoData } from '@/api/demo'
+import { getLayers, getUsageDetails, getGroups, getCustomerDrilldown } from '@/api/view'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 export default {
   name: 'DemoCenter',
   data() {
     return {
+      activeTab: 'generate',
       loadingStatus: false,
       generating: false,
       resetting: false,
-      status: { demoEvents: 0, quotas: [], businessSystems: [], bySystem: [] },
+      loadingDetails: false,
+      loadingLayers: false,
+      status: { demoEvents: 0, quotas: [], businessSystems: [], actions: [], byAction: [] },
       result: null,
       form: {
-        eventCount: 40,
+        eventCount: 2,
         days: 14,
-        quotaCount: 4,
+        quotaCount: 3,
         businessSystems: [],
-        seed: ''
+        seed: '',
+        actions: []
       },
-      releasePercent: 35
+      detailQuery: { keyword: '', transactionType: '', businessSystem: '', quotaId: '', pageNum: 1, pageSize: 20 },
+      detailPage: { list: [], total: 0, pageNum: 1, pageSize: 20 },
+      layers: { customers: [], approvals: [], quotas: [], quotaLevels: {}, groupRelations: [] },
+      layersLoaded: false,
+      quotaLevelFilter: 'ALL',
+      // 集团维度
+      groups: [],
+      groupCount: 0,
+      loadingGroups: false,
+      groupsLoaded: false,
+      // 客户下钻抽屉
+      drillDrawerVisible: false,
+      drillLoading: false,
+      drillError: false,
+      drillData: null,
+      drillCustomerId: null,
+      drillSize: '60%'
     }
   },
   computed: {
-    apiPreview() {
-      return 'POST /api/v1/quotas/{id}/occupy'
+    filteredQuotas() {
+      const all = this.layers.quotas || []
+      if (this.quotaLevelFilter === 'ALL') return all
+      return all.filter(q => String(q.quotaLevel || '').toUpperCase() === this.quotaLevelFilter)
+    },
+    groupsSummary() {
+      const groups = this.groups || []
+      let coveredCustomers = 0
+      let totalQuota = 0
+      groups.forEach(g => {
+        // SINGLE 组代表独立客户自身（memberCount=0、members=[]），按 1 位客户计入覆盖数
+        if (g.groupType === 'SINGLE') {
+          coveredCustomers += 1
+        } else {
+          coveredCustomers += Number(g.memberCount != null ? g.memberCount : (g.members || []).length) || 0
+        }
+        totalQuota += Number(g.totalQuota || 0)
+      })
+      return {
+        groupCount: this.groupCount != null ? this.groupCount : groups.length,
+        coveredCustomers,
+        totalQuota
+      }
     }
   },
   created() {
     this.loadStatus()
+    this.loadLayers()
   },
   methods: {
     money(value) {
@@ -246,11 +677,33 @@ export default {
       if (Math.abs(num) >= 10000) return (num / 10000).toFixed(2) + ' 万'
       return num.toFixed(2)
     },
-    barWidth(amount) {
-      const rows = this.status.bySystem || []
-      const max = rows.reduce((acc, row) => Math.max(acc, Number(row.occupyAmount || 0)), 0)
-      if (!max) return 0
-      return Math.max(2, Math.round((Number(amount || 0) / max) * 100))
+    shortTime(value) {
+      if (!value) return '—'
+      return String(value).replace('T', ' ').slice(0, 19)
+    },
+    actionLabel(code) {
+      const action = (this.status.actions || []).find(a => a.code === code)
+      return action ? action.label : code
+    },
+    systemLabel(code) {
+      if (!code) return '—'
+      const sys = (this.status.businessSystems || []).find(s => s.code === code)
+      return sys ? sys.label : code
+    },
+    selectAllActions() {
+      this.form.actions = (this.status.actions || []).map(a => a.code)
+    },
+    clearActions() {
+      this.form.actions = []
+    },
+    onTabChange(name) {
+      if (name === 'details') this.loadDetails(1)
+      if ((name === 'customers' || name === 'approvals' || name === 'quotas') && !this.layersLoaded) {
+        this.loadLayers()
+      }
+      if (name === 'groups' && !this.groupsLoaded) {
+        this.loadGroups()
+      }
     },
     async loadStatus() {
       this.loadingStatus = true
@@ -260,13 +713,88 @@ export default {
         if (!this.form.businessSystems.length) {
           this.form.businessSystems = (this.status.businessSystems || []).map(sys => sys.code)
         }
-      } catch (e) {
-        /* 错误提示已由请求拦截器统一处理 */
-      } finally {
+        if (!this.form.actions.length) {
+          this.form.actions = (this.status.actions || []).map(a => a.code)
+        }
+      } catch (e) { /* 已统一提示 */ } finally {
         this.loadingStatus = false
       }
     },
+    async loadLayers() {
+      this.loadingLayers = true
+      try {
+        const res = await getLayers()
+        this.layers = res.data || this.layers
+        this.layersLoaded = true
+      } catch (e) { /* 已统一提示 */ } finally {
+        this.loadingLayers = false
+      }
+    },
+    async loadGroups() {
+      this.loadingGroups = true
+      try {
+        const res = await getGroups()
+        const data = res.data || {}
+        this.groups = data.groups || []
+        this.groupCount = data.groupCount != null ? data.groupCount : this.groups.length
+        this.groupsLoaded = true
+      } catch (e) { /* 已统一提示 */ } finally {
+        this.loadingGroups = false
+      }
+    },
+    openDrilldown(row) {
+      this.drillCustomerId = row.customerId
+      this.drillData = null
+      this.drillError = false
+      // 移动端全宽，桌面端约 60%
+      this.drillSize = window.innerWidth <= 767 ? '100%' : '60%'
+      this.drillDrawerVisible = true
+      this.loadDrilldown()
+    },
+    async loadDrilldown() {
+      if (!this.drillCustomerId) return
+      this.drillLoading = true
+      this.drillError = false
+      try {
+        const res = await getCustomerDrilldown(this.drillCustomerId)
+        this.drillData = res.data || null
+      } catch (e) {
+        this.drillData = null
+        this.drillError = true
+      } finally {
+        this.drillLoading = false
+      }
+    },
+    async loadDetails(pageNum) {
+      this.loadingDetails = true
+      try {
+        const params = {
+          pageNum: pageNum || 1,
+          pageSize: this.detailQuery.pageSize,
+          keyword: this.detailQuery.keyword || undefined,
+          transactionType: this.detailQuery.transactionType || undefined,
+          businessSystem: this.detailQuery.businessSystem || undefined,
+          quotaId: this.detailQuery.quotaId || undefined
+        }
+        const res = await getUsageDetails(params)
+        this.detailPage = res.data || this.detailPage
+      } catch (e) { /* 已统一提示 */ } finally {
+        this.loadingDetails = false
+      }
+    },
+    handleSizeChange(size) {
+      this.detailQuery.pageSize = size
+      this.loadDetails(1)
+    },
+    resetDetailQuery() {
+      this.detailQuery = { keyword: '', transactionType: '', businessSystem: '', quotaId: '', pageNum: 1, pageSize: this.detailQuery.pageSize }
+      this.loadDetails(1)
+    },
     async handleGenerate() {
+      if (!this.form.actions.length) {
+        ElMessage.warning('请至少选择一个接口')
+        return
+      }
       if (!this.form.businessSystems.length) {
         ElMessage.warning('请至少选择一个业务系统')
         return
@@ -277,8 +805,8 @@ export default {
           eventCount: this.form.eventCount,
           days: this.form.days,
           quotaCount: this.form.quotaCount,
-          releaseRatio: Number((this.releasePercent / 100).toFixed(2)),
-          businessSystems: this.form.businessSystems
+          businessSystems: this.form.businessSystems,
+          actions: this.form.actions
         }
         if (this.form.seed !== '' && this.form.seed !== null) {
           payload.seed = Number(this.form.seed)
@@ -287,31 +815,35 @@ export default {
         this.result = res.data
         ElMessage.success(res.data && res.data.success ? '造数完成' : '造数未产生流水')
         this.loadStatus()
-      } catch (e) {
-        /* 已统一提示 */
-      } finally {
+        this.layersLoaded = false
+        this.loadLayers()
+        this.groupsLoaded = false
+        if (this.activeTab === 'groups') this.loadGroups()
+        if (this.activeTab === 'details') this.loadDetails(1)
+      } catch (e) { /* 已统一提示 */ } finally {
         this.generating = false
       }
     },
     async handleReset() {
       try {
         await ElMessageBox.confirm(
-          '将删除全部 DEMO 标记的占用流水，并把已用额度回滚到造数前。该操作不可撤销，是否继续？',
+          '将删除全部 DEMO 标记的流水与演示额度，并把已用 / 冻结 / 总额度回滚到造数前。该操作不可撤销，是否继续？',
           '重置演示数据',
           { type: 'warning', confirmButtonText: '确认重置', cancelButtonText: '取消' }
         )
-      } catch (e) {
-        return
-      }
+      } catch (e) { return }
       this.resetting = true
       try {
         const res = await resetDemoData()
         this.result = null
         ElMessage.success((res.data && res.data.message) || '已重置')
         this.loadStatus()
-      } catch (e) {
-        /* 已统一提示 */
-      } finally {
+        this.layersLoaded = false
+        this.loadLayers()
+        this.groupsLoaded = false
+        if (this.activeTab === 'groups') this.loadGroups()
+        if (this.activeTab === 'details') this.loadDetails(1)
+      } catch (e) { /* 已统一提示 */ } finally {
         this.resetting = false
       }
     }
@@ -320,68 +852,18 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-.demo-page { max-width: 1360px; }
+.demo-page { max-width: 1480px; }
 
-.hint {
-  font-size: 11px;
-  letter-spacing: 0.8px;
-  color: var(--ld-ink-400);
-  text-transform: uppercase;
-}
-
+.hint { font-size: 11px; letter-spacing: 0.8px; color: var(--ld-ink-400); text-transform: uppercase; }
 .panel__body--flush { padding: 0; }
+.demo-tabs { margin-top: 16px; }
+.tab-label { font-size: 14px; font-weight: 600; }
 
-.rule-grid {
+.overview-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 18px;
-}
-.rule {
-  position: relative;
-  padding: 14px 16px 14px 18px;
-  border: 1px solid var(--ld-paper-200);
-  border-radius: var(--ld-radius-md);
-  background: var(--ld-paper-50);
-  &__index {
-    display: block;
-    font-family: var(--ld-font-mono);
-    font-size: 11px;
-    color: var(--ld-brand-500);
-    letter-spacing: 1px;
-    margin-bottom: 6px;
-  }
-  b { display: block; font-size: 13px; color: var(--ld-ink-900); margin-bottom: 6px; }
-  p { margin: 0; font-size: 12px; line-height: 1.65; color: var(--ld-ink-500); }
-  code {
-    font-family: var(--ld-font-mono);
-    font-size: 11px;
-    background: var(--ld-paper-100);
-    padding: 1px 4px;
-    border-radius: 3px;
-  }
-}
-
-.demo-form {
-  :deep(.el-form-item) { margin-bottom: 14px; }
-}
-.unit { margin-left: 6px; font-size: 12px; color: var(--ld-ink-500); }
-.static-value {
-  font-family: var(--ld-font-mono);
-  font-size: 11.5px;
-  color: var(--ld-ink-500);
-  word-break: break-all;
-}
-.form-tip { margin-left: 12px; font-size: 12px; color: var(--ld-ink-400); }
-
-.result-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 1px;
-  margin-top: 16px;
   background: var(--ld-paper-200);
-  border: 1px solid var(--ld-paper-200);
-  border-radius: var(--ld-radius-sm);
-  overflow: hidden;
 }
 .stat {
   background: var(--ld-paper-0);
@@ -389,7 +871,7 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  &__label { font-size: 11.5px; color: var(--ld-ink-500); letter-spacing: 0.3px; }
+  &__label { font-size: 11.5px; color: var(--ld-ink-500); }
   &__value {
     font-family: var(--ld-font-mono);
     font-size: 22px;
@@ -397,74 +879,151 @@ export default {
     color: var(--ld-ink-900);
     font-variant-numeric: tabular-nums;
   }
-  small { font-size: 11px; color: var(--ld-ink-400); }
+  small { font-size: 11px; color: var(--ld-ink-400); font-family: var(--ld-font-mono); }
 }
 
+.demo-form :deep(.el-form-item) { margin-bottom: 14px; }
+.form-tip { margin-left: 12px; font-size: 12px; color: var(--ld-ink-400); }
+
+.action-section {
+  margin: 6px 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--ld-paper-200);
+  border-radius: var(--ld-radius-md);
+  background: var(--ld-paper-50);
+  &__head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px; font-size: 13px; color: var(--ld-ink-900);
+  }
+}
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 8px;
+}
+.action-card {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 9px 11px;
+  background: var(--ld-paper-0);
+  border: 1px solid var(--ld-paper-200);
+  border-radius: var(--ld-radius-sm);
+  cursor: pointer;
+  transition: border-color 140ms, background 140ms;
+  &.is-checked { border-color: var(--ld-brand-500); background: var(--ld-brand-50); }
+  input { margin-top: 3px; accent-color: var(--ld-brand-600); }
+  &__body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  b { font-size: 12.5px; color: var(--ld-ink-900); }
+  code {
+    font-family: var(--ld-font-mono);
+    font-size: 10px;
+    color: var(--ld-ink-400);
+    word-break: break-all;
+  }
+}
+.action-note { margin: 12px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--ld-ink-500); }
+
+.action-result { margin-top: 14px; border: 1px solid var(--ld-paper-200); border-radius: var(--ld-radius-sm); overflow: hidden; }
+.action-result__row {
+  display: grid;
+  grid-template-columns: 130px 1fr 90px 90px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--ld-paper-100);
+  font-size: 12px;
+  &:last-child { border-bottom: none; }
+  &:nth-child(odd) { background: var(--ld-paper-50); }
+  code { font-family: var(--ld-font-mono); font-size: 10.5px; color: var(--ld-ink-400); }
+}
+.action-result__ok { color: var(--ld-success); font-family: var(--ld-font-mono); }
+.action-result__fail { color: var(--ld-ink-400); font-family: var(--ld-font-mono); &.has-fail { color: var(--ld-danger); } }
+
 .failures {
-  margin-top: 14px;
-  padding: 12px 14px;
-  border-left: 2px solid var(--ld-warning);
-  background: #fdf8f0;
+  margin-top: 14px; padding: 12px 14px;
+  border-left: 2px solid var(--ld-warning); background: #fdf8f0;
   border-radius: 0 var(--ld-radius-sm) var(--ld-radius-sm) 0;
   &__title { font-size: 12px; font-weight: 600; color: var(--ld-warning); margin-bottom: 6px; }
   ul { margin: 0; padding-left: 16px; }
   li { font-size: 12px; line-height: 1.7; color: var(--ld-ink-700); }
 }
 
+.pager { padding: 12px 16px; text-align: right; border-top: 1px solid var(--ld-paper-200); }
+.type-tag {
+  display: inline-block; padding: 1px 6px; border-radius: 3px;
+  background: var(--ld-brand-50); color: var(--ld-brand-700); font-size: 11px;
+}
 .rate {
-  font-family: var(--ld-font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--ld-ink-700);
+  font-family: var(--ld-font-mono); font-variant-numeric: tabular-nums; color: var(--ld-ink-700);
   &--high { color: var(--ld-warning); font-weight: 600; }
   &--over { color: var(--ld-danger); font-weight: 600; }
 }
-
-.status-tag {
-  display: inline-block;
-  padding: 1px 7px;
-  border-radius: 3px;
-  font-size: 11px;
-  border: 1px solid var(--ld-paper-300);
-  color: var(--ld-ink-500);
-  &--ok { color: var(--ld-success); border-color: #cfe6da; background: #f3faf6; }
-  &--muted { color: var(--ld-ink-400); }
+.level-tag {
+  display: inline-block; padding: 1px 7px; border-radius: 3px; font-size: 11px;
+  background: var(--ld-paper-100); color: var(--ld-ink-500);
+  &.level-group { background: #e8eff7; color: var(--ld-brand-700); }
+  &.level-customer { background: #eef4fa; color: var(--ld-brand-600); }
+  &.level-product { background: #f3f5f7; color: var(--ld-ink-700); }
 }
 
-.sys-list { display: flex; flex-direction: column; gap: 12px; }
-.sys-row {
-  display: grid;
-  grid-template-columns: 130px 1fr 190px;
-  align-items: center;
-  gap: 14px;
-  &__name { font-size: 13px; color: var(--ld-ink-700); }
-  &__bar {
-    height: 8px;
-    border-radius: 4px;
-    background: var(--ld-paper-100);
-    overflow: hidden;
-    i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--ld-brand-600), var(--ld-brand-500)); }
-  }
-  &__num {
-    font-family: var(--ld-font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 12px;
-    color: var(--ld-ink-500);
-    text-align: right;
+// 集团展开行：成员客户
+.group-members {
+  padding: 12px 16px;
+  background: var(--ld-paper-50);
+  &__head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; margin-bottom: 8px; font-size: 12px; color: var(--ld-ink-900);
   }
 }
+// 客户名下钻入口：与表格文字同尺寸，不占额外行高
+.drill-link.el-button {
+  height: auto; padding: 0; font-size: inherit; font-weight: 500; vertical-align: baseline;
+}
+
+// 客户下钻抽屉
+.drill-header {
+  display: flex; flex-direction: column; gap: 2px;
+  b { font-size: 16px; font-weight: 650; color: var(--ld-ink-900); }
+}
+.drill-body { padding-bottom: 8px; }
+.drill-section {
+  margin-bottom: 22px;
+  &__title {
+    display: flex; align-items: center; gap: 8px;
+    margin: 0 0 10px; padding-bottom: 8px;
+    border-bottom: 1px solid var(--ld-paper-200);
+    font-size: 13px; font-weight: 600; color: var(--ld-ink-900);
+    &::before { content: ''; width: 3px; height: 13px; border-radius: 2px; background: var(--ld-brand-700); }
+  }
+}
+.drill-kv {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 1px; overflow: hidden;
+  border: 1px solid var(--ld-paper-200); border-radius: var(--ld-radius-sm);
+  background: var(--ld-paper-200);
+  &__item {
+    display: flex; flex-direction: column; gap: 3px; min-width: 0;
+    padding: 10px 12px; background: var(--ld-paper-0);
+  }
+  &__label { font-size: 11px; color: var(--ld-ink-500); }
+  &__value { font-size: 13px; font-weight: 500; color: var(--ld-ink-900); word-break: break-all; }
+}
+.group-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.group-tag {
+  display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 4px;
+  background: var(--ld-brand-50); color: var(--ld-brand-700); font-size: 11.5px;
+}
+.drill-muted { margin: 10px 0 0; font-size: 12px; color: var(--ld-ink-400); }
 
 @media (max-width: 900px) {
-  .rule-grid { grid-template-columns: 1fr; }
-  .result-grid { grid-template-columns: repeat(2, 1fr); }
+  .action-result__row { grid-template-columns: 110px 1fr 76px 76px; gap: 6px; }
 }
-
 @media (max-width: 767px) {
-  .sys-row {
-    grid-template-columns: 1fr;
-    gap: 6px;
-    &__num { text-align: left; }
-  }
+  .action-grid { grid-template-columns: 1fr; }
+  .action-result__row { grid-template-columns: 1fr 1fr; }
+  .action-result__row code { grid-column: 1 / -1; }
   .form-tip { display: block; margin: 8px 0 0; }
   :deep(.el-form-item__label) { width: 92px !important; }
+  .group-members { padding: 10px; }
+  .drill-section { margin-bottom: 18px; }
 }
 </style>

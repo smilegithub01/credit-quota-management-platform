@@ -4,11 +4,15 @@ import com.bank.creditquota.common.BusinessException;
 import com.bank.creditquota.common.JwtUtil;
 import com.bank.creditquota.dto.DemoGenerateRequestDTO;
 import com.bank.creditquota.dto.QuotaResponseDTO;
+import com.bank.creditquota.entity.CreditApplication;
 import com.bank.creditquota.entity.CreditQuota;
 import com.bank.creditquota.entity.CustomerInfo;
+import com.bank.creditquota.entity.GroupRelationship;
 import com.bank.creditquota.entity.QuotaUsageDetail;
+import com.bank.creditquota.mapper.CreditApplicationMapper;
 import com.bank.creditquota.mapper.CreditQuotaMapper;
 import com.bank.creditquota.mapper.CustomerInfoMapper;
+import com.bank.creditquota.mapper.GroupRelationshipMapper;
 import com.bank.creditquota.mapper.QuotaUsageDetailMapper;
 import com.bank.creditquota.report.ReportMetrics;
 import org.slf4j.Logger;
@@ -37,14 +41,10 @@ import java.util.stream.Collectors;
 /**
  * 演示数据服务（业务系统模拟器）。
  *
- * <p>设计要点：**不直接写库造流水**，而是像真实业务系统那样调用本系统的
- * {@code /api/v1/quotas/{id}/occupy} 与 {@code /release} 接口，因此造出来的
- * 数据与真实链路完全一致（占用校验、幂等、额度扣减都真实发生过）。
- *
- * <p>唯一例外是「交易时间回填」：为了让趋势类报表有历史曲线，造数成功后把
- * DEMO 标记的流水 transaction_time 按时间线打散。该操作只影响演示数据。
- *
- * <p>重置按 {@code created_by = DEMO} 精确识别，先回滚 used_quota 再删流水。
+ * <p>所有造数都通过真实 HTTP 接口完成（占额/释放/预占/撤销预占/冻结/解冻/调整/
+ * 启停/集团分配），不在模拟器里直接改额度余额——保证演示链路与生产一致。
+ * 依赖前置状态的动作（释放、撤销预占、解冻、启用）会先自动造出前置流水，
+ * 全部动作成对执行，结束时额度状态回到原状，重置可精确回滚。</p>
  */
 @Service
 public class DemoDataService {
@@ -54,20 +54,39 @@ public class DemoDataService {
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
     private static final BigDecimal MIN_EVENT_AMOUNT = new BigDecimal("50000");
     private static final BigDecimal TEN_THOUSAND = new BigDecimal("10000");
+    /** 集团分配造出来的额度类型前缀，重置时据此清理 */
+    private static final String DEMO_GROUP_PREFIX = "DEMO_GRP_";
+    /** 全链路造数：申请号前缀，重置时据此清理 */
+    private static final String DEMO_APP_PREFIX = "DEMOAPP_";
 
-    /** 业务系统 → 业务单号前缀 */
+    /** 全部可造数接口 */
+    public static final List<String> ALL_ACTIONS = List.of(
+            "OCCUPY", "RELEASE", "PRE_OCCUPY", "CANCEL_PRE_OCCUPY",
+            "FREEZE", "UNFREEZE", "ADJUST", "DISABLE", "ENABLE", "DISTRIBUTE", "FULL_CHAIN");
+
+    /** 动作 → 接口路径 + 说明，供前端展示（11 项，Map.of 最多 10 对，故用 Map.ofEntries） */
+    private static final Map<String, String[]> ACTION_META = Map.ofEntries(
+            Map.entry("OCCUPY", new String[]{"/occupy", "占用额度"}),
+            Map.entry("RELEASE", new String[]{"/release", "释放额度"}),
+            Map.entry("PRE_OCCUPY", new String[]{"/pre-occupy", "预占额度"}),
+            Map.entry("CANCEL_PRE_OCCUPY", new String[]{"/cancel-pre-occupy", "撤销预占"}),
+            Map.entry("FREEZE", new String[]{"/freeze", "冻结额度"}),
+            Map.entry("UNFREEZE", new String[]{"/unfreeze", "解冻额度"}),
+            Map.entry("ADJUST", new String[]{"/adjust", "调整额度"}),
+            Map.entry("DISABLE", new String[]{"/disable", "停用额度"}),
+            Map.entry("ENABLE", new String[]{"/enable", "启用额度"}),
+            Map.entry("DISTRIBUTE", new String[]{"/distribute", "集团额度分配"}),
+            Map.entry("FULL_CHAIN", new String[]{"/full-chain", "全链路(客户→集团→额度→批复→占额)"})
+    );
+
     private static final Map<String, String> REF_PREFIX = Map.of(
-            "LOAN_SYS", "LOAN",
-            "CARD_SYS", "ACPT",
-            "TRADE_SYS", "TRAD",
-            "GUARANTEE_SYS", "GUAR",
-            "CORE_SYS", "CORE"
+            "LOAN_SYS", "LOAN", "CARD_SYS", "ACPT", "TRADE_SYS", "TRAD",
+            "GUARANTEE_SYS", "GUAR", "CORE_SYS", "CORE", "DEMO", "DEMO"
     );
 
     @Value("${server.port:8080}")
     private int serverPort;
 
-    /** 需要跨容器/反向代理调用时显式指定，缺省走本机回环 */
     @Value("${app.demo.self-base-url:}")
     private String selfBaseUrl;
 
@@ -83,11 +102,17 @@ public class DemoDataService {
     @Autowired
     private AuthService authService;
 
+    @Autowired
+    private CreditApplicationMapper creditApplicationMapper;
+
+    @Autowired
+    private GroupRelationshipMapper groupRelationshipMapper;
+
     private final RestTemplate restTemplate = createRestTemplate();
 
     // ==================== 对外能力 ====================
 
-    /** 演示数据现状 + 额度占用概览，供演示页展示 */
+    /** 演示数据现状 + 额度占用概览 + 接口清单 */
     public Map<String, Object> status() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("demoEvents", quotaUsageDetailMapper.countByCreatedBy(ReportMetrics.DEMO_CREATED_BY));
@@ -103,6 +128,17 @@ public class DemoDataService {
             bySystem.add(item);
         }
         result.put("bySystem", bySystem);
+
+        // 按交易类型统计，便于确认每个接口都造到了
+        List<Map<String, Object>> byAction = new ArrayList<>();
+        for (Map<String, Object> row : quotaUsageDetailMapper.countByTransactionType()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            String type = String.valueOf(row.get("transactionType"));
+            item.put("type", type);
+            item.put("count", toNumber(row.get("cnt")));
+            byAction.add(item);
+        }
+        result.put("byAction", byAction);
 
         Map<String, String> customerNames = customerNameMap();
         List<Map<String, Object>> quotas = new ArrayList<>();
@@ -120,6 +156,7 @@ public class DemoDataService {
             item.put("totalQuota", total);
             item.put("usedQuota", used);
             item.put("availableQuota", quota.getAvailableQuota());
+            item.put("frozenQuota", quota.getFrozenQuota());
             item.put("usageRate", ReportMetrics.usageRate(used, total));
             item.put("overLimit", ReportMetrics.isOverLimit(used, total));
             quotas.add(item);
@@ -134,22 +171,28 @@ public class DemoDataService {
             systems.add(item);
         });
         result.put("businessSystems", systems);
+
+        List<Map<String, Object>> actions = new ArrayList<>();
+        for (String action : ALL_ACTIONS) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("code", action);
+            item.put("path", "/api/v1/quotas/{id}" + ACTION_META.get(action)[0]);
+            item.put("label", ACTION_META.get(action)[1]);
+            actions.add(item);
+        }
+        result.put("actions", actions);
         return result;
     }
 
-    /** 造数：按真实接口逐笔调用占额/释放 */
+    /** 造数：逐笔调用真实接口，覆盖所选动作 */
     public Map<String, Object> generate(DemoGenerateRequestDTO req) {
         DemoGenerateRequestDTO param = req == null ? new DemoGenerateRequestDTO() : req;
         int eventCount = clamp(param.getEventCount() == null ? 40 : param.getEventCount(), 1, 300);
         int days = clamp(param.getDays() == null ? 14 : param.getDays(), 1, 180);
         int quotaCount = clamp(param.getQuotaCount() == null ? 4 : param.getQuotaCount(), 1, 20);
-        BigDecimal releaseRatio = param.getReleaseRatio() == null ? new BigDecimal("0.35") : param.getReleaseRatio();
-        if (releaseRatio.signum() < 0) {
-            releaseRatio = BigDecimal.ZERO;
-        }
-        if (releaseRatio.compareTo(BigDecimal.ONE) > 0) {
-            releaseRatio = BigDecimal.ONE;
-        }
+
+        List<String> actions = normalizeActions(param.getActions());
+        int perAction = Math.max(1, eventCount / actions.size());
 
         List<CreditQuota> quotas = pickQuotas(param.getQuotaIds(), quotaCount);
         if (quotas.isEmpty()) {
@@ -176,95 +219,215 @@ public class DemoDataService {
         long spanSeconds = Math.max(1, Duration.between(start, end).getSeconds());
         String runTag = String.valueOf(System.currentTimeMillis() % 100000);
 
+        Map<String, int[]> actionCounts = new LinkedHashMap<>();
+        for (String action : actions) {
+            actionCounts.put(action, new int[2]); // [0]=成功 [1]=失败
+        }
         int occupied = 0;
         int released = 0;
-        int failed = 0;
         BigDecimal occupyAmount = BigDecimal.ZERO;
         BigDecimal releaseAmount = BigDecimal.ZERO;
-        Map<String, Integer> systemHits = new LinkedHashMap<>();
         List<String> failureMessages = new ArrayList<>();
         long begunAt = System.currentTimeMillis();
+        int seq = 0;
 
-        for (int i = 0; i < eventCount; i++) {
-            String system = systems.get(rnd.nextInt(systems.size()));
-            String bizType = ReportMetrics.BUSINESS_SYSTEM_DEFAULT_TYPE.getOrDefault(system, "CREDIT");
-            CreditQuota quota = quotas.get(rnd.nextInt(quotas.size()));
-            BigDecimal amount = randomAmount(quota, rnd);
-            LocalDateTime occurredAt = start.plusSeconds((long) (rnd.nextDouble() * spanSeconds));
-            String refNo = REF_PREFIX.getOrDefault(system, "BIZ") + "-"
-                    + occurredAt.format(DATE_FMT) + "-" + runTag + String.format("%02d", i);
+        for (String action : actions) {
+            for (int i = 0; i < perAction; i++) {
+                seq++;
+                String system = systems.get(rnd.nextInt(systems.size()));
+                String bizType = ReportMetrics.BUSINESS_SYSTEM_DEFAULT_TYPE.getOrDefault(system, "CREDIT");
+                CreditQuota quota = quotas.get(rnd.nextInt(quotas.size()));
+                BigDecimal amount = randomAmount(quota, rnd);
+                LocalDateTime occurredAt = start.plusSeconds((long) (rnd.nextDouble() * spanSeconds));
+                String refNo = REF_PREFIX.getOrDefault(system, "BIZ") + "-" + action.substring(0, 3)
+                        + "-" + occurredAt.format(DATE_FMT) + "-" + runTag + String.format("%03d", seq);
 
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("customerId", quota.getCustomerId());
-            body.put("quotaType", quota.getQuotaType());
-            body.put("amount", amount);
-            body.put("referenceId", refNo);
-            body.put("businessSystem", system);
-            body.put("businessType", bizType);
-            body.put("createdBy", ReportMetrics.DEMO_CREATED_BY);
-            body.put("remarks", "演示数据 · " + ReportMetrics.labelOfBusinessSystem(system));
+                Map<String, Object> body = baseBody(quota, amount, refNo, system, bizType);
+                boolean ok = false;
 
-            QuotaResponseDTO occupyResp = postQuotaAction(quota.getQuotaId(), "occupy", body, token);
-            if (occupyResp == null || !occupyResp.isSuccess()) {
-                failed++;
-                addFailure(failureMessages, "占额失败(" + refNo + ")：" + (occupyResp == null ? "无响应" : occupyResp.getMessage()));
-                continue;
-            }
-            occupied++;
-            occupyAmount = occupyAmount.add(amount);
-            systemHits.merge(system, 1, Integer::sum);
-            backfillTime(refNo, ReportMetrics.TX_OCCUPY, occurredAt);
-
-            // 按比例模拟还款/解约释放
-            if (rnd.nextDouble() < releaseRatio.doubleValue()) {
-                BigDecimal part = BigDecimal.valueOf(30 + rnd.nextInt(71))
-                        .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-                BigDecimal releaseAmt = amount.multiply(part)
-                        .divide(TEN_THOUSAND, 0, RoundingMode.HALF_UP).multiply(TEN_THOUSAND);
-                if (releaseAmt.compareTo(BigDecimal.ZERO) > 0) {
-                    LocalDateTime releaseAt = occurredAt.plusHours(1 + rnd.nextInt(72));
-                    if (releaseAt.isAfter(end)) {
-                        releaseAt = end;
+                switch (action) {
+                    case "OCCUPY": {
+                        QuotaResponseDTO resp = postQuotaAction(quota.getQuotaId(), "occupy", body, token);
+                        ok = success(resp);
+                        if (ok) {
+                            occupied++;
+                            occupyAmount = occupyAmount.add(amount);
+                            backfillTime(refNo, ReportMetrics.TX_OCCUPY, occurredAt);
+                        } else {
+                            addFailure(failureMessages, "占用失败(" + refNo + ")：" + message(resp));
+                        }
+                        break;
                     }
-                    String releaseRef = refNo + "R";
-                    Map<String, Object> releaseBody = new LinkedHashMap<>(body);
-                    releaseBody.put("amount", releaseAmt);
-                    releaseBody.put("referenceId", releaseRef);
-                    releaseBody.put("remarks", "演示数据 · 还款释放");
-                    QuotaResponseDTO releaseResp = postQuotaAction(quota.getQuotaId(), "release", releaseBody, token);
-                    if (releaseResp != null && releaseResp.isSuccess()) {
-                        released++;
-                        releaseAmount = releaseAmount.add(releaseAmt);
-                        backfillTime(releaseRef, ReportMetrics.TX_RELEASE, releaseAt);
-                    } else {
-                        addFailure(failureMessages, "释放失败(" + releaseRef + ")："
-                                + (releaseResp == null ? "无响应" : releaseResp.getMessage()));
+                    case "RELEASE": {
+                        // 先真实占用，再释放其中一部分——保证释放动作有可释放的额度
+                        QuotaResponseDTO first = postQuotaAction(quota.getQuotaId(), "occupy", body, token);
+                        if (!success(first)) {
+                            addFailure(failureMessages, "释放前置占用失败(" + refNo + ")：" + message(first));
+                            break;
+                        }
+                        occupied++;
+                        occupyAmount = occupyAmount.add(amount);
+                        backfillTime(refNo, ReportMetrics.TX_OCCUPY, occurredAt);
+                        String releaseRef = refNo + "R";
+                        BigDecimal releaseAmt = amount.multiply(BigDecimal.valueOf(40 + rnd.nextInt(61)))
+                                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP)
+                                .divide(TEN_THOUSAND, 0, RoundingMode.HALF_UP).multiply(TEN_THOUSAND);
+                        if (releaseAmt.signum() == 0) {
+                            releaseAmt = amount;
+                        }
+                        Map<String, Object> releaseBody = baseBody(quota, releaseAmt, releaseRef, system, bizType);
+                        releaseBody.put("remarks", "演示数据 · 还款释放");
+                        QuotaResponseDTO resp = postQuotaAction(quota.getQuotaId(), "release", releaseBody, token);
+                        ok = success(resp);
+                        if (ok) {
+                            released++;
+                            releaseAmount = releaseAmount.add(releaseAmt);
+                            backfillTime(releaseRef, ReportMetrics.TX_RELEASE,
+                                    occurredAt.plusMinutes(5 + rnd.nextInt(60)));
+                        } else {
+                            addFailure(failureMessages, "释放失败(" + releaseRef + ")：" + message(resp));
+                        }
+                        break;
                     }
+                    case "PRE_OCCUPY":
+                    case "CANCEL_PRE_OCCUPY": {
+                        // 预占与撤销成对，净冻结为 0
+                        QuotaResponseDTO first = postQuotaAction(quota.getQuotaId(), "pre-occupy", body, token);
+                        if (!success(first)) {
+                            addFailure(failureMessages, "预占失败(" + refNo + ")：" + message(first));
+                            break;
+                        }
+                        backfillTime(refNo, ReportMetrics.TX_PRE_OCCUPY, occurredAt);
+                        String cancelRef = refNo + "C";
+                        Map<String, Object> cancelBody = baseBody(quota, amount, cancelRef, system, bizType);
+                        QuotaResponseDTO resp = postQuotaAction(quota.getQuotaId(), "cancel-pre-occupy", cancelBody, token);
+                        ok = success(resp);
+                        if (ok) {
+                            backfillTime(cancelRef, ReportMetrics.TX_CANCEL_PRE_OCCUPY,
+                                    occurredAt.plusMinutes(10 + rnd.nextInt(120)));
+                        } else {
+                            addFailure(failureMessages, "撤销预占失败(" + cancelRef + ")：" + message(resp));
+                        }
+                        break;
+                    }
+                    case "FREEZE":
+                    case "UNFREEZE": {
+                        QuotaResponseDTO first = postQuotaAction(quota.getQuotaId(), "freeze", body, token);
+                        if (!success(first)) {
+                            addFailure(failureMessages, "冻结失败(" + refNo + ")：" + message(first));
+                            break;
+                        }
+                        backfillTime(refNo, ReportMetrics.TX_FREEZE, occurredAt);
+                        String unfreezeRef = refNo + "U";
+                        Map<String, Object> unfreezeBody = baseBody(quota, amount, unfreezeRef, system, bizType);
+                        QuotaResponseDTO resp = postQuotaAction(quota.getQuotaId(), "unfreeze", unfreezeBody, token);
+                        ok = success(resp);
+                        if (ok) {
+                            backfillTime(unfreezeRef, ReportMetrics.TX_UNFREEZE,
+                                    occurredAt.plusMinutes(10 + rnd.nextInt(180)));
+                        } else {
+                            addFailure(failureMessages, "解冻失败(" + unfreezeRef + ")：" + message(resp));
+                        }
+                        break;
+                    }
+                    case "ADJUST": {
+                        // 先加后减，净总额度不变，但两条调整流水都真实落库
+                        QuotaResponseDTO first = postQuotaAction(quota.getQuotaId(), "adjust", body, token);
+                        if (!success(first)) {
+                            addFailure(failureMessages, "调整失败(" + refNo + ")：" + message(first));
+                            break;
+                        }
+                        backfillTime(refNo, ReportMetrics.TX_ADJUST, occurredAt);
+                        String revertRef = refNo + "A";
+                        Map<String, Object> revertBody = baseBody(quota, amount.negate(), revertRef, system, bizType);
+                        QuotaResponseDTO resp = postQuotaAction(quota.getQuotaId(), "adjust", revertBody, token);
+                        ok = success(resp);
+                        if (ok) {
+                            backfillTime(revertRef, ReportMetrics.TX_ADJUST,
+                                    occurredAt.plusMinutes(10 + rnd.nextInt(120)));
+                        } else {
+                            addFailure(failureMessages, "调整回滚失败(" + revertRef + ")：" + message(resp));
+                        }
+                        break;
+                    }
+                    case "DISABLE":
+                    case "ENABLE": {
+                        QuotaResponseDTO first = postQuotaAction(quota.getQuotaId(), "disable", body, token);
+                        if (!success(first)) {
+                            addFailure(failureMessages, "停用失败(" + refNo + ")：" + message(first));
+                            break;
+                        }
+                        backfillTime(refNo, "DISABLE", occurredAt);
+                        String enableRef = refNo + "E";
+                        Map<String, Object> enableBody = baseBody(quota, BigDecimal.ZERO, enableRef, system, bizType);
+                        QuotaResponseDTO resp = postQuotaAction(quota.getQuotaId(), "enable", enableBody, token);
+                        ok = success(resp);
+                        if (ok) {
+                            backfillTime(enableRef, "ENABLE", occurredAt.plusMinutes(5 + rnd.nextInt(60)));
+                        } else {
+                            addFailure(failureMessages, "启用失败(" + enableRef + ")：" + message(resp));
+                        }
+                        break;
+                    }
+                    case "DISTRIBUTE": {
+                        ok = generateDistribution(quota, amount, refNo, system, bizType,
+                                occurredAt, runTag, rnd, token, failureMessages);
+                        break;
+                    }
+                    case "FULL_CHAIN": {
+                        ok = generateFullChain(runTag, seq, system, bizType, occurredAt,
+                                token, failureMessages);
+                        if (ok) {
+                            occupied++; // 全链路内部会逐层占额，这里只记一组成功
+                        }
+                        break;
+                    }
+                    default:
+                        addFailure(failureMessages, "未知动作：" + action);
+                }
+
+                if (ok) {
+                    actionCounts.get(action)[0]++;
+                } else {
+                    actionCounts.get(action)[1]++;
                 }
             }
         }
 
+        List<Map<String, Object>> actionResults = new ArrayList<>();
+        actionCounts.forEach((action, counts) -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("code", action);
+            item.put("label", ACTION_META.get(action)[1]);
+            item.put("success", counts[0]);
+            item.put("failed", counts[1]);
+            actionResults.add(item);
+        });
+
+        int totalFailed = actionCounts.values().stream().mapToInt(c -> c[1]).sum();
+        int totalSuccess = actionCounts.values().stream().mapToInt(c -> c[0]).sum();
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", occupied > 0);
+        result.put("success", totalSuccess > 0);
         result.put("requestedEvents", eventCount);
+        result.put("actions", actions);
+        result.put("actionResults", actionResults);
         result.put("occupiedEvents", occupied);
         result.put("releasedEvents", released);
-        result.put("failedEvents", failed);
+        result.put("failedEvents", totalFailed);
         result.put("occupyAmount", occupyAmount);
         result.put("releaseAmount", releaseAmount);
         result.put("windowDays", days);
         result.put("quotaCount", quotas.size());
-        result.put("systemHits", systemHits);
         result.put("failureMessages", failureMessages);
         result.put("elapsedMs", System.currentTimeMillis() - begunAt);
-        result.put("message", occupied > 0
-                ? "已通过真实接口生成 " + occupied + " 笔占用流水（其中 " + released + " 笔部分释放）"
-                : "本次没有生成任何流水，请检查额度是否激活、可用额度是否充足");
-        log.info("演示造数完成：eventCount={}, occupied={}, released={}, failed={}", eventCount, occupied, released, failed);
+        result.put("message", totalSuccess > 0
+                ? "已通过真实接口完成 " + totalSuccess + " 组操作，覆盖 " + actionCounts.size() + " 类接口（失败 " + totalFailed + "）"
+                : "本次没有产生流水，请检查额度是否激活、可用额度是否充足");
+        log.info("演示造数完成：actions={}, perAction={}, success={}, failed={}", actions, perAction, totalSuccess, totalFailed);
         return result;
     }
 
-    /** 重置：回滚演示数据对 used_quota 的影响并删除演示流水 */
+    /** 重置：回滚演示数据对所有额度的净影响，并删除演示额度与流水 */
     public Map<String, Object> reset() {
         long before = quotaUsageDetailMapper.countByCreatedBy(ReportMetrics.DEMO_CREATED_BY);
         List<Map<String, Object>> netRows = quotaUsageDetailMapper.selectNetOccupiedByQuota(ReportMetrics.DEMO_CREATED_BY);
@@ -273,14 +436,32 @@ public class DemoDataService {
         BigDecimal rolledBackAmount = BigDecimal.ZERO;
         for (Map<String, Object> row : netRows) {
             Long quotaId = row.get("quotaId") == null ? null : ((Number) row.get("quotaId")).longValue();
-            BigDecimal net = toDecimal(row.get("netAmount"));
-            if (quotaId == null || net.signum() == 0) {
+            if (quotaId == null) {
                 continue;
             }
-            creditQuotaMapper.adjustUsedQuota(quotaId, net.negate());
+            BigDecimal netUsed = toDecimal(row.get("netAmount"));
+            BigDecimal netFrozen = toDecimal(row.get("netFrozen"));
+            BigDecimal netAdjust = toDecimal(row.get("netAdjust"));
+            if (netUsed.signum() != 0) {
+                creditQuotaMapper.adjustUsedQuota(quotaId, netUsed.negate());
+            }
+            if (netFrozen.signum() != 0) {
+                creditQuotaMapper.adjustFrozenQuota(quotaId, netFrozen.negate());
+            }
+            if (netAdjust.signum() != 0) {
+                creditQuotaMapper.adjustTotalQuota(quotaId, netAdjust.negate());
+            }
+            // 停用后启用失败时，恢复为 ACTIVE
+            if (toNumber(row.get("wasDisabled")) > 0) {
+                creditQuotaMapper.updateQuotaStatus(quotaId, "ACTIVE");
+            }
             rolledBack++;
-            rolledBackAmount = rolledBackAmount.add(net);
+            rolledBackAmount = rolledBackAmount.add(netUsed);
         }
+
+        int deletedQuotas = creditQuotaMapper.deleteByQuotaTypePrefix(DEMO_GROUP_PREFIX);
+        int deletedApps = creditApplicationMapper.deleteByApplicationIdPrefix(DEMO_APP_PREFIX);
+        int deletedRelations = groupRelationshipMapper.deleteByCreatedBy(ReportMetrics.DEMO_CREATED_BY);
         int deleted = quotaUsageDetailMapper.deleteByCreatedBy(ReportMetrics.DEMO_CREATED_BY);
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -289,21 +470,248 @@ public class DemoDataService {
         result.put("deletedEvents", deleted);
         result.put("rolledBackQuotas", rolledBack);
         result.put("rolledBackAmount", rolledBackAmount);
-        result.put("message", before == 0
+        result.put("deletedDemoQuotas", deletedQuotas);
+        result.put("deletedDemoApplications", deletedApps);
+        result.put("deletedDemoRelations", deletedRelations);
+        result.put("message", before == 0 && deletedQuotas == 0 && deletedApps == 0
                 ? "当前没有演示数据，无需重置"
-                : "已删除 " + deleted + " 条演示流水，并回滚 " + rolledBack + " 个额度的已用金额");
-        log.info("演示数据重置：before={}, deleted={}, rolledBackQuotas={}", before, deleted, rolledBack);
+                : "已删除 " + deleted + " 条流水、" + deletedQuotas + " 个演示额度、" + deletedApps
+                  + " 笔批复、" + deletedRelations + " 条集团关系，并回滚 " + rolledBack + " 个额度的余额");
+        log.info("演示数据重置：before={}, deleted={}, quotas={}, apps={}, relations={}, rolledBack={}",
+                before, deleted, deletedQuotas, deletedApps, deletedRelations, rolledBack);
         return result;
     }
 
     // ==================== 内部实现 ====================
 
+    /**
+     * 全链路造数：模拟"客户同步 → 集团/成员关系 → 集团额度 → 客户额度 → 授信批复 → 业务额度 → 逐层占额"。
+     * 每一步都走真实 HTTP 接口；额度间用 parent_quota_id 串联，批复用 approve_result=APPROVED 落库。
+     */
+    private boolean generateFullChain(String runTag, int seq, String system, String bizType,
+                                      LocalDateTime occurredAt, String token,
+                                      List<String> failureMessages) {
+        List<CustomerInfo> customers = customerInfoMapper.selectAll();
+        if (customers.size() < 2) {
+            addFailure(failureMessages, "全链路造数至少需要两个客户（集团 + 成员）");
+            return false;
+        }
+
+        String chainTag = runTag + String.format("%02d", seq % 100);
+        String parentId = customers.get(0).getCustomerId();              // 集团客户
+        String childId = customers.get(1).getCustomerId();               // 成员客户
+        String dateTime = occurredAt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"));
+
+        // 1) 集团关系：成员客户挂到集团客户下
+        Map<String, Object> relationBody = new LinkedHashMap<>();
+        relationBody.put("parentCustomerId", parentId);
+        relationBody.put("childCustomerId", childId);
+        relationBody.put("relationshipType", "CONTROL");
+        relationBody.put("controlRatio", BigDecimal.valueOf(60 + (seq % 30)));
+        relationBody.put("relationshipDesc", "演示数据 · 全链路集团关系");
+        relationBody.put("effectiveDate", occurredAt.toLocalDate().toString());
+        relationBody.put("status", "ACTIVE");
+        relationBody.put("createdBy", ReportMetrics.DEMO_CREATED_BY);
+        postJson(baseUrl() + "/api/v1/customers/" + parentId + "/groups",
+                relationBody, token, GroupRelationship.class);
+        // 集团关系可能已存在（唯一键），不影响后续步骤
+
+        // 2) 集团额度（GROUP 层，无父额度）
+        BigDecimal groupTotal = BigDecimal.valueOf(50000000L);
+        String groupType = DEMO_GROUP_PREFIX + "G" + chainTag;
+        CreditQuota groupQuota = createChainQuota(parentId, groupType, "演示集团额度",
+                groupTotal, null, "GROUP", dateTime, occurredAt, token, failureMessages);
+        if (groupQuota == null) {
+            return false;
+        }
+
+        // 3) 客户额度（CUSTOMER 层，父=集团额度）
+        BigDecimal custTotal = BigDecimal.valueOf(30000000L);
+        String custType = DEMO_GROUP_PREFIX + "C" + chainTag;
+        CreditQuota custQuota = createChainQuota(childId, custType, "演示客户额度",
+                custTotal, groupQuota.getQuotaId(), "CUSTOMER", dateTime, occurredAt, token, failureMessages);
+        if (custQuota == null) {
+            return false;
+        }
+
+        // 4) 授信批复（APPROVED），作为业务额度的额度依据
+        String appId = DEMO_APP_PREFIX + chainTag;
+        Map<String, Object> appBody = new LinkedHashMap<>();
+        appBody.put("applicationId", appId);
+        appBody.put("customerId", childId);
+        appBody.put("applicationType", "NEW");
+        appBody.put("applicationAmount", custTotal);
+        appBody.put("currency", "CNY");
+        appBody.put("applicationPurpose", "演示数据 · 全链路授信批复");
+        appBody.put("guaranteeMethod", "信用");
+        appBody.put("termMonths", 12);
+        appBody.put("applicationDate", occurredAt.toLocalDate().toString());
+        appBody.put("status", "APPROVED");
+        appBody.put("approveResult", "APPROVED");
+        appBody.put("approveAdvice", "演示数据 · 同意授信");
+        appBody.put("approveDate", dateTime);
+        appBody.put("createdBy", ReportMetrics.DEMO_CREATED_BY);
+        postJson(baseUrl() + "/api/v1/customers/" + childId + "/applications",
+                appBody, token, CreditApplication.class);
+
+        // 5) 业务额度（PRODUCT 层，父=客户额度），对应批复金额
+        BigDecimal bizTotal = BigDecimal.valueOf(10000000L);
+        String bizTypeCode = DEMO_GROUP_PREFIX + "B" + chainTag;
+        CreditQuota bizQuota = createChainQuota(childId, bizTypeCode, "演示业务授信额度",
+                bizTotal, custQuota.getQuotaId(), "PRODUCT", dateTime, occurredAt, token, failureMessages);
+        if (bizQuota == null) {
+            return false;
+        }
+
+        // 6) 一笔业务逐层占额：业务额度 → 客户额度 → 集团额度，同一业务单号串联
+        BigDecimal occupyAmount = BigDecimal.valueOf(2000000L);
+        String bizRef = "CHAIN-" + chainTag;
+        boolean allOk = true;
+        CreditQuota[] chain = {bizQuota, custQuota, groupQuota};
+        String[] levels = {"业务额度", "客户额度", "集团额度"};
+        for (int i = 0; i < chain.length; i++) {
+            CreditQuota level = chain[i];
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("customerId", level.getCustomerId());
+            body.put("quotaType", level.getQuotaType());
+            body.put("amount", occupyAmount);
+            body.put("referenceId", bizRef + "-" + levels[i]);
+            body.put("businessSystem", system);
+            body.put("businessType", bizType);
+            body.put("createdBy", ReportMetrics.DEMO_CREATED_BY);
+            body.put("remarks", "演示数据 · 全链路穿透占额(" + levels[i] + ") · " + appId);
+            QuotaResponseDTO resp = postQuotaAction(level.getQuotaId(), "occupy", body, token);
+            if (!success(resp)) {
+                addFailure(failureMessages, "全链路" + levels[i] + "占额失败：" + message(resp));
+                allOk = false;
+            } else {
+                backfillTime(body.get("referenceId").toString(), ReportMetrics.TX_OCCUPY, occurredAt.plusMinutes(i));
+            }
+        }
+        return allOk;
+    }
+
+    /** 全链路：创建一层额度并返回带 quotaId 的实体 */
+    private CreditQuota createChainQuota(String customerId, String quotaType, String subtype,
+                                         BigDecimal total, Long parentId, String level,
+                                         String dateTime, LocalDateTime occurredAt, String token,
+                                         List<String> failureMessages) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("quotaType", quotaType);
+        body.put("quotaSubtype", subtype);
+        body.put("totalQuota", total);
+        body.put("usedQuota", BigDecimal.ZERO);
+        body.put("frozenQuota", BigDecimal.ZERO);
+        body.put("currency", "CNY");
+        body.put("quotaLevel", level);
+        body.put("parentQuotaId", parentId);
+        body.put("effectiveDate", dateTime);
+        body.put("expireDate", occurredAt.plusYears(1).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")));
+        body.put("quotaStatus", "ACTIVE");
+        body.put("createdBy", ReportMetrics.DEMO_CREATED_BY);
+        CreditQuota quota = postJson(baseUrl() + "/api/v1/customers/" + customerId + "/quotas",
+                body, token, CreditQuota.class);
+        if (quota == null || quota.getQuotaId() == null) {
+            addFailure(failureMessages, "全链路创建" + level + "额度失败(" + quotaType + ")");
+            return null;
+        }
+        return quota;
+    }
+
+    /** 集团分配：先建一个 DEMO 集团额度，再调 distribute 接口分给成员客户 */
+    private boolean generateDistribution(CreditQuota parent, BigDecimal amount, String refNo,
+                                         String system, String bizType, LocalDateTime occurredAt,
+                                         String runTag, Random rnd, String token,
+                                         List<String> failureMessages) {
+        List<CustomerInfo> customers = customerInfoMapper.selectAll();
+        if (customers.size() < 2) {
+            addFailure(failureMessages, "集团分配需要至少两个客户");
+            return false;
+        }
+        String parentId = parent.getCustomerId();
+        String childId = customers.stream()
+                .map(CustomerInfo::getCustomerId)
+                .filter(id -> !id.equals(parentId))
+                .findFirst().orElse(null);
+        if (childId == null) {
+            addFailure(failureMessages, "集团分配找不到成员客户");
+            return false;
+        }
+
+        String groupType = DEMO_GROUP_PREFIX + runTag + String.format("%02d", rnd.nextInt(100));
+        BigDecimal groupTotal = amount.multiply(BigDecimal.valueOf(3));
+        Map<String, Object> groupBody = new LinkedHashMap<>();
+        groupBody.put("quotaType", groupType);
+        groupBody.put("quotaSubtype", "演示集团额度");
+        groupBody.put("totalQuota", groupTotal);
+        groupBody.put("usedQuota", BigDecimal.ZERO);
+        groupBody.put("frozenQuota", BigDecimal.ZERO);
+        groupBody.put("currency", "CNY");
+        groupBody.put("quotaLevel", "GROUP");
+        groupBody.put("effectiveDate", occurredAt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")));
+        groupBody.put("expireDate", occurredAt.plusYears(1).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")));
+        groupBody.put("quotaStatus", "ACTIVE");
+        groupBody.put("createdBy", ReportMetrics.DEMO_CREATED_BY);
+
+        String createUrl = baseUrl() + "/api/v1/customers/" + parentId + "/quotas";
+        CreditQuota created = postJson(createUrl, groupBody, token, CreditQuota.class);
+        if (created == null || created.getQuotaId() == null) {
+            addFailure(failureMessages, "集团额度创建失败(" + groupType + ")");
+            return false;
+        }
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("customerId", parentId);
+        body.put("quotaType", groupType);
+        body.put("amount", amount);
+        body.put("referenceId", childId + "-" + refNo);
+        body.put("businessSystem", system);
+        body.put("businessType", bizType);
+        body.put("createdBy", ReportMetrics.DEMO_CREATED_BY);
+        body.put("remarks", "演示数据 · 集团额度分配");
+        QuotaResponseDTO resp = postQuotaAction(created.getQuotaId(), "distribute", body, token);
+        boolean ok = success(resp);
+        if (ok) {
+            backfillTime(body.get("referenceId").toString(), ReportMetrics.TX_OCCUPY, occurredAt);
+            backfillTime(body.get("referenceId").toString() + "-SUB", ReportMetrics.TX_OCCUPY, occurredAt.plusMinutes(1));
+        } else {
+            addFailure(failureMessages, "集团分配失败(" + groupType + ")：" + message(resp));
+        }
+        return ok;
+    }
+
+    private List<String> normalizeActions(List<String> actions) {
+        List<String> result = new ArrayList<>();
+        if (actions != null) {
+            for (String action : actions) {
+                if (action != null && ALL_ACTIONS.contains(action.trim()) && !result.contains(action.trim())) {
+                    result.add(action.trim());
+                }
+            }
+        }
+        return result.isEmpty() ? new ArrayList<>(ALL_ACTIONS) : result;
+    }
+
+    private Map<String, Object> baseBody(CreditQuota quota, BigDecimal amount,
+                                         String refNo, String system, String bizType) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("customerId", quota.getCustomerId());
+        body.put("quotaType", quota.getQuotaType());
+        body.put("amount", amount);
+        body.put("referenceId", refNo);
+        body.put("businessSystem", system);
+        body.put("businessType", bizType);
+        body.put("createdBy", ReportMetrics.DEMO_CREATED_BY);
+        body.put("remarks", "演示数据 · " + ReportMetrics.labelOfBusinessSystem(system));
+        return body;
+    }
+
     private List<CreditQuota> pickQuotas(List<Long> quotaIds, int quotaCount) {
         List<CreditQuota> candidates = creditQuotaMapper.selectAll().stream()
                 .filter(q -> "ACTIVE".equals(q.getQuotaStatus()))
+                .filter(q -> !q.getQuotaType().startsWith(DEMO_GROUP_PREFIX))
                 .filter(q -> q.getAvailableQuota() == null || q.getAvailableQuota().signum() > 0)
                 .collect(Collectors.toList());
-
         if (quotaIds != null && !quotaIds.isEmpty()) {
             List<CreditQuota> picked = candidates.stream()
                     .filter(q -> quotaIds.contains(q.getQuotaId()))
@@ -327,11 +735,15 @@ public class DemoDataService {
 
     private QuotaResponseDTO postQuotaAction(Long quotaId, String action, Map<String, Object> body, String token) {
         String url = baseUrl() + "/api/v1/quotas/" + quotaId + "/" + action;
+        return postJson(url, body, token, QuotaResponseDTO.class);
+    }
+
+    private <T> T postJson(String url, Object body, String token, Class<T> type) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth(token);
         try {
-            return restTemplate.postForObject(url, new HttpEntity<>(body, headers), QuotaResponseDTO.class);
+            return restTemplate.postForObject(url, new HttpEntity<>(body, headers), type);
         } catch (Exception e) {
             log.warn("演示造数调用 {} 失败：{}", url, e.getMessage());
             return null;
@@ -346,7 +758,7 @@ public class DemoDataService {
                 quotaUsageDetailMapper.updateTransactionTime(detail.getDetailId(), occurredAt);
             }
         } catch (Exception e) {
-            log.warn("演示数据时间回填失败 refNo={}：{}", refNo, e.getMessage());
+            log.warn("演示数据时间回填失败 refNo={} type={}：{}", refNo, transactionType, e.getMessage());
         }
     }
 
@@ -362,6 +774,14 @@ public class DemoDataService {
         if (messages.size() < 5) {
             messages.add(message);
         }
+    }
+
+    private static boolean success(QuotaResponseDTO resp) {
+        return resp != null && resp.isSuccess();
+    }
+
+    private static String message(QuotaResponseDTO resp) {
+        return resp == null ? "无响应" : resp.getMessage();
     }
 
     private String baseUrl() {

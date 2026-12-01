@@ -143,4 +143,8 @@
         WHERE status = #{status}
         ORDER BY application_date DESC
     </select>
+
+    <delete id="deleteByApplicationIdPrefix">
+        DELETE FROM t_credit_application WHERE application_id LIKE CONCAT(#{prefix}, '%')
+    </delete>
 </mapper>
