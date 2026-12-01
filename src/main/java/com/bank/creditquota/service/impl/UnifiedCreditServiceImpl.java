@@ -166,8 +166,13 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     @Override
     public CreditApplication createCreditApplication(CreditApplication creditApplication) {
         try {
-            String applicationId = "APP" + System.currentTimeMillis() + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-            creditApplication.setApplicationId(applicationId);
+            // 仅在调用方未指定申请号时自动生成；演示造数会传入 DEMOAPP_ 前缀的 ID，
+            // 供 reset 精确删除，若在此无条件覆盖会导致 DEMO 批复永久残留。
+            String applicationId = creditApplication.getApplicationId();
+            if (applicationId == null || applicationId.trim().isEmpty()) {
+                applicationId = "APP" + System.currentTimeMillis() + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+                creditApplication.setApplicationId(applicationId);
+            }
             creditApplication.setCreatedTime(LocalDateTime.now());
             creditApplicationMapper.insert(creditApplication);
             return creditApplication;

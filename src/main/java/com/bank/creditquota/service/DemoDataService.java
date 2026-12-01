@@ -460,7 +460,11 @@ public class DemoDataService {
         }
 
         int deletedQuotas = creditQuotaMapper.deleteByQuotaTypePrefix(DEMO_GROUP_PREFIX);
+        // 批复清理两条路径取并集：先按 DEMOAPP_ 前缀删新数据，再按 created_by=DEMO 兜底删历史残留
+        // （旧代码把前缀覆盖成 APP<ts><uuid>，只能靠 created_by 命中）。两条 DELETE 顺序执行，
+        // 第二条删的是第一条执行后仍存在的行，故不会重复计数，直接相加即为实际删除总数。
         int deletedApps = creditApplicationMapper.deleteByApplicationIdPrefix(DEMO_APP_PREFIX);
+        deletedApps += creditApplicationMapper.deleteByCreatedBy(ReportMetrics.DEMO_CREATED_BY);
         int deletedRelations = groupRelationshipMapper.deleteByCreatedBy(ReportMetrics.DEMO_CREATED_BY);
         int deleted = quotaUsageDetailMapper.deleteByCreatedBy(ReportMetrics.DEMO_CREATED_BY);
 

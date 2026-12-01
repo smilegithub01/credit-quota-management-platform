@@ -147,4 +147,10 @@
     <delete id="deleteByApplicationIdPrefix">
         DELETE FROM t_credit_application WHERE application_id LIKE CONCAT(#{prefix}, '%')
     </delete>
+
+    <!-- 兜底：按创建人标记删除演示批复。历史残留的 application_id 被旧代码覆盖为 APP<ts><uuid>，
+         前缀删除命中不到，但 created_by 仍是 DEMO，可据此精确清理 -->
+    <delete id="deleteByCreatedBy">
+        DELETE FROM t_credit_application WHERE created_by = #{createdBy}
+    </delete>
 </mapper>

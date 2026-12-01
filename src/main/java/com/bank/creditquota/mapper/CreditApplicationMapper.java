@@ -25,4 +25,7 @@ public interface CreditApplicationMapper {
 
     /** 删除演示用途的授信批复（申请ID带指定前缀） */
     int deleteByApplicationIdPrefix(@Param("prefix") String prefix);
+
+    /** 删除演示用途的授信批复（创建人标记，兜底清理历史残留：前缀曾被旧代码覆盖为 APP<ts><uuid>） */
+    int deleteByCreatedBy(@Param("createdBy") String createdBy);
 }
