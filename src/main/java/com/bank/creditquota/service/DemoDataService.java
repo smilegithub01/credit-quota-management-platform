@@ -509,12 +509,23 @@ public class DemoDataService {
         relationBody.put("relationshipType", "CONTROL");
         relationBody.put("controlRatio", BigDecimal.valueOf(60 + (seq % 30)));
         relationBody.put("relationshipDesc", "演示数据 · 全链路集团关系");
-        relationBody.put("effectiveDate", occurredAt.toLocalDate().toString());
+        // effectiveDate 是 LocalDateTime，必须传 ISO 日期时间串；纯日期串会导致 Jackson 反序列化失败(HTTP 500)
+        relationBody.put("effectiveDate", dateTime);
         relationBody.put("status", "ACTIVE");
         relationBody.put("createdBy", ReportMetrics.DEMO_CREATED_BY);
-        postJson(baseUrl() + "/api/v1/customers/" + parentId + "/groups",
-                relationBody, token, GroupRelationship.class);
-        // 集团关系可能已存在（唯一键），不影响后续步骤
+        // 唯一键 uk_parent_child：已存在则跳过（不算失败），真实创建失败必须如实暴露
+        List<GroupRelationship> existingRelations = groupRelationshipMapper.selectByParentCustomerId(parentId);
+        boolean relationExists = existingRelations != null && existingRelations.stream()
+                .anyMatch(g -> childId.equals(g.getChildCustomerId()));
+        if (!relationExists) {
+            GroupRelationship createdRelation = postJson(
+                    baseUrl() + "/api/v1/customers/" + parentId + "/groups",
+                    relationBody, token, GroupRelationship.class);
+            if (createdRelation == null) {
+                addFailure(failureMessages, "全链路集团关系创建失败(" + parentId + " -> " + childId + ")");
+                return false;
+            }
+        }
 
         // 2) 集团额度（GROUP 层，无父额度）
         BigDecimal groupTotal = BigDecimal.valueOf(50000000L);
@@ -545,14 +556,20 @@ public class DemoDataService {
         appBody.put("applicationPurpose", "演示数据 · 全链路授信批复");
         appBody.put("guaranteeMethod", "信用");
         appBody.put("termMonths", 12);
-        appBody.put("applicationDate", occurredAt.toLocalDate().toString());
+        // applicationDate 是 LocalDateTime，必须传 ISO 日期时间串，纯日期串会反序列化失败(HTTP 500)
+        appBody.put("applicationDate", dateTime);
         appBody.put("status", "APPROVED");
         appBody.put("approveResult", "APPROVED");
         appBody.put("approveAdvice", "演示数据 · 同意授信");
         appBody.put("approveDate", dateTime);
         appBody.put("createdBy", ReportMetrics.DEMO_CREATED_BY);
-        postJson(baseUrl() + "/api/v1/customers/" + childId + "/applications",
+        CreditApplication createdApp = postJson(
+                baseUrl() + "/api/v1/customers/" + childId + "/applications",
                 appBody, token, CreditApplication.class);
+        if (createdApp == null) {
+            addFailure(failureMessages, "全链路授信批复创建失败(" + appId + ")");
+            return false;
+        }
 
         // 5) 业务额度（PRODUCT 层，父=客户额度），对应批复金额
         BigDecimal bizTotal = BigDecimal.valueOf(10000000L);
