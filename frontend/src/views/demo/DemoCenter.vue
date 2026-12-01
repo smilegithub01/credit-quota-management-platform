@@ -372,7 +372,7 @@
               <div class="stat">
                 <span class="stat__label">覆盖客户数</span>
                 <b class="stat__value">{{ groupsSummary.coveredCustomers }}</b>
-                <small>members 汇总</small>
+                <small>集团头 + 成员 + 单一客户</small>
               </div>
               <div class="stat">
                 <span class="stat__label">总授信</span>
@@ -651,11 +651,13 @@ export default {
       let coveredCustomers = 0
       let totalQuota = 0
       groups.forEach(g => {
-        // SINGLE 组代表独立客户自身（memberCount=0、members=[]），按 1 位客户计入覆盖数
+        // 每个客户只出现一次：集团头（仅作为 GROUP 行，groupId 即其 customerId）、成员、单一客户三者互斥
         if (g.groupType === 'SINGLE') {
+          // SINGLE 组代表独立客户自身（memberCount=0、members=[]）
           coveredCustomers += 1
         } else {
-          coveredCustomers += Number(g.memberCount != null ? g.memberCount : (g.members || []).length) || 0
+          // GROUP 行 = 集团头客户 1 位 + 其 members
+          coveredCustomers += (Number(g.memberCount != null ? g.memberCount : (g.members || []).length) || 0) + 1
         }
         totalQuota += Number(g.totalQuota || 0)
       })
