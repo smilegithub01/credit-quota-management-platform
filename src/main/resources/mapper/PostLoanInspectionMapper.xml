@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.bank.creditquota.mapper.PostLoanInspectionMapper">
+    <resultMap id="PostLoanInspectionResultMap" type="com.bank.creditquota.entity.PostLoanInspection">
+        <id property="inspectionId" column="inspection_id"/>
+        <result property="inspectionNo" column="inspection_no"/>
+        <result property="customerId" column="customer_id"/>
+        <result property="quotaId" column="quota_id"/>
+        <result property="inspectionType" column="inspection_type"/>
+        <result property="inspectionMethod" column="inspection_method"/>
+        <result property="plannedDate" column="planned_date"/>
+        <result property="actualDate" column="actual_date"/>
+        <result property="inspector" column="inspector"/>
+        <result property="status" column="status"/>
+        <result property="conclusion" column="conclusion"/>
+        <result property="riskSignals" column="risk_signals"/>
+        <result property="rectification" column="rectification"/>
+        <result property="nextInspectionDate" column="next_inspection_date"/>
+        <result property="remark" column="remark"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdTime" column="created_time"/>
+        <result property="updatedBy" column="updated_by"/>
+        <result property="updatedTime" column="updated_time"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        inspection_id, inspection_no, customer_id, quota_id, inspection_type, inspection_method,
+        planned_date, actual_date, inspector, status, conclusion, risk_signals, rectification,
+        next_inspection_date, remark, created_by, created_time, updated_by, updated_time
+    </sql>
+
+    <insert id="insert" parameterType="com.bank.creditquota.entity.PostLoanInspection"
+            useGeneratedKeys="true" keyProperty="inspectionId">
+        INSERT INTO t_postloan_inspection (
+            inspection_no, customer_id, quota_id, inspection_type, inspection_method,
+            planned_date, actual_date, inspector, status, conclusion, risk_signals,
+            rectification, next_inspection_date, remark, created_by, updated_by
+        ) VALUES (
+            #{inspectionNo}, #{customerId}, #{quotaId}, #{inspectionType}, #{inspectionMethod},
+            #{plannedDate}, #{actualDate}, #{inspector}, #{status}, #{conclusion}, #{riskSignals},
+            #{rectification}, #{nextInspectionDate}, #{remark}, #{createdBy}, #{updatedBy}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="com.bank.creditquota.entity.PostLoanInspection">
+        UPDATE t_postloan_inspection
+        <set>
+            <if test="inspectionNo != null">inspection_no = #{inspectionNo},</if>
+            <if test="customerId != null">customer_id = #{customerId},</if>
+            <if test="quotaId != null">quota_id = #{quotaId},</if>
+            <if test="inspectionType != null">inspection_type = #{inspectionType},</if>
+            <if test="inspectionMethod != null">inspection_method = #{inspectionMethod},</if>
+            <if test="plannedDate != null">planned_date = #{plannedDate},</if>
+            <if test="actualDate != null">actual_date = #{actualDate},</if>
+            <if test="inspector != null">inspector = #{inspector},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="conclusion != null">conclusion = #{conclusion},</if>
+            <if test="riskSignals != null">risk_signals = #{riskSignals},</if>
+            <if test="rectification != null">rectification = #{rectification},</if>
+            <if test="nextInspectionDate != null">next_inspection_date = #{nextInspectionDate},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updatedBy != null">updated_by = #{updatedBy},</if>
+            updated_time = NOW()
+        </set>
+        WHERE inspection_id = #{inspectionId}
+    </update>
+
+    <delete id="deleteById" parameterType="java.lang.Long">
+        DELETE FROM t_postloan_inspection WHERE inspection_id = #{inspectionId}
+    </delete>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="PostLoanInspectionResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_postloan_inspection WHERE inspection_id = #{inspectionId}
+    </select>
+
+    <select id="selectAll" resultMap="PostLoanInspectionResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_postloan_inspection ORDER BY inspection_id DESC
+    </select>
+
+    <select id="selectByCustomerId" parameterType="java.lang.String" resultMap="PostLoanInspectionResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_postloan_inspection
+        WHERE customer_id = #{customerId} ORDER BY inspection_id DESC
+    </select>
+
+    <select id="selectPage" resultMap="PostLoanInspectionResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_postloan_inspection
+        <where>
+            <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="inspectionType != null and inspectionType != ''">AND inspection_type = #{inspectionType}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (inspection_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR inspector LIKE CONCAT('%', #{keyword}, '%')
+                     OR customer_id IN (SELECT customer_id FROM t_customer_info
+                                        WHERE customer_name LIKE CONCAT('%', #{keyword}, '%')))
+            </if>
+        </where>
+        ORDER BY inspection_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM t_postloan_inspection
+        <where>
+            <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="inspectionType != null and inspectionType != ''">AND inspection_type = #{inspectionType}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (inspection_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR inspector LIKE CONCAT('%', #{keyword}, '%')
+                     OR customer_id IN (SELECT customer_id FROM t_customer_info
+                                        WHERE customer_name LIKE CONCAT('%', #{keyword}, '%')))
+            </if>
+        </where>
+    </select>
+</mapper>

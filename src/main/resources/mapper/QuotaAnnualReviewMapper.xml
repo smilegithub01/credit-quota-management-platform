@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.bank.creditquota.mapper.QuotaAnnualReviewMapper">
+    <resultMap id="QuotaAnnualReviewResultMap" type="com.bank.creditquota.entity.QuotaAnnualReview">
+        <id property="reviewId" column="review_id"/>
+        <result property="reviewNo" column="review_no"/>
+        <result property="customerId" column="customer_id"/>
+        <result property="quotaId" column="quota_id"/>
+        <result property="reviewYear" column="review_year"/>
+        <result property="currentTotalQuota" column="current_total_quota"/>
+        <result property="proposedQuota" column="proposed_quota"/>
+        <result property="approvedQuota" column="approved_quota"/>
+        <result property="reviewConclusion" column="review_conclusion"/>
+        <result property="basis" column="basis"/>
+        <result property="status" column="status"/>
+        <result property="reviewer" column="reviewer"/>
+        <result property="reviewDate" column="review_date"/>
+        <result property="approveOpinion" column="approve_opinion"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdTime" column="created_time"/>
+        <result property="updatedBy" column="updated_by"/>
+        <result property="updatedTime" column="updated_time"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        review_id, review_no, customer_id, quota_id, review_year, current_total_quota,
+        proposed_quota, approved_quota, review_conclusion, basis, status, reviewer,
+        review_date, approve_opinion, created_by, created_time, updated_by, updated_time
+    </sql>
+
+    <insert id="insert" parameterType="com.bank.creditquota.entity.QuotaAnnualReview"
+            useGeneratedKeys="true" keyProperty="reviewId">
+        INSERT INTO t_quota_annual_review (
+            review_no, customer_id, quota_id, review_year, current_total_quota,
+            proposed_quota, approved_quota, review_conclusion, basis, status,
+            reviewer, review_date, approve_opinion, created_by, updated_by
+        ) VALUES (
+            #{reviewNo}, #{customerId}, #{quotaId}, #{reviewYear}, #{currentTotalQuota},
+            #{proposedQuota}, #{approvedQuota}, #{reviewConclusion}, #{basis}, #{status},
+            #{reviewer}, #{reviewDate}, #{approveOpinion}, #{createdBy}, #{updatedBy}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="com.bank.creditquota.entity.QuotaAnnualReview">
+        UPDATE t_quota_annual_review
+        <set>
+            <if test="reviewNo != null">review_no = #{reviewNo},</if>
+            <if test="customerId != null">customer_id = #{customerId},</if>
+            <if test="quotaId != null">quota_id = #{quotaId},</if>
+            <if test="reviewYear != null">review_year = #{reviewYear},</if>
+            <if test="currentTotalQuota != null">current_total_quota = #{currentTotalQuota},</if>
+            <if test="proposedQuota != null">proposed_quota = #{proposedQuota},</if>
+            <if test="approvedQuota != null">approved_quota = #{approvedQuota},</if>
+            <if test="reviewConclusion != null">review_conclusion = #{reviewConclusion},</if>
+            <if test="basis != null">basis = #{basis},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="reviewer != null">reviewer = #{reviewer},</if>
+            <if test="reviewDate != null">review_date = #{reviewDate},</if>
+            <if test="approveOpinion != null">approve_opinion = #{approveOpinion},</if>
+            <if test="updatedBy != null">updated_by = #{updatedBy},</if>
+            updated_time = NOW()
+        </set>
+        WHERE review_id = #{reviewId}
+    </update>
+
+    <delete id="deleteById" parameterType="java.lang.Long">
+        DELETE FROM t_quota_annual_review WHERE review_id = #{reviewId}
+    </delete>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="QuotaAnnualReviewResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_quota_annual_review WHERE review_id = #{reviewId}
+    </select>
+
+    <select id="selectAll" resultMap="QuotaAnnualReviewResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_quota_annual_review ORDER BY review_id DESC
+    </select>
+
+    <select id="selectByCustomerId" parameterType="java.lang.String" resultMap="QuotaAnnualReviewResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_quota_annual_review
+        WHERE customer_id = #{customerId} ORDER BY review_id DESC
+    </select>
+
+    <select id="selectPage" resultMap="QuotaAnnualReviewResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_quota_annual_review
+        <where>
+            <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="reviewYear != null">AND review_year = #{reviewYear}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (review_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR customer_id IN (SELECT customer_id FROM t_customer_info
+                                        WHERE customer_name LIKE CONCAT('%', #{keyword}, '%')))
+            </if>
+        </where>
+        ORDER BY review_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM t_quota_annual_review
+        <where>
+            <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="reviewYear != null">AND review_year = #{reviewYear}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (review_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR customer_id IN (SELECT customer_id FROM t_customer_info
+                                        WHERE customer_name LIKE CONCAT('%', #{keyword}, '%')))
+            </if>
+        </where>
+    </select>
+
+    <select id="countByQuotaAndYear" resultType="int">
+        SELECT COUNT(*) FROM t_quota_annual_review
+        WHERE quota_id = #{quotaId} AND review_year = #{reviewYear}
+    </select>
+</mapper>

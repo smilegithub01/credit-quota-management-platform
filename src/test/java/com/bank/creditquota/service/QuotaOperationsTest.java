@@ -173,7 +173,7 @@ class QuotaOperationsTest {
 
         QuotaResponseDTO resp = service.occupyQuota(req);
 
-        assertTrue(resp.isSuccess());
+        assertTrue(resp.isSuccess(), resp.getMessage());
         assertEquals(new BigDecimal("700"), resp.getAvailableAmount());
         verify(quotaUsageDetailMapper).insert(argThat(d -> "REF-002".equals(d.getBusinessRefNo())));
     }

@@ -50,6 +50,31 @@ const routes = [
     component: () => import('../views/approval/ApprovalList.vue')
   },
   {
+    path: '/postloan/collateral',
+    name: 'postloanCollateral',
+    component: () => import('../views/postloan/CollateralList.vue')
+  },
+  {
+    path: '/postloan/inspection',
+    name: 'postloanInspection',
+    component: () => import('../views/postloan/PostLoanInspection.vue')
+  },
+  {
+    path: '/postloan/classification',
+    name: 'postloanClassification',
+    component: () => import('../views/postloan/LoanClassification.vue')
+  },
+  {
+    path: '/postloan/overdue',
+    name: 'postloanOverdue',
+    component: () => import('../views/postloan/OverdueCollection.vue')
+  },
+  {
+    path: '/postloan/review',
+    name: 'postloanReview',
+    component: () => import('../views/postloan/QuotaAnnualReview.vue')
+  },
+  {
     path: '/system/user',
     name: 'systemUser',
     meta: { roles: [ADMIN] },

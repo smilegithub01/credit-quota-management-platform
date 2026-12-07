@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.bank.creditquota.mapper.LoanClassificationMapper">
+    <resultMap id="LoanClassificationResultMap" type="com.bank.creditquota.entity.LoanClassification">
+        <id property="classificationId" column="classification_id"/>
+        <result property="customerId" column="customer_id"/>
+        <result property="quotaId" column="quota_id"/>
+        <result property="classificationDate" column="classification_date"/>
+        <result property="fiveLevel" column="five_level"/>
+        <result property="overdueDays" column="overdue_days"/>
+        <result property="exposureAmount" column="exposure_amount"/>
+        <result property="provisionRate" column="provision_rate"/>
+        <result property="provisionAmount" column="provision_amount"/>
+        <result property="classifier" column="classifier"/>
+        <result property="status" column="status"/>
+        <result property="remark" column="remark"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdTime" column="created_time"/>
+        <result property="updatedBy" column="updated_by"/>
+        <result property="updatedTime" column="updated_time"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        classification_id, customer_id, quota_id, classification_date, five_level, overdue_days,
+        exposure_amount, provision_rate, provision_amount, classifier, status, remark,
+        created_by, created_time, updated_by, updated_time
+    </sql>
+
+    <insert id="insert" parameterType="com.bank.creditquota.entity.LoanClassification"
+            useGeneratedKeys="true" keyProperty="classificationId">
+        INSERT INTO t_loan_classification (
+            customer_id, quota_id, classification_date, five_level, overdue_days,
+            exposure_amount, provision_rate, provision_amount, classifier, status,
+            remark, created_by, updated_by
+        ) VALUES (
+            #{customerId}, #{quotaId}, #{classificationDate}, #{fiveLevel}, #{overdueDays},
+            #{exposureAmount}, #{provisionRate}, #{provisionAmount}, #{classifier}, #{status},
+            #{remark}, #{createdBy}, #{updatedBy}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="com.bank.creditquota.entity.LoanClassification">
+        UPDATE t_loan_classification
+        <set>
+            <if test="customerId != null">customer_id = #{customerId},</if>
+            <if test="quotaId != null">quota_id = #{quotaId},</if>
+            <if test="classificationDate != null">classification_date = #{classificationDate},</if>
+            <if test="fiveLevel != null">five_level = #{fiveLevel},</if>
+            <if test="overdueDays != null">overdue_days = #{overdueDays},</if>
+            <if test="exposureAmount != null">exposure_amount = #{exposureAmount},</if>
+            <if test="provisionRate != null">provision_rate = #{provisionRate},</if>
+            <if test="provisionAmount != null">provision_amount = #{provisionAmount},</if>
+            <if test="classifier != null">classifier = #{classifier},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updatedBy != null">updated_by = #{updatedBy},</if>
+            updated_time = NOW()
+        </set>
+        WHERE classification_id = #{classificationId}
+    </update>
+
+    <delete id="deleteById" parameterType="java.lang.Long">
+        DELETE FROM t_loan_classification WHERE classification_id = #{classificationId}
+    </delete>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="LoanClassificationResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_loan_classification WHERE classification_id = #{classificationId}
+    </select>
+
+    <select id="selectAll" resultMap="LoanClassificationResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_loan_classification ORDER BY classification_id DESC
+    </select>
+
+    <select id="selectByCustomerId" parameterType="java.lang.String" resultMap="LoanClassificationResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_loan_classification
+        WHERE customer_id = #{customerId} ORDER BY classification_id DESC
+    </select>
+
+    <select id="selectPage" resultMap="LoanClassificationResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_loan_classification
+        <where>
+            <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+            <if test="fiveLevel != null and fiveLevel != ''">AND five_level = #{fiveLevel}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (remark LIKE CONCAT('%', #{keyword}, '%')
+                     OR classifier LIKE CONCAT('%', #{keyword}, '%')
+                     OR customer_id IN (SELECT customer_id FROM t_customer_info
+                                        WHERE customer_name LIKE CONCAT('%', #{keyword}, '%')))
+            </if>
+        </where>
+        ORDER BY classification_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM t_loan_classification
+        <where>
+            <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+            <if test="fiveLevel != null and fiveLevel != ''">AND five_level = #{fiveLevel}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (remark LIKE CONCAT('%', #{keyword}, '%')
+                     OR classifier LIKE CONCAT('%', #{keyword}, '%')
+                     OR customer_id IN (SELECT customer_id FROM t_customer_info
+                                        WHERE customer_name LIKE CONCAT('%', #{keyword}, '%')))
+            </if>
+        </where>
+    </select>
+</mapper>

@@ -41,6 +41,24 @@ export function exportCsv(filename, columns, rows) {
   return true
 }
 
+// 格式化金额（千分位，默认两位小数）
+export function formatMoney(value, digits = 2) {
+  if (value === null || value === undefined || value === '') return '-'
+  const num = Number(value)
+  if (Number.isNaN(num)) return String(value)
+  return num.toLocaleString('zh-CN', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits
+  })
+}
+
+// 格式化日期（取日期部分）
+export function formatDate(value) {
+  if (!value) return '-'
+  const text = Array.isArray(value) ? value.slice(0, 3).join('-') : String(value)
+  return text.substring(0, 10)
+}
+
 // 格式化日期时间，兼容 ISO 字符串与数组
 export function formatDateTime(value) {
   if (!value) return '-'

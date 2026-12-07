@@ -41,6 +41,23 @@
               </template>
             </el-menu-item>
 
+            <div class="menu-section" v-if="!collapsed"><span>贷后管理</span></div>
+            <el-menu-item index="/postloan/collateral">
+              <el-icon><Files /></el-icon><template #title>押品台账</template>
+            </el-menu-item>
+            <el-menu-item index="/postloan/inspection">
+              <el-icon><Notebook /></el-icon><template #title>贷后检查</template>
+            </el-menu-item>
+            <el-menu-item index="/postloan/classification">
+              <el-icon><Histogram /></el-icon><template #title>五级分类</template>
+            </el-menu-item>
+            <el-menu-item index="/postloan/overdue">
+              <el-icon><AlarmClock /></el-icon><template #title>逾期催收</template>
+            </el-menu-item>
+            <el-menu-item index="/postloan/review">
+              <el-icon><Stamp /></el-icon><template #title>额度年审</template>
+            </el-menu-item>
+
             <div class="menu-section" v-if="!collapsed"><span>报表中心</span></div>
             <el-menu-item index="/demo">
               <el-icon><DataBoard /></el-icon><template #title>演示数据</template>
@@ -91,6 +108,12 @@
               <el-icon><DocumentChecked /></el-icon>
               <template #title>审批流程<span v-if="pendingApprovals" class="menu-badge">{{ pendingApprovals }}</span></template>
             </el-menu-item>
+            <div class="menu-section"><span>贷后管理</span></div>
+            <el-menu-item index="/postloan/collateral"><el-icon><Files /></el-icon><template #title>押品台账</template></el-menu-item>
+            <el-menu-item index="/postloan/inspection"><el-icon><Notebook /></el-icon><template #title>贷后检查</template></el-menu-item>
+            <el-menu-item index="/postloan/classification"><el-icon><Histogram /></el-icon><template #title>五级分类</template></el-menu-item>
+            <el-menu-item index="/postloan/overdue"><el-icon><AlarmClock /></el-icon><template #title>逾期催收</template></el-menu-item>
+            <el-menu-item index="/postloan/review"><el-icon><Stamp /></el-icon><template #title>额度年审</template></el-menu-item>
             <div class="menu-section"><span>报表中心</span></div>
             <el-menu-item index="/demo"><el-icon><DataBoard /></el-icon><template #title>演示数据</template></el-menu-item>
             <div class="menu-section"><span>风险监控</span></div>
@@ -175,6 +198,11 @@ const TITLES = {
   '/risk/monitor': '风险监控',
   '/risk/warning': '风险预警',
   '/approval': '审批流程',
+  '/postloan/collateral': '押品台账',
+  '/postloan/inspection': '贷后检查',
+  '/postloan/classification': '五级分类',
+  '/postloan/overdue': '逾期催收',
+  '/postloan/review': '额度年审',
   '/demo': '演示数据',
   '/system/user': '用户管理',
   '/system/role': '角色管理',
