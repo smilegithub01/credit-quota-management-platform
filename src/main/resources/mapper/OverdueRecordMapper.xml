@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.bank.creditquota.mapper.OverdueRecordMapper">
+    <resultMap id="OverdueRecordResultMap" type="com.bank.creditquota.entity.OverdueRecord">
+        <id property="overdueId" column="overdue_id"/>
+        <result property="customerId" column="customer_id"/>
+        <result property="quotaId" column="quota_id"/>
+        <result property="loanNo" column="loan_no"/>
+        <result property="overduePrincipal" column="overdue_principal"/>
+        <result property="overdueInterest" column="overdue_interest"/>
+        <result property="recoveredAmount" column="recovered_amount"/>
+        <result property="currency" column="currency"/>
+        <result property="overdueStartDate" column="overdue_start_date"/>
+        <result property="overdueDays" column="overdue_days"/>
+        <result property="collectionStatus" column="collection_status"/>
+        <result property="collectionMethod" column="collection_method"/>
+        <result property="collector" column="collector"/>
+        <result property="lastCollectionTime" column="last_collection_time"/>
+        <result property="collectionNote" column="collection_note"/>
+        <result property="status" column="status"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdTime" column="created_time"/>
+        <result property="updatedBy" column="updated_by"/>
+        <result property="updatedTime" column="updated_time"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        overdue_id, customer_id, quota_id, loan_no, overdue_principal, overdue_interest,
+        recovered_amount, currency, overdue_start_date, overdue_days, collection_status,
+        collection_method, collector, last_collection_time, collection_note, status,
+        created_by, created_time, updated_by, updated_time
+    </sql>
+
+    <insert id="insert" parameterType="com.bank.creditquota.entity.OverdueRecord"
+            useGeneratedKeys="true" keyProperty="overdueId">
+        INSERT INTO t_overdue_record (
+            customer_id, quota_id, loan_no, overdue_principal, overdue_interest, recovered_amount,
+            currency, overdue_start_date, overdue_days, collection_status, collection_method,
+            collector, last_collection_time, collection_note, status, created_by, updated_by
+        ) VALUES (
+            #{customerId}, #{quotaId}, #{loanNo}, #{overduePrincipal}, #{overdueInterest}, #{recoveredAmount},
+            #{currency}, #{overdueStartDate}, #{overdueDays}, #{collectionStatus}, #{collectionMethod},
+            #{collector}, #{lastCollectionTime}, #{collectionNote}, #{status}, #{createdBy}, #{updatedBy}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="com.bank.creditquota.entity.OverdueRecord">
+        UPDATE t_overdue_record
+        <set>
+            <if test="customerId != null">customer_id = #{customerId},</if>
+            <if test="quotaId != null">quota_id = #{quotaId},</if>
+            <if test="loanNo != null">loan_no = #{loanNo},</if>
+            <if test="overduePrincipal != null">overdue_principal = #{overduePrincipal},</if>
+            <if test="overdueInterest != null">overdue_interest = #{overdueInterest},</if>
+            <if test="recoveredAmount != null">recovered_amount = #{recoveredAmount},</if>
+            <if test="currency != null">currency = #{currency},</if>
+            <if test="overdueStartDate != null">overdue_start_date = #{overdueStartDate},</if>
+            <if test="overdueDays != null">overdue_days = #{overdueDays},</if>
+            <if test="collectionStatus != null">collection_status = #{collectionStatus},</if>
+            <if test="collectionMethod != null">collection_method = #{collectionMethod},</if>
+            <if test="collector != null">collector = #{collector},</if>
+            <if test="lastCollectionTime != null">last_collection_time = #{lastCollectionTime},</if>
+            <if test="collectionNote != null">collection_note = #{collectionNote},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="updatedBy != null">updated_by = #{updatedBy},</if>
+            updated_time = NOW()
+        </set>
+        WHERE overdue_id = #{overdueId}
+    </update>
+
+    <delete id="deleteById" parameterType="java.lang.Long">
+        DELETE FROM t_overdue_record WHERE overdue_id = #{overdueId}
+    </delete>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="OverdueRecordResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_overdue_record WHERE overdue_id = #{overdueId}
+    </select>
+
+    <select id="selectAll" resultMap="OverdueRecordResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_overdue_record ORDER BY overdue_id DESC
+    </select>
+
+    <select id="selectByCustomerId" parameterType="java.lang.String" resultMap="OverdueRecordResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_overdue_record
+        WHERE customer_id = #{customerId} ORDER BY overdue_id DESC
+    </select>
+
+    <select id="selectPage" resultMap="OverdueRecordResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_overdue_record
+        <where>
+            <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+            <if test="collectionStatus != null and collectionStatus != ''">AND collection_status = #{collectionStatus}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (loan_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR customer_id IN (SELECT customer_id FROM t_customer_info
+                                        WHERE customer_name LIKE CONCAT('%', #{keyword}, '%')))
+            </if>
+        </where>
+        ORDER BY overdue_days DESC, overdue_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM t_overdue_record
+        <where>
+            <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+            <if test="collectionStatus != null and collectionStatus != ''">AND collection_status = #{collectionStatus}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (loan_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR customer_id IN (SELECT customer_id FROM t_customer_info
+                                        WHERE customer_name LIKE CONCAT('%', #{keyword}, '%')))
+            </if>
+        </where>
+    </select>
+</mapper>

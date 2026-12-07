@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.bank.creditquota.mapper.CollectionRecordMapper">
+    <resultMap id="CollectionRecordResultMap" type="com.bank.creditquota.entity.CollectionRecord">
+        <id property="collectionId" column="collection_id"/>
+        <result property="overdueId" column="overdue_id"/>
+        <result property="collectionTime" column="collection_time"/>
+        <result property="collectionMethod" column="collection_method"/>
+        <result property="collector" column="collector"/>
+        <result property="contactPerson" column="contact_person"/>
+        <result property="result" column="result"/>
+        <result property="promiseDate" column="promise_date"/>
+        <result property="note" column="note"/>
+        <result property="createdTime" column="created_time"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        collection_id, overdue_id, collection_time, collection_method, collector,
+        contact_person, result, promise_date, note, created_time
+    </sql>
+
+    <insert id="insert" parameterType="com.bank.creditquota.entity.CollectionRecord"
+            useGeneratedKeys="true" keyProperty="collectionId">
+        INSERT INTO t_collection_record (
+            overdue_id, collection_time, collection_method, collector,
+            contact_person, result, promise_date, note
+        ) VALUES (
+            #{overdueId}, #{collectionTime}, #{collectionMethod}, #{collector},
+            #{contactPerson}, #{result}, #{promiseDate}, #{note}
+        )
+    </insert>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="CollectionRecordResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_collection_record WHERE collection_id = #{collectionId}
+    </select>
+
+    <select id="selectByOverdueId" parameterType="java.lang.Long" resultMap="CollectionRecordResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_collection_record
+        WHERE overdue_id = #{overdueId} ORDER BY collection_time DESC, collection_id DESC
+    </select>
+</mapper>

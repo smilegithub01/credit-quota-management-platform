@@ -38,6 +38,30 @@
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
+      <div class="action-card" @click="$router.push('/postloan/inspection')">
+        <div class="action-card__icon action-card__icon--amber"><el-icon><Calendar /></el-icon></div>
+        <div class="action-card__body">
+          <span class="action-card__label">逾期未检</span>
+          <span class="action-card__value">{{ postloan.inspectionOverdue ?? 0 }}<small>次</small></span>
+        </div>
+        <el-icon class="action-card__arrow"><Right /></el-icon>
+      </div>
+      <div class="action-card" @click="$router.push('/postloan/overdue')">
+        <div class="action-card__icon action-card__icon--red"><el-icon><AlarmClock /></el-icon></div>
+        <div class="action-card__body">
+          <span class="action-card__label">未结清逾期</span>
+          <span class="action-card__value">{{ postloan.overdueCount ?? 0 }}<small>笔</small></span>
+        </div>
+        <el-icon class="action-card__arrow"><Right /></el-icon>
+      </div>
+      <div class="action-card" @click="$router.push('/postloan/review')">
+        <div class="action-card__icon action-card__icon--blue"><el-icon><Stamp /></el-icon></div>
+        <div class="action-card__body">
+          <span class="action-card__label">待审批年审</span>
+          <span class="action-card__value">{{ postloan.annualReviewPending ?? 0 }}<small>笔</small></span>
+        </div>
+        <el-icon class="action-card__arrow"><Right /></el-icon>
+      </div>
     </div>
 
     <!-- KPI -->
@@ -113,6 +137,7 @@ import * as echarts from 'echarts'
 import {
   getDashboardSummary, getQuotaTrend, getRiskDistribution, getCustomerTypeDistribution
 } from '@/api/dashboard'
+import { getPostLoanSummary } from '@/api/postloan'
 import { getOperationLogList } from '@/api/system'
 import { formatDateTime } from '@/utils/export'
 
@@ -136,6 +161,7 @@ export default {
   setup() {
     const store = useStore()
     const summary = ref({})
+    const postloan = ref({})
     const monitoringIndexCount = ref(0)
     const stats = ref([
       { value: '-', label: '客户总数', icon: 'User', cls: 'blue', hint: '实时统计' },
@@ -232,8 +258,14 @@ export default {
         recentLogs.value = (response.data && response.data.list) || []
       } catch (error) { /* 非管理员或异常时保持空 */ }
     }
+    const loadPostLoan = async () => {
+      try {
+        const response = await getPostLoanSummary()
+        postloan.value = response.data || {}
+      } catch (error) { /* 贷后汇总非关键，失败静默 */ }
+    }
     const loadAll = async () => {
-      await Promise.allSettled([loadSummary(), loadQuotaTrend(), loadRiskDistribution(), loadCustomerTypes(), loadRecentLogs()])
+      await Promise.allSettled([loadSummary(), loadQuotaTrend(), loadRiskDistribution(), loadCustomerTypes(), loadRecentLogs(), loadPostLoan()])
       summary.value = { ...summary.value, monitoringIndexes: monitoringIndexCount.value }
     }
     const resizeCharts = () => {
@@ -246,7 +278,7 @@ export default {
       window.removeEventListener('resize', resizeCharts)
       quotaTrendChart?.dispose(); riskDistributionChart?.dispose(); customerTypeChart?.dispose()
     })
-    return { stats, summary, recentLogs, range, today, greeting, username, isAdmin, formatDateTime }
+    return { stats, summary, postloan, recentLogs, range, today, greeting, username, isAdmin, formatDateTime }
   }
 }
 </script>

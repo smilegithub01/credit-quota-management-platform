@@ -52,6 +52,13 @@
 - **客户关联方管理**（客户关联方信息管理）
 - **客户等级管理**（客户等级分类管理）
 
+### 贷后管理
+- **押品台账**（抵质押物登记、评估、重估提醒，自动计算可担保额度与担保覆盖率）
+- **贷后检查**（首次/常规/专项检查计划与执行，关注/风险结论自动生成预警）
+- **五级分类**（正常/关注/次级/可疑/损失，按监管标准自动计提拨备）
+- **逾期催收**（逾期台账、催收记录、逾期超 90 天自动预警、全额收回自动结清）
+- **额度年审**（年度重检、草稿/提交/审批流转，审批通过后联动调整授信总量）
+
 ## 数据库设计
 
 ### 表层级结构
@@ -146,6 +153,12 @@
 - **t_sys_role** - 系统角色表
 - **t_sys_user_role** - 用户角色关联表
 - **t_sys_operation_log** - 操作日志表
+- **t_guarantee_collateral** - 押品/担保物台账
+- **t_postloan_inspection** - 贷后检查记录
+- **t_loan_classification** - 贷款五级分类
+- **t_overdue_record** - 逾期台账
+- **t_collection_record** - 催收记录
+- **t_quota_annual_review** - 额度年审
 
 ## API 接口
 
@@ -299,6 +312,85 @@ Content-Type: application/json
 | GET | `/api/v1/approval-processes/{processId}` | 查询审批详情 |
 | GET | `/api/v1/approval-processes/{processId}/nodes` | 查询审批节点 |
 | PUT | `/api/v1/approval-nodes/{nodeId}/complete` | 完成审批节点 |
+
+### 贷后管理接口
+
+> 统一前缀 `/api/v1/postloan`，返回实体或 `PageResult{list,total,pageNum,pageSize}`。
+> 分页参数为 `page`（从 1 开始）、`pageSize`（默认 10，最大 200）。
+
+**总览**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/postloan/summary` | 押品覆盖、检查进度、五级分类、逾期与年审待办汇总 |
+
+**押品台账**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/postloan/collaterals` | 分页，筛选 `customerId`、`collateralType`、`status`、`keyword` |
+| GET | `/api/v1/postloan/collaterals/{collateralId}` | 押品详情 |
+| POST | `/api/v1/postloan/collaterals` | 新增押品，自动生成押品编号 |
+| PUT | `/api/v1/postloan/collaterals/{collateralId}` | 更新押品 |
+| DELETE | `/api/v1/postloan/collaterals/{collateralId}` | 删除押品 |
+
+**贷后检查**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/postloan/inspections` | 分页，筛选 `customerId`、`status`、`inspectionType`、`keyword` |
+| GET | `/api/v1/postloan/inspections/{inspectionId}` | 检查详情 |
+| POST | `/api/v1/postloan/inspections` | 新建检查计划 |
+| PUT | `/api/v1/postloan/inspections/{inspectionId}` | 更新检查计划 |
+| PUT | `/api/v1/postloan/inspections/{inspectionId}/complete` | 完成检查；结论为关注/风险或存在风险信号时自动生成预警 |
+| DELETE | `/api/v1/postloan/inspections/{inspectionId}` | 删除检查记录 |
+
+**五级分类**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/postloan/classifications` | 分页，筛选 `customerId`、`fiveLevel`、`status`、`keyword` |
+| GET | `/api/v1/postloan/classifications/{classificationId}` | 分类详情 |
+| POST | `/api/v1/postloan/classifications` | 新增分类，后端按标准拨备率自动计算拨备 |
+| PUT | `/api/v1/postloan/classifications/{classificationId}` | 更新分类 |
+| PUT | `/api/v1/postloan/classifications/{classificationId}/confirm` | 确认分类 |
+| DELETE | `/api/v1/postloan/classifications/{classificationId}` | 删除分类 |
+
+**逾期催收**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/postloan/overdues` | 分页，筛选 `customerId`、`collectionStatus`、`status`、`keyword` |
+| GET | `/api/v1/postloan/overdues/{overdueId}` | 逾期详情 |
+| POST | `/api/v1/postloan/overdues` | 登记逾期，自动计算逾期天数；超 90 天自动预警 |
+| PUT | `/api/v1/postloan/overdues/{overdueId}` | 更新逾期 |
+| DELETE | `/api/v1/postloan/overdues/{overdueId}` | 删除逾期 |
+| GET | `/api/v1/postloan/overdues/{overdueId}/collections` | 催收记录 |
+| POST | `/api/v1/postloan/overdues/{overdueId}/collections` | 新增催收记录；全额收回时自动结清 |
+
+**额度年审**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/postloan/reviews` | 分页，筛选 `customerId`、`status`、`reviewYear`、`keyword` |
+| GET | `/api/v1/postloan/reviews/{reviewId}` | 年审详情 |
+| POST | `/api/v1/postloan/reviews` | 发起年审（同一额度同一年度唯一） |
+| PUT | `/api/v1/postloan/reviews/{reviewId}` | 更新年审（仅草稿） |
+| PUT | `/api/v1/postloan/reviews/{reviewId}/submit` | 提交审批 |
+| PUT | `/api/v1/postloan/reviews/{reviewId}/approve` | 审批通过，按核定额度更新授信总量且不低于已用额度 |
+| PUT | `/api/v1/postloan/reviews/{reviewId}/reject` | 审批驳回 |
+| DELETE | `/api/v1/postloan/reviews/{reviewId}` | 删除年审（仅草稿） |
+
+**业务口径**
+
+| 项 | 规则 |
+|---|---|
+| 可担保额度 | 评估价值 × 抵押率（%） |
+| 担保覆盖率 | 担保债权 / 评估价值 × 100% |
+| 五级分类拨备率 | 正常 1%、关注 2%、次级 25%、可疑 50%、损失 100% |
+| 应计提拨备 | 风险暴露 × 拨备率 |
+| 逾期天数 | 逾期起始日至当前日期，未来日期按 0 计 |
+| 风险联动 | 检查结论关注/风险、逾期超 90 天自动生成 `POST_LOAN` 类风险预警（同编码未处理时去重） |
 
 ### 系统管理接口（仅 ADMIN）
 

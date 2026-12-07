@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.bank.creditquota.mapper.GuaranteeCollateralMapper">
+    <resultMap id="GuaranteeCollateralResultMap" type="com.bank.creditquota.entity.GuaranteeCollateral">
+        <id property="collateralId" column="collateral_id"/>
+        <result property="collateralNo" column="collateral_no"/>
+        <result property="customerId" column="customer_id"/>
+        <result property="quotaId" column="quota_id"/>
+        <result property="collateralType" column="collateral_type"/>
+        <result property="collateralName" column="collateral_name"/>
+        <result property="ownershipNo" column="ownership_no"/>
+        <result property="ownerName" column="owner_name"/>
+        <result property="currency" column="currency"/>
+        <result property="appraisedValue" column="appraised_value"/>
+        <result property="mortgageRate" column="mortgage_rate"/>
+        <result property="guaranteedAmount" column="guaranteed_amount"/>
+        <result property="valuationDate" column="valuation_date"/>
+        <result property="appraiser" column="appraiser"/>
+        <result property="registerStatus" column="register_status"/>
+        <result property="registerDate" column="register_date"/>
+        <result property="insuranceExpireDate" column="insurance_expire_date"/>
+        <result property="revaluationDueDate" column="revaluation_due_date"/>
+        <result property="status" column="status"/>
+        <result property="remark" column="remark"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdTime" column="created_time"/>
+        <result property="updatedBy" column="updated_by"/>
+        <result property="updatedTime" column="updated_time"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        collateral_id, collateral_no, customer_id, quota_id, collateral_type, collateral_name,
+        ownership_no, owner_name, currency, appraised_value, mortgage_rate, guaranteed_amount,
+        valuation_date, appraiser, register_status, register_date, insurance_expire_date,
+        revaluation_due_date, status, remark, created_by, created_time, updated_by, updated_time
+    </sql>
+
+    <insert id="insert" parameterType="com.bank.creditquota.entity.GuaranteeCollateral"
+            useGeneratedKeys="true" keyProperty="collateralId">
+        INSERT INTO t_guarantee_collateral (
+            collateral_no, customer_id, quota_id, collateral_type, collateral_name,
+            ownership_no, owner_name, currency, appraised_value, mortgage_rate, guaranteed_amount,
+            valuation_date, appraiser, register_status, register_date, insurance_expire_date,
+            revaluation_due_date, status, remark, created_by, updated_by
+        ) VALUES (
+            #{collateralNo}, #{customerId}, #{quotaId}, #{collateralType}, #{collateralName},
+            #{ownershipNo}, #{ownerName}, #{currency}, #{appraisedValue}, #{mortgageRate}, #{guaranteedAmount},
+            #{valuationDate}, #{appraiser}, #{registerStatus}, #{registerDate}, #{insuranceExpireDate},
+            #{revaluationDueDate}, #{status}, #{remark}, #{createdBy}, #{updatedBy}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="com.bank.creditquota.entity.GuaranteeCollateral">
+        UPDATE t_guarantee_collateral
+        <set>
+            <if test="collateralNo != null">collateral_no = #{collateralNo},</if>
+            <if test="customerId != null">customer_id = #{customerId},</if>
+            <if test="quotaId != null">quota_id = #{quotaId},</if>
+            <if test="collateralType != null">collateral_type = #{collateralType},</if>
+            <if test="collateralName != null">collateral_name = #{collateralName},</if>
+            <if test="ownershipNo != null">ownership_no = #{ownershipNo},</if>
+            <if test="ownerName != null">owner_name = #{ownerName},</if>
+            <if test="currency != null">currency = #{currency},</if>
+            <if test="appraisedValue != null">appraised_value = #{appraisedValue},</if>
+            <if test="mortgageRate != null">mortgage_rate = #{mortgageRate},</if>
+            <if test="guaranteedAmount != null">guaranteed_amount = #{guaranteedAmount},</if>
+            <if test="valuationDate != null">valuation_date = #{valuationDate},</if>
+            <if test="appraiser != null">appraiser = #{appraiser},</if>
+            <if test="registerStatus != null">register_status = #{registerStatus},</if>
+            <if test="registerDate != null">register_date = #{registerDate},</if>
+            <if test="insuranceExpireDate != null">insurance_expire_date = #{insuranceExpireDate},</if>
+            <if test="revaluationDueDate != null">revaluation_due_date = #{revaluationDueDate},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updatedBy != null">updated_by = #{updatedBy},</if>
+            updated_time = NOW()
+        </set>
+        WHERE collateral_id = #{collateralId}
+    </update>
+
+    <delete id="deleteById" parameterType="java.lang.Long">
+        DELETE FROM t_guarantee_collateral WHERE collateral_id = #{collateralId}
+    </delete>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="GuaranteeCollateralResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_guarantee_collateral WHERE collateral_id = #{collateralId}
+    </select>
+
+    <select id="selectAll" resultMap="GuaranteeCollateralResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_guarantee_collateral ORDER BY collateral_id DESC
+    </select>
+
+    <select id="selectByCustomerId" parameterType="java.lang.String" resultMap="GuaranteeCollateralResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_guarantee_collateral
+        WHERE customer_id = #{customerId} ORDER BY collateral_id DESC
+    </select>
+
+    <select id="selectPage" resultMap="GuaranteeCollateralResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_guarantee_collateral
+        <where>
+            <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+            <if test="collateralType != null and collateralType != ''">AND collateral_type = #{collateralType}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (collateral_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR collateral_name LIKE CONCAT('%', #{keyword}, '%')
+                     OR ownership_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR customer_id IN (SELECT customer_id FROM t_customer_info
+                                        WHERE customer_name LIKE CONCAT('%', #{keyword}, '%')))
+            </if>
+        </where>
+        ORDER BY collateral_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM t_guarantee_collateral
+        <where>
+            <if test="customerId != null and customerId != ''">customer_id = #{customerId}</if>
+            <if test="collateralType != null and collateralType != ''">AND collateral_type = #{collateralType}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (collateral_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR collateral_name LIKE CONCAT('%', #{keyword}, '%')
+                     OR ownership_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR customer_id IN (SELECT customer_id FROM t_customer_info
+                                        WHERE customer_name LIKE CONCAT('%', #{keyword}, '%')))
+            </if>
+        </where>
+    </select>
+</mapper>

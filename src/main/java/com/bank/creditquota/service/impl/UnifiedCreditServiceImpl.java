@@ -1609,8 +1609,10 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         if (request.getBusinessType() != null && !request.getBusinessType().isBlank()) {
             return request.getBusinessType();
         }
-        String bySystem = com.bank.creditquota.report.ReportMetrics.BUSINESS_SYSTEM_DEFAULT_TYPE
-                .get(request.getBusinessSystem());
+        String bySystem = request.getBusinessSystem() == null || request.getBusinessSystem().isBlank()
+                ? null
+                : com.bank.creditquota.report.ReportMetrics.BUSINESS_SYSTEM_DEFAULT_TYPE
+                        .get(request.getBusinessSystem());
         return bySystem != null ? bySystem : "CREDIT";
     }
 
