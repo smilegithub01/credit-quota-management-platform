@@ -142,85 +142,201 @@
 - **t_approval_process** - 审批流程表
 - **t_approval_node** - 审批节点表
 - **t_sys_param_config** - 系统参数配置表
+- **t_sys_user** - 系统用户表
+- **t_sys_role** - 系统角色表
+- **t_sys_user_role** - 用户角色关联表
+- **t_sys_operation_log** - 操作日志表
 
 ## API 接口
 
+> **文档状态**：2026-12-07 按 `main` 分支（commit `3593999`）代码校验。
+> **权威来源**：接口路径与方法以 `src/main/java/com/bank/creditquota/controller/` 为准；指标口径与报表规划见 [额度管控与报表视图系统方案](docs/额度管控与报表视图系统方案.md)。
+> **维护规则**：新增或调整接口必须在同一 PR 更新本节；评审时对照 Controller 核对。代码变更后超过 30 天未同步的条目按“待校验”处理。
+
+### 通用约定
+
+| 项 | 说明 |
+|---|---|
+| Base URL | 生产 `https://backend-production-4d0c95d3.up.railway.app`，本地 `http://localhost:8080` |
+| 认证 | 除 `POST /api/v1/auth/login`、`/actuator/**`、OPTIONS 预检外，`/api/**` 均需 `Authorization: Bearer <token>` |
+| 响应包装 | 认证、系统管理、仪表盘接口返回 `{code,message,data}`；客户、额度、风险、审批等业务接口直接返回实体或数组（兼容既有前端） |
+| 分页 | 列表接口传 `page`、`size`，返回 `{list,total,pageNum,pageSize}`；不传 `page` 返回全量数组 |
+| 错误码 | 401 未登录/令牌无效；403 无权限或只读角色写操作；400 业务校验失败；404 资源不存在；500 服务器错误 |
+| 权限 | `/api/v1/system/**` 仅 `ADMIN`；`VIEWER` 角色仅可读 |
+
+登录请求与响应示例：
+
+```http
+POST /api/v1/auth/login
+Content-Type: application/json
+
+{"username": "admin", "password": "admin123"}
+```
+
+```json
+{"code":200,"message":"success","data":{"token":"<JWT>","user":{"userId":1,"username":"admin","realName":"系统管理员","roles":["ADMIN"]}}}
+```
+
+### 认证接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/v1/auth/login` | 登录，入参 `username`、`password`，返回 JWT 与用户信息 |
+| POST | `/api/v1/auth/logout` | 登出（JWT 无状态，前端清除令牌） |
+| GET | `/api/v1/auth/me` | 获取当前登录用户 |
+| PUT | `/api/v1/auth/password` | 修改密码，入参 `oldPassword`、`newPassword`（至少 6 位） |
+
 ### 客户管理接口
-- `POST /api/unified-credit/customer` - 新增客户信息
-- `PUT /api/unified-credit/customer` - 更新客户信息
-- `GET /api/unified-credit/customer/{customerId}` - 查询客户信息
-- `GET /api/unified-credit/customers` - 查询客户列表
 
-### 集团关系管理接口
-- `POST /api/unified-credit/group-relationship` - 新增集团关系
-- `PUT /api/unified-credit/group-relationship` - 更新集团关系
-- `GET /api/unified-credit/group-relationship/parent/{parentCustomerId}` - 查询集团下级关系
-- `GET /api/unified-credit/group-relationship/child/{childCustomerId}` - 查询集团上级关系
+| 方法 | 路径 | 说明 | 关键参数 |
+|---|---|---|---|
+| POST | `/api/v1/customers` | 新增客户 | 客户实体 |
+| PUT | `/api/v1/customers/{customerId}` | 更新客户 | 客户实体 |
+| GET | `/api/v1/customers/{customerId}` | 查询客户详情 | — |
+| GET | `/api/v1/customers` | 客户列表 | `page`、`size`、`keyword`、`customerType`、`status` |
+| DELETE | `/api/v1/customers/{customerId}` | 删除客户 | — |
 
-### 客户关联方管理接口
-- `POST /api/unified-credit/customer-affiliate` - 新增客户关联方
-- `PUT /api/unified-credit/customer-affiliate` - 更新客户关联方
-- `GET /api/unified-credit/customer-affiliate/customer/{customerId}` - 查询客户关联方
+### 集团关系与关联方接口
 
-### 授信申请管理接口
-- `POST /api/unified-credit/credit-application` - 提交授信申请
-- `PUT /api/unified-credit/credit-application` - 更新授信申请
-- `GET /api/unified-credit/credit-application/{applicationId}` - 查询授信申请
-- `GET /api/unified-credit/credit-application/customer/{customerId}` - 查询客户授信申请列表
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/v1/customers/{customerId}/groups` | 新增集团关系 |
+| PUT | `/api/v1/group-relationships/{relationshipId}` | 更新集团关系 |
+| GET | `/api/v1/customers/{customerId}/children` | 查询集团下级 |
+| GET | `/api/v1/customers/{customerId}/parents` | 查询集团上级 |
+| POST | `/api/v1/customers/{customerId}/affiliates` | 新增关联方 |
+| PUT | `/api/v1/customer-affiliates/{affiliateId}` | 更新关联方 |
+| GET | `/api/v1/customers/{customerId}/affiliates` | 查询关联方列表 |
 
-### 用信申请管理接口
-- `POST /api/unified-credit/usage-application` - 提交用信申请
-- `PUT /api/unified-credit/usage-application` - 更新用信申请
-- `GET /api/unified-credit/usage-application/{usageId}` - 查询用信申请
-- `GET /api/unified-credit/usage-application/customer/{customerId}` - 查询客户用信申请列表
+### 授信申请与用信申请接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/v1/customers/{customerId}/applications` | 提交授信申请 |
+| PUT | `/api/v1/credit-applications/{applicationId}` | 更新授信申请 |
+| GET | `/api/v1/credit-applications/{applicationId}` | 查询授信申请 |
+| GET | `/api/v1/customers/{customerId}/applications` | 客户授信申请列表 |
+| POST | `/api/v1/usage-applications` | 提交用信申请 |
+| PUT | `/api/v1/usage-applications/{usageId}` | 更新用信申请 |
+| GET | `/api/v1/usage-applications/{usageId}` | 查询用信申请 |
+| GET | `/api/v1/customers/{customerId}/usage-applications` | 客户用信申请列表 |
 
 ### 额度管理接口
-- `POST /api/unified-credit/credit-quota` - 核定授信额度
-- `PUT /api/unified-credit/credit-quota` - 更新授信额度
-- `GET /api/unified-credit/credit-quota/{quotaId}` - 查询授信额度
-- `GET /api/unified-credit/credit-quota/customer/{customerId}/type/{quotaType}` - 根据客户和额度类型查询
-- `GET /api/unified-credit/credit-quota/customer/{customerId}` - 查询客户所有额度
 
-### 额度使用明细接口
-- `POST /api/unified-credit/quota-usage-detail` - 记录额度使用明细
-- `GET /api/unified-credit/quota-usage-detail/quota/{quotaId}` - 查询额度使用明细
+| 方法 | 路径 | 说明 | 关键参数 |
+|---|---|---|---|
+| POST | `/api/v1/customers/{customerId}/quotas` | 核定授信额度 | 额度实体 |
+| PUT | `/api/v1/quotas/{quotaId}` | 更新额度 | 额度实体 |
+| GET | `/api/v1/quotas/{quotaId}` | 查询额度详情 | — |
+| GET | `/api/v1/customers/{customerId}/quotas/{quotaType}` | 按客户与额度类型查询 | — |
+| GET | `/api/v1/customers/{customerId}/quotas` | 客户全部额度 | — |
+| GET | `/api/v1/quotas` | 额度列表 | `page`、`size`、`customerId`、`quotaType`、`quotaStatus` |
+| DELETE | `/api/v1/quotas/{quotaId}` | 删除额度 | — |
+| POST | `/api/v1/quotas/check` | 额度可用性校验 | `amount` 等 |
 
 ### 额度管控接口
-- `POST /api/unified-credit/quota/check` - 检查额度是否充足
-- `POST /api/unified-credit/quota/occupy` - 占用额度
-- `POST /api/unified-credit/quota/release` - 释放额度
-- `POST /api/unified-credit/quota/pre-occupy` - 额度预占
-- `POST /api/unified-credit/quota/cancel-pre-occupy` - 取消预占
-- `POST /api/unified-credit/quota/freeze` - 冻结额度
-- `POST /api/unified-credit/quota/unfreeze` - 解冻额度
-- `POST /api/unified-credit/quota/enable` - 启用额度
-- `POST /api/unified-credit/quota/disable` - 停用额度
-- `POST /api/unified-credit/quota/adjust` - 额度调整
-- `POST /api/unified-credit/quota/distribute-group` - 集团额度分配
 
-### 额度查询接口
-- `GET /api/unified-credit/quota/customer/{customerId}/total` - 获取客户总额度信息
-- `GET /api/unified-credit/quota/group/{groupId}/total` - 获取集团总额度信息
-- `GET /api/unified-credit/quota/group/{groupId}/members` - 获取集团成员额度汇总
+请求体 `QuotaRequestDTO`：`quotaId`、`customerId`、`quotaType`、`amount`、`referenceId`（业务单号，幂等键）、`businessSystem`、`businessType`、`createdBy`、`remarks`。
 
-### 风险监控接口
-- `POST /api/unified-credit/risk-monitoring-index` - 新增风险监控指标
-- `PUT /api/unified-credit/risk-monitoring-index` - 更新风险监控指标
-- `GET /api/unified-credit/risk-monitoring-index/customer/{customerId}` - 查询客户风险监控指标
-- `GET /api/unified-credit/risk-monitoring-index/customer/{customerId}/check` - 检查客户风险指标
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/v1/quotas/{quotaId}/occupy` | 占用额度，返回占用后余额 |
+| POST | `/api/v1/quotas/{quotaId}/release` | 释放额度，不得超过已占用金额 |
+| POST | `/api/v1/quotas/{quotaId}/pre-occupy` | 预占（不改 `used_quota`，单独记录） |
+| POST | `/api/v1/quotas/{quotaId}/cancel-pre-occupy` | 撤销预占 |
+| POST | `/api/v1/quotas/{quotaId}/freeze` | 冻结额度 |
+| POST | `/api/v1/quotas/{quotaId}/unfreeze` | 解冻额度 |
+| POST | `/api/v1/quotas/{quotaId}/enable` | 启用额度 |
+| POST | `/api/v1/quotas/{quotaId}/disable` | 停用额度 |
+| POST | `/api/v1/quotas/{quotaId}/adjust` | 额度调整 |
+| POST | `/api/v1/quotas/{quotaId}/distribute` | 集团额度分配 |
+| GET | `/api/v1/customers/{customerId}/quota-summary` | 客户总额度汇总 |
+| GET | `/api/v1/groups/{groupId}/quota-summary` | 集团总额度汇总 |
+| GET | `/api/v1/groups/{groupId}/member-quotas` | 集团成员额度汇总 |
 
-### 风险预警接口
-- `POST /api/unified-credit/risk-warning` - 新增风险预警
-- `PUT /api/unified-credit/risk-warning` - 更新风险预警
-- `GET /api/unified-credit/risk-warning/customer/{customerId}` - 查询客户风险预警
-- `PUT /api/unified-credit/risk-warning/{warningId}/handle` - 处理风险预警
+占额/释放要求按 `referenceId` 幂等：同一业务单号重复调用不得重复扣减或释放。
+
+示例：
+
+```http
+POST /api/v1/quotas/1/occupy
+Authorization: Bearer <JWT>
+Content-Type: application/json
+
+{"amount": 500000.00, "referenceId": "LOAN-20261207-0001", "businessSystem": "LOAN_SYS", "businessType": "LOAN"}
+```
+
+### 额度使用明细接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/v1/quotas/{quotaId}/usage-details` | 记录使用明细 |
+| GET | `/api/v1/quotas/{quotaId}/usage-details` | 查询占用流水（报表下钻用） |
+
+### 风险监控与预警接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/v1/customers/{customerId}/risk-indexes` | 新增风险指标 |
+| PUT | `/api/v1/risk-indexes/{indexId}` | 更新风险指标 |
+| GET | `/api/v1/customers/{customerId}/risk-indexes` | 客户风险指标 |
+| GET | `/api/v1/customers/{customerId}/risk-check` | 检查客户风险 |
+| GET | `/api/v1/risk-indexes` | 全部风险指标 |
+| POST | `/api/v1/customers/{customerId}/risk-warnings` | 新增风险预警 |
+| PUT | `/api/v1/risk-warnings/{warningId}` | 更新风险预警 |
+| GET | `/api/v1/customers/{customerId}/risk-warnings` | 客户风险预警 |
+| GET | `/api/v1/risk-warnings` | 预警列表，支持 `page`、`size`、`status`、`riskLevel`、`customerId` |
+| PUT | `/api/v1/risk-warnings/{warningId}/handle` | 处理风险预警 |
+| POST | `/api/v1/risk-check/batch` | 批量风险检查 |
 
 ### 审批流程接口
-- `POST /api/unified-credit/approval-process` - 启动审批流程
-- `PUT /api/unified-credit/approval-process` - 更新审批流程
-- `GET /api/unified-credit/approval-process/{processId}` - 查询审批流程
-- `PUT /api/unified-credit/approval-node/{nodeId}/complete` - 完成审批节点
-- `GET /api/unified-credit/approval-node/process/{processId}` - 查询审批节点
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/approval-processes` | 审批列表，支持 `page`、`size`、`status`、`businessType` |
+| POST | `/api/v1/approval-processes` | 启动审批流程 |
+| PUT | `/api/v1/approval-processes/{processId}` | 更新审批流程 |
+| GET | `/api/v1/approval-processes/{processId}` | 查询审批详情 |
+| GET | `/api/v1/approval-processes/{processId}/nodes` | 查询审批节点 |
+| PUT | `/api/v1/approval-nodes/{nodeId}/complete` | 完成审批节点 |
+
+### 系统管理接口（仅 ADMIN）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/system/users` | 用户列表 |
+| GET | `/api/v1/system/users/{userId}` | 用户详情 |
+| POST | `/api/v1/system/users` | 新增用户 |
+| PUT | `/api/v1/system/users/{userId}` | 更新用户 |
+| DELETE | `/api/v1/system/users/{userId}` | 删除用户 |
+| PUT | `/api/v1/system/users/{userId}/password` | 重置密码 |
+| GET | `/api/v1/system/roles` | 角色列表 |
+| POST | `/api/v1/system/roles` | 新增角色 |
+| PUT | `/api/v1/system/roles/{roleId}` | 更新角色 |
+| DELETE | `/api/v1/system/roles/{roleId}` | 删除角色 |
+| GET | `/api/v1/system/config` | 参数配置列表 |
+| POST | `/api/v1/system/config` | 新增参数 |
+| PUT | `/api/v1/system/config/{paramId}` | 更新参数 |
+| DELETE | `/api/v1/system/config/{paramId}` | 删除参数 |
+| GET | `/api/v1/system/logs` | 操作日志分页，`page`、`size` |
+| DELETE | `/api/v1/system/logs/clear` | 清空操作日志 |
+
+### 仪表盘接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/dashboard/summary` | 客户数、总额度、已用额度、待审批等汇总 |
+| GET | `/api/v1/dashboard/quota-trend` | 额度趋势 |
+| GET | `/api/v1/dashboard/risk-distribution` | 风险分布 |
+| GET | `/api/v1/dashboard/customer-types` | 客户类型分布 |
+
+### 报表接口（规划中）
+
+设计文档约定的 `/reports/customer/*`、`/reports/approval/*`、`/reports/quota/*` 聚合接口尚未实现，当前前端通过上述业务接口与仪表盘接口取数。落地时在此处补充，并标注版本。
+
+### 旧版接口
+
+`/api/quota/*`（`QuotaController`）为早期额度操作接口，保留兼容；新接入方请统一使用 `/api/v1`。
 
 ## 额度管控平台设计说明
 
