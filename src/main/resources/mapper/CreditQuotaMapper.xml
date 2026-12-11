@@ -190,6 +190,13 @@
         ORDER BY created_time DESC
     </select>
 
+    <select id="selectByParentQuotaId" parameterType="java.lang.Long" resultMap="CreditQuotaResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_quota
+        WHERE parent_quota_id = #{parentQuotaId}
+        ORDER BY quota_id ASC
+    </select>
+
     <select id="selectByCustomerIdAndQuotaType" resultMap="CreditQuotaResultMap">
         SELECT <include refid="Base_Column_List"/>
         FROM t_credit_quota

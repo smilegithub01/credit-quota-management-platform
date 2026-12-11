@@ -611,6 +611,23 @@ public class UnifiedCreditController {
         return ResponseEntity.ok(com.bank.creditquota.common.ApiResponse.ok(null));
     }
 
+    /** 获取额度多层管控层级视图（祖先链 + 子额度树） */
+    @GetMapping("/quotas/{quotaId}/hierarchy")
+    public ResponseEntity<com.bank.creditquota.dto.QuotaHierarchyDTO> getQuotaHierarchy(@PathVariable Long quotaId) {
+        com.bank.creditquota.dto.QuotaHierarchyDTO hierarchy = unifiedCreditService.getQuotaHierarchy(quotaId);
+        if (hierarchy != null) {
+            return ResponseEntity.ok(hierarchy);
+        }
+        return ResponseEntity.notFound().build();
+    }
+
+    /** 获取客户名下全部额度的多层管控树 */
+    @GetMapping("/customers/{customerId}/quota-hierarchy")
+    public ResponseEntity<List<com.bank.creditquota.dto.QuotaHierarchyNodeDTO>> getCustomerQuotaHierarchy(
+            @PathVariable String customerId) {
+        return ResponseEntity.ok(unifiedCreditService.getCustomerQuotaHierarchy(customerId));
+    }
+
     /** 批量风险检查：全部客户指标超阈值自动生成预警 */
     @PostMapping("/risk-check/batch")
     public ResponseEntity<List<RiskMonitoringIndex>> checkAllRiskIndexes() {

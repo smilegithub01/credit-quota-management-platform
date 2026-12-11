@@ -69,6 +69,7 @@ function quotaAction(url, data) {
     url,
     method: 'post',
     data: {
+      quotaId: data.quotaId,
       customerId: data.customerId,
       quotaType: data.quotaType,
       amount: data.amount,
@@ -126,4 +127,28 @@ export function preOccupyQuota(data) {
 // 取消预占
 export function cancelPreOccupyQuota(data) {
   return quotaAction(`/quotas/${data.quotaId}/cancel-pre-occupy`, data)
+}
+
+// 获取额度多层管控层级树
+export function getQuotaHierarchy(quotaId) {
+  return request({
+    url: `/quotas/${quotaId}/hierarchy`,
+    method: 'get'
+  })
+}
+
+// 获取客户名下全部额度层级树
+export function getCustomerQuotaHierarchy(customerId) {
+  return request({
+    url: `/customers/${encodeURIComponent(customerId)}/quota-hierarchy`,
+    method: 'get'
+  })
+}
+
+// 获取集团成员额度汇总
+export function getGroupMemberQuotas(groupId) {
+  return request({
+    url: `/groups/${encodeURIComponent(groupId)}/member-quotas`,
+    method: 'get'
+  })
 }

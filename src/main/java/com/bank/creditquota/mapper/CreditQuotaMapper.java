@@ -24,6 +24,8 @@ public interface CreditQuotaMapper {
     
     List<CreditQuota> selectByStatus(@Param("status") String status);
     
+    List<CreditQuota> selectByParentQuotaId(@Param("parentQuotaId") Long parentQuotaId);
+    
     CreditQuota selectByCustomerIdAndQuotaType(@Param("customerId") String customerId, 
                                               @Param("quotaType") String quotaType);
     

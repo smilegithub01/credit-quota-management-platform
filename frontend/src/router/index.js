@@ -30,6 +30,16 @@ const routes = [
     component: () => import('../views/quota/QuotaList.vue')
   },
   {
+    path: '/quota/product-config',
+    name: 'productQuotaConfig',
+    component: () => import('../views/quota/ProductQuotaConfig.vue')
+  },
+  {
+    path: '/query',
+    name: 'quotaQueryView',
+    component: () => import('../views/query/QuotaQueryView.vue')
+  },
+  {
     path: '/risk',
     name: 'risk',
     component: () => import('../views/risk/RiskList.vue')

@@ -1,9 +1,14 @@
 package com.bank.creditquota.service.impl;
 
+import com.bank.creditquota.dto.GroupMemberQuotaDTO;
+import com.bank.creditquota.dto.QuotaHierarchyDTO;
+import com.bank.creditquota.dto.ProductQuotaConfigDTO;
+import com.bank.creditquota.dto.QuotaHierarchyNodeDTO;
 import com.bank.creditquota.dto.QuotaRequestDTO;
 import com.bank.creditquota.dto.QuotaResponseDTO;
 import com.bank.creditquota.entity.*;
 import com.bank.creditquota.mapper.*;
+import com.bank.creditquota.service.ProductQuotaConfigService;
 import com.bank.creditquota.service.UnifiedCreditService;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
@@ -57,6 +62,12 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
     @Autowired
     private CustomerAffiliateMapper customerAffiliateMapper;
+
+    @Autowired(required = false)
+    private SysParamConfigMapper sysParamConfigMapper;
+
+    @Autowired(required = false)
+    private ProductQuotaConfigService productQuotaConfigService;
 
     @Autowired
     private RedissonClient redissonClient;
@@ -258,6 +269,18 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             if (creditQuota.getQuotaStatus() == null) {
                 creditQuota.setQuotaStatus("ACTIVE");
             }
+            if (productQuotaConfigService != null && creditQuota.getQuotaType() != null) {
+                ProductQuotaConfigDTO prodCfg = productQuotaConfigService.getByCode(creditQuota.getQuotaType());
+                if (prodCfg != null) {
+                    if (creditQuota.getQuotaSubtype() == null || creditQuota.getQuotaSubtype().isBlank()) {
+                        creditQuota.setQuotaSubtype(prodCfg.getProductName());
+                    }
+                    if (creditQuota.getExpireDate() == null && creditQuota.getEffectiveDate() != null
+                            && prodCfg.getDefaultTermMonths() != null) {
+                        creditQuota.setExpireDate(creditQuota.getEffectiveDate().plusMonths(prodCfg.getDefaultTermMonths()));
+                    }
+                }
+            }
             
             creditQuota.setCreatedTime(LocalDateTime.now());
             creditQuotaMapper.insert(creditQuota);
@@ -316,22 +339,22 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     // 统一额度管控
     @Override
     public boolean checkQuota(QuotaRequestDTO request) {
-        CreditQuota creditQuota = creditQuotaMapper.selectByCustomerIdAndQuotaType(
-            request.getCustomerId(), request.getQuotaType());
+        CreditQuota creditQuota = resolveTargetQuota(request);
         if (creditQuota != null) {
-            // 检查额度状态
             if (!"ACTIVE".equals(creditQuota.getQuotaStatus())) {
                 return false;
             }
-            // 检查是否在有效期内
-            if (creditQuota.getEffectiveDate() != null && creditQuota.getEffectiveDate().isAfter(LocalDateTime.now())) {
+            if (checkValidity(creditQuota) != null) {
                 return false;
             }
-            if (creditQuota.getExpireDate() != null && creditQuota.getExpireDate().isBefore(LocalDateTime.now())) {
+            if (creditQuota.getAvailableQuota().compareTo(request.getAmount()) < 0) {
                 return false;
             }
-            // 检查可用额度
-            return creditQuota.getAvailableQuota().compareTo(request.getAmount()) >= 0;
+            if (creditQuota.getParentQuotaId() != null) {
+                String ancestorError = validateAncestors(creditQuota, request.getAmount(), true);
+                return ancestorError == null;
+            }
+            return true;
         }
         return false;
     }
@@ -339,14 +362,14 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     @Override
     public QuotaResponseDTO occupyQuota(QuotaRequestDTO request) {
         RLock lock = null;
+        List<RLock> ancestorLocks = new java.util.ArrayList<>();
         QuotaResponseDTO response = new QuotaResponseDTO();
         try {
-            String lockKey = "quota_occupy_" + request.getCustomerId() + "_" + request.getQuotaType();
+            String lockKey = buildLockKey("quota_occupy", request);
             lock = redissonClient.getLock(lockKey);
             lock.lock(30, TimeUnit.SECONDS);
 
-            CreditQuota creditQuota = creditQuotaMapper.selectByCustomerIdAndQuotaType(
-                request.getCustomerId(), request.getQuotaType());
+            CreditQuota creditQuota = resolveTargetQuota(request);
 
             if (creditQuota == null) {
                 response.setSuccess(false);
@@ -388,7 +411,32 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                 return response;
             }
 
-            // 更新额度
+            // 产品额度配置化规则校验（产品启用状态 & 单笔上限比例）
+            String productOccError = validateProductQuotaRule(creditQuota, request.getAmount(), false);
+            if (productOccError != null) {
+                response.setSuccess(false);
+                response.setMessage(productOccError);
+                return response;
+            }
+
+            // 多层管控：校验祖先链状态/有效期及共享上限可用额度
+            List<CreditQuota> sharedAncestors = java.util.Collections.emptyList();
+            if (creditQuota.getParentQuotaId() != null) {
+                String ancestorError = validateAncestors(creditQuota, request.getAmount(), true);
+                if (ancestorError != null) {
+                    response.setSuccess(false);
+                    response.setMessage(ancestorError);
+                    return response;
+                }
+                sharedAncestors = getSharedCeilingAncestorsToCascade(creditQuota);
+                for (CreditQuota ancestor : sharedAncestors) {
+                    RLock aLock = redissonClient.getLock("quota_occupy_id_" + ancestor.getQuotaId());
+                    aLock.lock(30, TimeUnit.SECONDS);
+                    ancestorLocks.add(aLock);
+                }
+            }
+
+            // 更新当前额度
             BigDecimal newUsedQuota = creditQuota.getUsedQuota().add(request.getAmount());
             BigDecimal newAvailableQuota = creditQuota.getAvailableQuota().subtract(request.getAmount());
 
@@ -414,13 +462,32 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
-            response.setCustomerId(creditQuota.getCustomerId());
-            response.setQuotaType(creditQuota.getQuotaType());
-            response.setTotalAmount(creditQuota.getTotalQuota());
-            response.setUsedAmount(creditQuota.getUsedQuota());
-            response.setAvailableAmount(creditQuota.getAvailableQuota());
-            response.setFrozenAmount(creditQuota.getFrozenQuota());
-            response.setStatus(creditQuota.getQuotaStatus());
+            // 级联扣减共享上限祖先额度
+            for (CreditQuota ancestor : sharedAncestors) {
+                BigDecimal beforeAvail = ancestor.getAvailableQuota();
+                BigDecimal afterAvail = beforeAvail.subtract(request.getAmount());
+                ancestor.setUsedQuota(ancestor.getUsedQuota().add(request.getAmount()));
+                ancestor.setAvailableQuota(afterAvail);
+                ancestor.setUpdatedTime(LocalDateTime.now());
+                creditQuotaMapper.updateById(ancestor);
+
+                QuotaUsageDetail ancestorDetail = new QuotaUsageDetail();
+                ancestorDetail.setQuotaId(ancestor.getQuotaId());
+                ancestorDetail.setCustomerId(ancestor.getCustomerId());
+                ancestorDetail.setTransactionType("OCCUPY");
+                ancestorDetail.setBusinessRefNo(request.getReferenceId());
+                ancestorDetail.setTransactionAmount(request.getAmount());
+                ancestorDetail.setBeforeBalance(beforeAvail);
+                ancestorDetail.setAfterBalance(afterAvail);
+                ancestorDetail.setBusinessType(resolveBusinessType(request));
+                ancestorDetail.setBusinessSystem(resolveBusinessSystem(request));
+                ancestorDetail.setOperator(request.getReferenceId());
+                ancestorDetail.setRemark("下级额度占用联动: 额度#" + creditQuota.getQuotaId());
+                ancestorDetail.setCreatedBy(resolveCreatedBy(request));
+                recordQuotaUsageDetail(ancestorDetail);
+            }
+
+            fillQuotaSnapshot(response, creditQuota);
             response.setSuccess(true);
             response.setMessage("额度占用成功");
 
@@ -428,6 +495,12 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             response.setSuccess(false);
             response.setMessage("额度占用失败: " + e.getMessage());
         } finally {
+            for (int i = ancestorLocks.size() - 1; i >= 0; i--) {
+                RLock aLock = ancestorLocks.get(i);
+                if (aLock != null && aLock.isHeldByCurrentThread()) {
+                    aLock.unlock();
+                }
+            }
             if (lock != null && lock.isHeldByCurrentThread()) {
                 lock.unlock();
             }
@@ -440,12 +513,11 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
         try {
-            String lockKey = "quota_release_" + request.getCustomerId() + "_" + request.getQuotaType();
+            String lockKey = buildLockKey("quota_release", request);
             lock = redissonClient.getLock(lockKey);
             lock.lock(30, TimeUnit.SECONDS);
 
-            CreditQuota creditQuota = creditQuotaMapper.selectByCustomerIdAndQuotaType(
-                request.getCustomerId(), request.getQuotaType());
+            CreditQuota creditQuota = resolveTargetQuota(request);
 
             if (creditQuota == null) {
                 response.setSuccess(false);
@@ -485,13 +557,38 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
-            response.setCustomerId(creditQuota.getCustomerId());
-            response.setQuotaType(creditQuota.getQuotaType());
-            response.setTotalAmount(creditQuota.getTotalQuota());
-            response.setUsedAmount(creditQuota.getUsedQuota());
-            response.setAvailableAmount(creditQuota.getAvailableQuota());
-            response.setFrozenAmount(creditQuota.getFrozenQuota());
-            response.setStatus(creditQuota.getQuotaStatus());
+            // 级联释放共享上限祖先额度
+            if (creditQuota.getParentQuotaId() != null) {
+                for (CreditQuota ancestor : getSharedCeilingAncestorsToCascade(creditQuota)) {
+                    BigDecimal releaseAmt = ancestor.getUsedQuota().compareTo(request.getAmount()) >= 0
+                        ? request.getAmount() : ancestor.getUsedQuota();
+                    if (releaseAmt.compareTo(BigDecimal.ZERO) > 0) {
+                        BigDecimal beforeAvail = ancestor.getAvailableQuota();
+                        BigDecimal afterAvail = beforeAvail.add(releaseAmt);
+                        ancestor.setUsedQuota(ancestor.getUsedQuota().subtract(releaseAmt));
+                        ancestor.setAvailableQuota(afterAvail);
+                        ancestor.setUpdatedTime(LocalDateTime.now());
+                        creditQuotaMapper.updateById(ancestor);
+
+                        QuotaUsageDetail ancestorDetail = new QuotaUsageDetail();
+                        ancestorDetail.setQuotaId(ancestor.getQuotaId());
+                        ancestorDetail.setCustomerId(ancestor.getCustomerId());
+                        ancestorDetail.setTransactionType("RELEASE");
+                        ancestorDetail.setBusinessRefNo(request.getReferenceId());
+                        ancestorDetail.setTransactionAmount(releaseAmt);
+                        ancestorDetail.setBeforeBalance(beforeAvail);
+                        ancestorDetail.setAfterBalance(afterAvail);
+                        ancestorDetail.setBusinessType(resolveBusinessType(request));
+                        ancestorDetail.setBusinessSystem(resolveBusinessSystem(request));
+                        ancestorDetail.setOperator(request.getReferenceId());
+                        ancestorDetail.setRemark("下级额度释放联动: 额度#" + creditQuota.getQuotaId());
+                        ancestorDetail.setCreatedBy(resolveCreatedBy(request));
+                        recordQuotaUsageDetail(ancestorDetail);
+                    }
+                }
+            }
+
+            fillQuotaSnapshot(response, creditQuota);
             response.setSuccess(true);
             response.setMessage("额度释放成功");
 
@@ -511,12 +608,11 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
         try {
-            String lockKey = "quota_preoccupy_" + request.getCustomerId() + "_" + request.getQuotaType();
+            String lockKey = buildLockKey("quota_preoccupy", request);
             lock = redissonClient.getLock(lockKey);
             lock.lock(30, TimeUnit.SECONDS);
 
-            CreditQuota creditQuota = creditQuotaMapper.selectByCustomerIdAndQuotaType(
-                request.getCustomerId(), request.getQuotaType());
+            CreditQuota creditQuota = resolveTargetQuota(request);
 
             if (creditQuota == null) {
                 response.setSuccess(false);
@@ -558,7 +654,27 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                 return response;
             }
 
-            // 更新额度（仅更新可用额度，不更新已用额度）
+            // 产品额度配置化规则校验（是否允许预占 & 单笔上限比例）
+            String productPreError = validateProductQuotaRule(creditQuota, request.getAmount(), true);
+            if (productPreError != null) {
+                response.setSuccess(false);
+                response.setMessage(productPreError);
+                return response;
+            }
+
+            // 多层管控：校验祖先链
+            List<CreditQuota> sharedAncestors = java.util.Collections.emptyList();
+            if (creditQuota.getParentQuotaId() != null) {
+                String ancestorError = validateAncestors(creditQuota, request.getAmount(), true);
+                if (ancestorError != null) {
+                    response.setSuccess(false);
+                    response.setMessage(ancestorError);
+                    return response;
+                }
+                sharedAncestors = getSharedCeilingAncestorsToCascade(creditQuota);
+            }
+
+            // 更新额度（仅更新可用额度与冻结额度，不更新已用额度）
             BigDecimal newAvailableQuota = creditQuota.getAvailableQuota().subtract(request.getAmount());
             BigDecimal newFrozenQuota = creditQuota.getFrozenQuota().add(request.getAmount());
 
@@ -584,13 +700,32 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
-            response.setCustomerId(creditQuota.getCustomerId());
-            response.setQuotaType(creditQuota.getQuotaType());
-            response.setTotalAmount(creditQuota.getTotalQuota());
-            response.setUsedAmount(creditQuota.getUsedQuota());
-            response.setAvailableAmount(creditQuota.getAvailableQuota());
-            response.setFrozenAmount(creditQuota.getFrozenQuota());
-            response.setStatus(creditQuota.getQuotaStatus());
+            // 级联预占共享上限祖先额度
+            for (CreditQuota ancestor : sharedAncestors) {
+                BigDecimal beforeAvail = ancestor.getAvailableQuota();
+                BigDecimal afterAvail = beforeAvail.subtract(request.getAmount());
+                ancestor.setAvailableQuota(afterAvail);
+                ancestor.setFrozenQuota(ancestor.getFrozenQuota().add(request.getAmount()));
+                ancestor.setUpdatedTime(LocalDateTime.now());
+                creditQuotaMapper.updateById(ancestor);
+
+                QuotaUsageDetail ancestorDetail = new QuotaUsageDetail();
+                ancestorDetail.setQuotaId(ancestor.getQuotaId());
+                ancestorDetail.setCustomerId(ancestor.getCustomerId());
+                ancestorDetail.setTransactionType("PRE_OCCUPY");
+                ancestorDetail.setBusinessRefNo(request.getReferenceId());
+                ancestorDetail.setTransactionAmount(request.getAmount());
+                ancestorDetail.setBeforeBalance(beforeAvail);
+                ancestorDetail.setAfterBalance(afterAvail);
+                ancestorDetail.setBusinessType(resolveBusinessType(request));
+                ancestorDetail.setBusinessSystem(resolveBusinessSystem(request));
+                ancestorDetail.setOperator(request.getReferenceId());
+                ancestorDetail.setRemark("下级额度预占联动: 额度#" + creditQuota.getQuotaId());
+                ancestorDetail.setCreatedBy(resolveCreatedBy(request));
+                recordQuotaUsageDetail(ancestorDetail);
+            }
+
+            fillQuotaSnapshot(response, creditQuota);
             response.setSuccess(true);
             response.setMessage("额度预占成功");
 
@@ -610,12 +745,11 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
         try {
-            String lockKey = "quota_cancel_preoccupy_" + request.getCustomerId() + "_" + request.getQuotaType();
+            String lockKey = buildLockKey("quota_cancel_preoccupy", request);
             lock = redissonClient.getLock(lockKey);
             lock.lock(30, TimeUnit.SECONDS);
 
-            CreditQuota creditQuota = creditQuotaMapper.selectByCustomerIdAndQuotaType(
-                request.getCustomerId(), request.getQuotaType());
+            CreditQuota creditQuota = resolveTargetQuota(request);
 
             if (creditQuota == null) {
                 response.setSuccess(false);
@@ -656,13 +790,38 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
-            response.setCustomerId(creditQuota.getCustomerId());
-            response.setQuotaType(creditQuota.getQuotaType());
-            response.setTotalAmount(creditQuota.getTotalQuota());
-            response.setUsedAmount(creditQuota.getUsedQuota());
-            response.setAvailableAmount(creditQuota.getAvailableQuota());
-            response.setFrozenAmount(creditQuota.getFrozenQuota());
-            response.setStatus(creditQuota.getQuotaStatus());
+            // 级联取消共享上限祖先预占
+            if (creditQuota.getParentQuotaId() != null) {
+                for (CreditQuota ancestor : getSharedCeilingAncestorsToCascade(creditQuota)) {
+                    BigDecimal cancelAmt = ancestor.getFrozenQuota().compareTo(request.getAmount()) >= 0
+                        ? request.getAmount() : ancestor.getFrozenQuota();
+                    if (cancelAmt.compareTo(BigDecimal.ZERO) > 0) {
+                        BigDecimal beforeAvail = ancestor.getAvailableQuota();
+                        BigDecimal afterAvail = beforeAvail.add(cancelAmt);
+                        ancestor.setAvailableQuota(afterAvail);
+                        ancestor.setFrozenQuota(ancestor.getFrozenQuota().subtract(cancelAmt));
+                        ancestor.setUpdatedTime(LocalDateTime.now());
+                        creditQuotaMapper.updateById(ancestor);
+
+                        QuotaUsageDetail ancestorDetail = new QuotaUsageDetail();
+                        ancestorDetail.setQuotaId(ancestor.getQuotaId());
+                        ancestorDetail.setCustomerId(ancestor.getCustomerId());
+                        ancestorDetail.setTransactionType("CANCEL_PRE_OCCUPY");
+                        ancestorDetail.setBusinessRefNo(request.getReferenceId());
+                        ancestorDetail.setTransactionAmount(cancelAmt);
+                        ancestorDetail.setBeforeBalance(beforeAvail);
+                        ancestorDetail.setAfterBalance(afterAvail);
+                        ancestorDetail.setBusinessType(resolveBusinessType(request));
+                        ancestorDetail.setBusinessSystem(resolveBusinessSystem(request));
+                        ancestorDetail.setOperator(request.getReferenceId());
+                        ancestorDetail.setRemark("下级取消预占联动: 额度#" + creditQuota.getQuotaId());
+                        ancestorDetail.setCreatedBy(resolveCreatedBy(request));
+                        recordQuotaUsageDetail(ancestorDetail);
+                    }
+                }
+            }
+
+            fillQuotaSnapshot(response, creditQuota);
             response.setSuccess(true);
             response.setMessage("取消额度预占成功");
 
@@ -682,12 +841,11 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
         try {
-            String lockKey = "quota_freeze_" + request.getCustomerId() + "_" + request.getQuotaType();
+            String lockKey = buildLockKey("quota_freeze", request);
             lock = redissonClient.getLock(lockKey);
             lock.lock(30, TimeUnit.SECONDS);
 
-            CreditQuota creditQuota = creditQuotaMapper.selectByCustomerIdAndQuotaType(
-                request.getCustomerId(), request.getQuotaType());
+            CreditQuota creditQuota = resolveTargetQuota(request);
 
             if (creditQuota == null) {
                 response.setSuccess(false);
@@ -754,12 +912,11 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
         try {
-            String lockKey = "quota_unfreeze_" + request.getCustomerId() + "_" + request.getQuotaType();
+            String lockKey = buildLockKey("quota_unfreeze", request);
             lock = redissonClient.getLock(lockKey);
             lock.lock(30, TimeUnit.SECONDS);
 
-            CreditQuota creditQuota = creditQuotaMapper.selectByCustomerIdAndQuotaType(
-                request.getCustomerId(), request.getQuotaType());
+            CreditQuota creditQuota = resolveTargetQuota(request);
 
             if (creditQuota == null) {
                 response.setSuccess(false);
@@ -826,12 +983,11 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
         try {
-            String lockKey = "quota_enable_" + request.getCustomerId() + "_" + request.getQuotaType();
+            String lockKey = buildLockKey("quota_enable", request);
             lock = redissonClient.getLock(lockKey);
             lock.lock(30, TimeUnit.SECONDS);
 
-            CreditQuota creditQuota = creditQuotaMapper.selectByCustomerIdAndQuotaType(
-                request.getCustomerId(), request.getQuotaType());
+            CreditQuota creditQuota = resolveTargetQuota(request);
 
             if (creditQuota == null) {
                 response.setSuccess(false);
@@ -874,12 +1030,11 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
         try {
-            String lockKey = "quota_disable_" + request.getCustomerId() + "_" + request.getQuotaType();
+            String lockKey = buildLockKey("quota_disable", request);
             lock = redissonClient.getLock(lockKey);
             lock.lock(30, TimeUnit.SECONDS);
 
-            CreditQuota creditQuota = creditQuotaMapper.selectByCustomerIdAndQuotaType(
-                request.getCustomerId(), request.getQuotaType());
+            CreditQuota creditQuota = resolveTargetQuota(request);
 
             if (creditQuota == null) {
                 response.setSuccess(false);
@@ -895,6 +1050,9 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
             // 记录停用流水，确保启停操作在业务明细中可追溯
             recordQuotaUsageDetail(buildStatusDetail(request, creditQuota, "DISABLE", "额度停用"));
+
+            // 级联停用下级子额度
+            cascadeDisableChildren(creditQuota.getQuotaId(), request, new java.util.HashSet<>());
 
             response.setCustomerId(creditQuota.getCustomerId());
             response.setQuotaType(creditQuota.getQuotaType());
@@ -922,12 +1080,11 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
         try {
-            String lockKey = "quota_adjust_" + request.getCustomerId() + "_" + request.getQuotaType();
+            String lockKey = buildLockKey("quota_adjust", request);
             lock = redissonClient.getLock(lockKey);
             lock.lock(30, TimeUnit.SECONDS);
 
-            CreditQuota creditQuota = creditQuotaMapper.selectByCustomerIdAndQuotaType(
-                request.getCustomerId(), request.getQuotaType());
+            CreditQuota creditQuota = resolveTargetQuota(request);
 
             if (creditQuota == null) {
                 response.setSuccess(false);
@@ -947,11 +1104,48 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                 return response;
             }
 
+            BigDecimal used = creditQuota.getUsedQuota() != null ? creditQuota.getUsedQuota() : BigDecimal.ZERO;
+            BigDecimal frozen = creditQuota.getFrozenQuota() != null ? creditQuota.getFrozenQuota() : BigDecimal.ZERO;
+            if (newTotal.compareTo(used.add(frozen)) < 0) {
+                response.setSuccess(false);
+                response.setMessage("调整后总额度不能小于已用与冻结额度之和");
+                return response;
+            }
+
+            // 父子额度边界校验
+            CreditQuota parentQuota = null;
+            boolean preAllocated = false;
+            if (creditQuota.getParentQuotaId() != null) {
+                parentQuota = creditQuotaMapper.selectById(creditQuota.getParentQuotaId());
+                if (parentQuota != null) {
+                    preAllocated = isPreAllocatedQuota(creditQuota);
+                    if (preAllocated) {
+                        if (request.getAmount().compareTo(BigDecimal.ZERO) > 0
+                                && parentQuota.getAvailableQuota().compareTo(request.getAmount()) < 0) {
+                            response.setSuccess(false);
+                            response.setMessage("父额度可用额度不足，无法调增子额度");
+                            return response;
+                        }
+                    } else if (newTotal.compareTo(parentQuota.getTotalQuota()) > 0) {
+                        response.setSuccess(false);
+                        response.setMessage("调整后总额度不能超过父额度总额度");
+                        return response;
+                    }
+                }
+            }
+
             creditQuota.setTotalQuota(newTotal);
             creditQuota.setAvailableQuota(newAvailable);
             creditQuota.setUpdatedTime(LocalDateTime.now());
 
             creditQuotaMapper.updateById(creditQuota);
+
+            if (preAllocated && parentQuota != null && request.getAmount().compareTo(BigDecimal.ZERO) != 0) {
+                parentQuota.setUsedQuota(parentQuota.getUsedQuota().add(request.getAmount()));
+                parentQuota.setAvailableQuota(parentQuota.getAvailableQuota().subtract(request.getAmount()));
+                parentQuota.setUpdatedTime(LocalDateTime.now());
+                creditQuotaMapper.updateById(parentQuota);
+            }
 
             // 记录额度使用明细
             QuotaUsageDetail quotaUsageDetail = new QuotaUsageDetail();
@@ -995,18 +1189,81 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
         try {
-            String lockKey = "quota_distribute_group_" + request.getCustomerId();
+            String lockKey = buildLockKey("quota_distribute_group", request);
             lock = redissonClient.getLock(lockKey);
             lock.lock(30, TimeUnit.SECONDS);
 
-            // 查找集团额度
-            CreditQuota groupQuota = creditQuotaMapper.selectByCustomerIdAndQuotaType(
-                request.getCustomerId(), request.getQuotaType());
+            // 查找集团额度（优先按 quotaId 定位）
+            CreditQuota groupQuota = resolveTargetQuota(request);
 
             if (groupQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("集团额度记录不存在");
                 return response;
+            }
+
+            if (!"ACTIVE".equals(groupQuota.getQuotaStatus())) {
+                response.setSuccess(false);
+                response.setMessage("集团额度未激活，无法分配");
+                return response;
+            }
+
+            String validityError = checkValidity(groupQuota);
+            if (validityError != null) {
+                response.setSuccess(false);
+                response.setMessage("集团" + validityError + "，无法分配");
+                return response;
+            }
+
+            if (request.getAmount() == null || request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+                response.setSuccess(false);
+                response.setMessage("分配金额必须大于0");
+                return response;
+            }
+
+            String targetCustomerId = request.getReferenceId();
+            if (targetCustomerId == null || targetCustomerId.isBlank()) {
+                response.setSuccess(false);
+                response.setMessage("必须指定分配目标子客户ID");
+                return response;
+            }
+            if (targetCustomerId.equals(groupQuota.getCustomerId())) {
+                response.setSuccess(false);
+                response.setMessage("不能向集团自身分配额度");
+                return response;
+            }
+
+            // 校验集团成员关系（若已配置集团关系则强制校验成员有效性）
+            List<GroupRelationship> relationships = groupRelationshipMapper.selectByParentCustomerId(groupQuota.getCustomerId());
+            if (relationships != null && !relationships.isEmpty()) {
+                boolean activeMember = relationships.stream().anyMatch(r ->
+                    targetCustomerId.equals(r.getChildCustomerId()) && "ACTIVE".equals(r.getStatus()));
+                if (!activeMember) {
+                    response.setSuccess(false);
+                    response.setMessage("目标客户不是该集团的有效成员");
+                    return response;
+                }
+            }
+
+            // 校验单户分配比例上限 (GROUP_QUOTA_RATIO_LIMIT，默认 0.8)
+            BigDecimal ratioLimit = resolveGroupQuotaRatioLimit();
+            if (ratioLimit.compareTo(BigDecimal.ZERO) > 0 && groupQuota.getTotalQuota() != null) {
+                BigDecimal existingForTarget = BigDecimal.ZERO;
+                List<CreditQuota> existingChildren = creditQuotaMapper.selectByParentQuotaId(groupQuota.getQuotaId());
+                if (existingChildren != null) {
+                    for (CreditQuota child : existingChildren) {
+                        if (targetCustomerId.equals(child.getCustomerId()) && !"INACTIVE".equals(child.getQuotaStatus())) {
+                            existingForTarget = existingForTarget.add(child.getTotalQuota() != null ? child.getTotalQuota() : BigDecimal.ZERO);
+                        }
+                    }
+                }
+                BigDecimal maxAllowed = groupQuota.getTotalQuota().multiply(ratioLimit);
+                if (existingForTarget.add(request.getAmount()).compareTo(maxAllowed) > 0) {
+                    String pct = ratioLimit.multiply(new BigDecimal("100")).stripTrailingZeros().toPlainString();
+                    response.setSuccess(false);
+                    response.setMessage("分配额度超过集团单户最高比例限制(" + pct + "%)");
+                    return response;
+                }
             }
 
             // 检查集团是否有足够的额度可供分配
@@ -1079,8 +1336,9 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             subQuotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(subQuotaUsageDetail);
 
-            response.setCustomerId(request.getCustomerId());
-            response.setQuotaType(request.getQuotaType());
+            response.setQuotaId(groupQuota.getQuotaId());
+            response.setCustomerId(groupQuota.getCustomerId());
+            response.setQuotaType(groupQuota.getQuotaType());
             response.setTotalAmount(groupQuota.getTotalQuota());
             response.setUsedAmount(groupQuota.getUsedQuota());
             response.setAvailableAmount(groupQuota.getAvailableQuota());
@@ -1214,13 +1472,61 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
     @Override
     public QuotaResponseDTO getGroupMemberQuotas(String groupId) {
-        // 实现获取集团成员额度汇总
         try {
             QuotaResponseDTO response = new QuotaResponseDTO();
             List<GroupRelationship> relationships = groupRelationshipMapper.selectByParentCustomerId(groupId);
+            List<GroupMemberQuotaDTO> memberQuotas = new java.util.ArrayList<>();
+            BigDecimal groupTotal = BigDecimal.ZERO;
+            BigDecimal groupUsed = BigDecimal.ZERO;
+            BigDecimal groupAvailable = BigDecimal.ZERO;
+            BigDecimal groupFrozen = BigDecimal.ZERO;
+
+            if (relationships != null) {
+                for (GroupRelationship rel : relationships) {
+                    String memberId = rel.getChildCustomerId();
+                    GroupMemberQuotaDTO dto = new GroupMemberQuotaDTO();
+                    dto.setCustomerId(memberId);
+                    CustomerInfo customer = customerInfoMapper.selectById(memberId);
+                    if (customer != null) {
+                        dto.setCustomerName(customer.getCustomerName());
+                    }
+                    dto.setRelationshipType(rel.getRelationshipType());
+                    dto.setControlRatio(rel.getControlRatio());
+                    dto.setRelationshipStatus(rel.getStatus());
+
+                    List<CreditQuota> quotas = creditQuotaMapper.selectByCustomerId(memberId);
+                    if (quotas != null) {
+                        dto.setQuotas(quotas);
+                        dto.setQuotaCount(quotas.size());
+                        for (CreditQuota q : quotas) {
+                            if ("ACTIVE".equals(q.getQuotaStatus())) {
+                                BigDecimal t = q.getTotalQuota() != null ? q.getTotalQuota() : BigDecimal.ZERO;
+                                BigDecimal u = q.getUsedQuota() != null ? q.getUsedQuota() : BigDecimal.ZERO;
+                                BigDecimal a = q.getAvailableQuota() != null ? q.getAvailableQuota() : BigDecimal.ZERO;
+                                BigDecimal f = q.getFrozenQuota() != null ? q.getFrozenQuota() : BigDecimal.ZERO;
+                                dto.setTotalQuota(dto.getTotalQuota().add(t));
+                                dto.setUsedQuota(dto.getUsedQuota().add(u));
+                                dto.setAvailableQuota(dto.getAvailableQuota().add(a));
+                                dto.setFrozenQuota(dto.getFrozenQuota().add(f));
+                            }
+                        }
+                    }
+                    groupTotal = groupTotal.add(dto.getTotalQuota());
+                    groupUsed = groupUsed.add(dto.getUsedQuota());
+                    groupAvailable = groupAvailable.add(dto.getAvailableQuota());
+                    groupFrozen = groupFrozen.add(dto.getFrozenQuota());
+                    memberQuotas.add(dto);
+                }
+            }
+
+            response.setCustomerId(groupId);
+            response.setTotalAmount(groupTotal);
+            response.setUsedAmount(groupUsed);
+            response.setAvailableAmount(groupAvailable);
+            response.setFrozenAmount(groupFrozen);
             response.setSuccess(true);
             response.setMessage("获取集团成员额度成功");
-            response.setData(relationships);
+            response.setData(memberQuotas);
             return response;
         } catch (Exception e) {
             log.error("Failed to get group member quotas", e);
@@ -1572,8 +1878,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     @Override
     public QuotaResponseDTO checkQuotaDetailed(QuotaRequestDTO request) {
         QuotaResponseDTO response = new QuotaResponseDTO();
-        CreditQuota quota = creditQuotaMapper.selectByCustomerIdAndQuotaType(
-            request.getCustomerId(), request.getQuotaType());
+        CreditQuota quota = resolveTargetQuota(request);
         if (quota == null) {
             response.setSuccess(false);
             response.setMessage("客户额度记录不存在");
@@ -1595,6 +1900,14 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             response.setSuccess(false);
             response.setMessage("额度不足，可用额度 " + quota.getAvailableQuota());
             return response;
+        }
+        if (quota.getParentQuotaId() != null) {
+            String ancestorError = validateAncestors(quota, request.getAmount(), true);
+            if (ancestorError != null) {
+                response.setSuccess(false);
+                response.setMessage(ancestorError);
+                return response;
+            }
         }
         response.setSuccess(true);
         response.setMessage("额度充足");
@@ -1769,5 +2082,264 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         long total = approvalProcessMapper.countPage(status, businessType);
         List<ApprovalProcess> list = approvalProcessMapper.selectPage((page - 1) * size, size, status, businessType);
         return new com.bank.creditquota.dto.PageResult<>(list, total, page, size);
+    }
+
+    // ==================== 多层管控体系核心支撑 ====================
+
+    @Override
+    public QuotaHierarchyDTO getQuotaHierarchy(Long quotaId) {
+        CreditQuota current = creditQuotaMapper.selectById(quotaId);
+        if (current == null) {
+            return null;
+        }
+        QuotaHierarchyDTO dto = new QuotaHierarchyDTO();
+        dto.setCurrentQuota(current);
+        dto.setAllocationMode(isPreAllocatedQuota(current) ? "PRE_ALLOCATED" : "SHARED_CEILING");
+
+        List<CreditQuota> ancestorsUp = collectAncestors(current);
+        List<CreditQuota> ancestorsTopDown = new java.util.ArrayList<>(ancestorsUp);
+        java.util.Collections.reverse(ancestorsTopDown);
+        dto.setAncestors(ancestorsTopDown);
+
+        CreditQuota root = ancestorsTopDown.isEmpty() ? current : ancestorsTopDown.get(0);
+        dto.setTree(buildHierarchyTree(root, new java.util.HashSet<>()));
+
+        List<CreditQuota> directChildren = creditQuotaMapper.selectByParentQuotaId(current.getQuotaId());
+        if (directChildren != null) {
+            BigDecimal childSum = BigDecimal.ZERO;
+            int activeCount = 0;
+            for (CreditQuota child : directChildren) {
+                if (child.getTotalQuota() != null) {
+                    childSum = childSum.add(child.getTotalQuota());
+                }
+                if ("ACTIVE".equals(child.getQuotaStatus())) {
+                    activeCount++;
+                }
+            }
+            dto.setTotalChildQuota(childSum);
+            dto.setActiveChildCount(activeCount);
+        }
+        return dto;
+    }
+
+    @Override
+    public List<QuotaHierarchyNodeDTO> getCustomerQuotaHierarchy(String customerId) {
+        List<CreditQuota> quotas = creditQuotaMapper.selectByCustomerId(customerId);
+        List<QuotaHierarchyNodeDTO> result = new java.util.ArrayList<>();
+        if (quotas == null) {
+            return result;
+        }
+        for (CreditQuota q : quotas) {
+            result.add(buildHierarchyTree(q, new java.util.HashSet<>()));
+        }
+        return result;
+    }
+
+    private QuotaHierarchyNodeDTO buildHierarchyTree(CreditQuota quota, java.util.Set<Long> visited) {
+        QuotaHierarchyNodeDTO node = new QuotaHierarchyNodeDTO();
+        node.setQuotaId(quota.getQuotaId());
+        node.setCustomerId(quota.getCustomerId());
+        if (quota.getCustomerId() != null && customerInfoMapper != null) {
+            CustomerInfo customer = customerInfoMapper.selectById(quota.getCustomerId());
+            if (customer != null) {
+                node.setCustomerName(customer.getCustomerName());
+            }
+        }
+        node.setQuotaType(quota.getQuotaType());
+        node.setQuotaSubtype(quota.getQuotaSubtype());
+        node.setQuotaLevel(quota.getQuotaLevel());
+        node.setParentQuotaId(quota.getParentQuotaId());
+        node.setAllocationMode(isPreAllocatedQuota(quota) ? "PRE_ALLOCATED" : "SHARED_CEILING");
+        node.setTotalQuota(quota.getTotalQuota());
+        node.setUsedQuota(quota.getUsedQuota());
+        node.setAvailableQuota(quota.getAvailableQuota());
+        node.setFrozenQuota(quota.getFrozenQuota());
+        node.setCurrency(quota.getCurrency());
+        node.setQuotaStatus(quota.getQuotaStatus());
+        node.setEffectiveDate(quota.getEffectiveDate());
+        node.setExpireDate(quota.getExpireDate());
+
+        if (quota.getQuotaId() != null && visited.add(quota.getQuotaId())) {
+            List<CreditQuota> children = creditQuotaMapper.selectByParentQuotaId(quota.getQuotaId());
+            if (children != null) {
+                for (CreditQuota child : children) {
+                    if (child.getQuotaId() == null || !visited.contains(child.getQuotaId())) {
+                        node.getChildren().add(buildHierarchyTree(child, visited));
+                    }
+                }
+            }
+        }
+        return node;
+    }
+
+    private CreditQuota resolveTargetQuota(QuotaRequestDTO request) {
+        if (request.getQuotaId() != null) {
+            CreditQuota byId = creditQuotaMapper.selectById(request.getQuotaId());
+            if (byId != null) {
+                return byId;
+            }
+        }
+        return creditQuotaMapper.selectByCustomerIdAndQuotaType(
+            request.getCustomerId(), request.getQuotaType());
+    }
+
+    private String buildLockKey(String prefix, QuotaRequestDTO request) {
+        if (request.getQuotaId() != null) {
+            return prefix + "_id_" + request.getQuotaId();
+        }
+        return prefix + "_" + request.getCustomerId() + "_" + request.getQuotaType();
+    }
+
+    private boolean isPreAllocatedQuota(CreditQuota quota) {
+        if (quota == null || quota.getQuotaId() == null || quotaUsageDetailMapper == null) {
+            return false;
+        }
+        List<QuotaUsageDetail> details = quotaUsageDetailMapper.selectByQuotaId(quota.getQuotaId());
+        if (details == null || details.isEmpty()) {
+            return false;
+        }
+        return details.stream().anyMatch(d -> "GROUP_QUOTA_DISTRIBUTE".equals(d.getBusinessType()));
+    }
+
+    private List<CreditQuota> collectAncestors(CreditQuota quota) {
+        List<CreditQuota> ancestors = new java.util.ArrayList<>();
+        if (quota == null || quota.getParentQuotaId() == null) {
+            return ancestors;
+        }
+        java.util.Set<Long> visited = new java.util.HashSet<>();
+        if (quota.getQuotaId() != null) {
+            visited.add(quota.getQuotaId());
+        }
+        Long parentId = quota.getParentQuotaId();
+        while (parentId != null && visited.add(parentId)) {
+            CreditQuota parent = creditQuotaMapper.selectById(parentId);
+            if (parent == null) {
+                break;
+            }
+            ancestors.add(parent);
+            parentId = parent.getParentQuotaId();
+        }
+        return ancestors;
+    }
+
+    private String validateAncestors(CreditQuota quota, BigDecimal requiredAmount, boolean checkAvailable) {
+        if (quota == null || quota.getParentQuotaId() == null) {
+            return null;
+        }
+        boolean cascadeDownstream = !isPreAllocatedQuota(quota);
+        java.util.Set<Long> visited = new java.util.HashSet<>();
+        if (quota.getQuotaId() != null) {
+            visited.add(quota.getQuotaId());
+        }
+        Long parentId = quota.getParentQuotaId();
+        while (parentId != null && visited.add(parentId)) {
+            CreditQuota parent = creditQuotaMapper.selectById(parentId);
+            if (parent == null) {
+                return "上级父额度(" + parentId + ")不存在";
+            }
+            if (!"ACTIVE".equals(parent.getQuotaStatus())) {
+                return "上级额度(" + parent.getQuotaId() + ")未激活（当前状态：" + parent.getQuotaStatus() + "）";
+            }
+            String validityError = checkValidity(parent);
+            if (validityError != null) {
+                return "上级额度(" + parent.getQuotaId() + ")" + validityError;
+            }
+            if (checkAvailable && cascadeDownstream && requiredAmount != null
+                    && parent.getAvailableQuota().compareTo(requiredAmount) < 0) {
+                return "上级额度(" + parent.getQuotaId() + ")可用额度不足";
+            }
+            if (isPreAllocatedQuota(parent)) {
+                cascadeDownstream = false;
+            }
+            parentId = parent.getParentQuotaId();
+        }
+        return null;
+    }
+
+    private List<CreditQuota> getSharedCeilingAncestorsToCascade(CreditQuota quota) {
+        List<CreditQuota> result = new java.util.ArrayList<>();
+        if (quota == null || quota.getParentQuotaId() == null || isPreAllocatedQuota(quota)) {
+            return result;
+        }
+        java.util.Set<Long> visited = new java.util.HashSet<>();
+        if (quota.getQuotaId() != null) {
+            visited.add(quota.getQuotaId());
+        }
+        Long parentId = quota.getParentQuotaId();
+        while (parentId != null && visited.add(parentId)) {
+            CreditQuota parent = creditQuotaMapper.selectById(parentId);
+            if (parent == null) {
+                break;
+            }
+            result.add(parent);
+            if (isPreAllocatedQuota(parent)) {
+                break;
+            }
+            parentId = parent.getParentQuotaId();
+        }
+        return result;
+    }
+
+    private void cascadeDisableChildren(Long parentQuotaId, QuotaRequestDTO request, java.util.Set<Long> visited) {
+        if (parentQuotaId == null || !visited.add(parentQuotaId)) {
+            return;
+        }
+        List<CreditQuota> children = creditQuotaMapper.selectByParentQuotaId(parentQuotaId);
+        if (children == null || children.isEmpty()) {
+            return;
+        }
+        for (CreditQuota child : children) {
+            if (!"INACTIVE".equals(child.getQuotaStatus())) {
+                child.setQuotaStatus("INACTIVE");
+                child.setUpdatedTime(LocalDateTime.now());
+                creditQuotaMapper.updateById(child);
+                recordQuotaUsageDetail(buildStatusDetail(request, child, "DISABLE",
+                    "上级额度停用联动: 额度#" + parentQuotaId));
+            }
+            cascadeDisableChildren(child.getQuotaId(), request, visited);
+        }
+    }
+
+    private String validateProductQuotaRule(CreditQuota quota, BigDecimal amount, boolean isPreOccupy) {
+        if (productQuotaConfigService == null || quota == null || quota.getQuotaType() == null) {
+            return null;
+        }
+        ProductQuotaConfigDTO cfg = productQuotaConfigService.getByCode(quota.getQuotaType());
+        if (cfg == null) {
+            return null;
+        }
+        if ("INACTIVE".equals(cfg.getStatus())) {
+            return "产品额度配置已停用: " + cfg.getProductName();
+        }
+        if (isPreOccupy && Boolean.FALSE.equals(cfg.getAllowPreOccupy())) {
+            return "该产品额度(" + cfg.getProductName() + ")配置为不允许预占";
+        }
+        if (amount != null && cfg.getMaxSingleRatio() != null
+                && cfg.getMaxSingleRatio().compareTo(BigDecimal.ONE) < 0
+                && quota.getTotalQuota() != null) {
+            BigDecimal singleMax = quota.getTotalQuota().multiply(cfg.getMaxSingleRatio());
+            if (amount.compareTo(singleMax) > 0) {
+                String pct = cfg.getMaxSingleRatio().multiply(new BigDecimal("100")).stripTrailingZeros().toPlainString();
+                return "单笔金额超过产品[" + cfg.getProductName() + "]单笔上限比例(" + pct + "%，限额 " + singleMax + ")";
+            }
+        }
+        return null;
+    }
+
+    private BigDecimal resolveGroupQuotaRatioLimit() {
+        BigDecimal defaultRatio = new BigDecimal("0.8");
+        if (sysParamConfigMapper == null) {
+            return defaultRatio;
+        }
+        try {
+            SysParamConfig config = sysParamConfigMapper.selectByCode("GROUP_QUOTA_RATIO_LIMIT");
+            if (config != null && config.getParamValue() != null && !config.getParamValue().isBlank()
+                    && !"INACTIVE".equals(config.getStatus())) {
+                return new BigDecimal(config.getParamValue().trim());
+            }
+        } catch (Exception e) {
+            log.warn("Failed to parse GROUP_QUOTA_RATIO_LIMIT, using default 0.8", e);
+        }
+        return defaultRatio;
     }
 }

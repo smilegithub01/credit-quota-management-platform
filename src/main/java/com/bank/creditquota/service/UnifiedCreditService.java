@@ -2,6 +2,8 @@ package com.bank.creditquota.service;
 
 import com.bank.creditquota.dto.PageResult;
 import com.bank.creditquota.dto.QuotaRequestDTO;
+import com.bank.creditquota.dto.QuotaHierarchyDTO;
+import com.bank.creditquota.dto.QuotaHierarchyNodeDTO;
 import com.bank.creditquota.dto.QuotaResponseDTO;
 import com.bank.creditquota.entity.*;
 import java.math.BigDecimal;
@@ -351,4 +353,14 @@ public interface UnifiedCreditService {
      * 审批流程分页查询（可按状态、业务类型过滤）
      */
     PageResult<ApprovalProcess> pageApprovalProcesses(int pageNum, int pageSize, String status, String businessType);
+
+    /**
+     * 获取额度的多层管控层级视图（祖先链 + 子额度树 + 汇总指标）
+     */
+    QuotaHierarchyDTO getQuotaHierarchy(Long quotaId);
+
+    /**
+     * 获取客户名下全部额度的多层管控树
+     */
+    List<QuotaHierarchyNodeDTO> getCustomerQuotaHierarchy(String customerId);
 }

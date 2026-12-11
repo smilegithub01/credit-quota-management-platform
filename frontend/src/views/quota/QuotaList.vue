@@ -81,6 +81,8 @@
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
+                  <el-dropdown-item command="hierarchy">查看层级树</el-dropdown-item>
+                  <el-dropdown-item v-if="row.quotaLevel === 'GROUP'" command="distribute">集团额度分配</el-dropdown-item>
                   <el-dropdown-item command="adjust">{{ $t('message.quota.quotaAdjustment') }}</el-dropdown-item>
                   <el-dropdown-item command="occupy">{{ $t('message.quota.occupy') }}</el-dropdown-item>
                   <el-dropdown-item command="release">{{ $t('message.quota.release') }}</el-dropdown-item>
@@ -170,6 +172,9 @@
             </el-form-item>
           </el-col>
         </el-row>
+        <el-form-item label="父额度ID(可选)" prop="parentQuotaId">
+          <el-input-number v-model="quotaForm.parentQuotaId" :min="1" :controls="false" placeholder="关联上级额度ID（实现多层管控）" style="width: 100%" />
+        </el-form-item>
         <el-form-item label="额度管理员" prop="quotaManager">
           <el-input v-model="quotaForm.quotaManager" />
         </el-form-item>
@@ -193,8 +198,8 @@
         <el-form-item v-if="operationNeedsAmount" :label="$t('message.quota.adjustmentAmount')" prop="amount">
           <el-input-number v-model="operationForm.amount" :precision="2" :controls="false" style="width: 100%" />
         </el-form-item>
-        <el-form-item v-if="operationNeedsAmount" label="业务关联号" prop="referenceId">
-          <el-input v-model="operationForm.referenceId" placeholder="可选" />
+        <el-form-item v-if="operationNeedsAmount" :label="operationType === 'distribute' ? '目标子客户ID' : '业务关联号'" prop="referenceId">
+          <el-input v-model="operationForm.referenceId" :placeholder="operationType === 'distribute' ? '必填，集团成员客户编号' : '可选'" />
         </el-form-item>
         <el-form-item label="备注" prop="remarks">
           <el-input v-model="operationForm.remarks" type="textarea" :rows="2" placeholder="可选" />
@@ -204,6 +209,25 @@
         <el-button @click="operationVisible = false">{{ $t('message.common.cancel') }}</el-button>
         <el-button type="primary" :loading="operating" @click="handleOperationSubmit">{{ $t('message.common.confirm') }}</el-button>
       </template>
+    </el-dialog>
+
+    <!-- 额度层级树弹窗 -->
+    <el-dialog v-model="hierarchyVisible" title="多层额度管控层级树" width="660px" destroy-on-close>
+      <div v-if="hierarchyData">
+        <div style="margin-bottom: 10px; display: flex; gap: 10px; align-items: center">
+          <el-tag :type="hierarchyData.allocationMode === 'PRE_ALLOCATED' ? 'warning' : 'success'">
+            {{ hierarchyData.allocationMode === 'PRE_ALLOCATED' ? '预分配模式' : '共享上限模式' }}
+          </el-tag>
+          <span style="font-size: 13px; color: #475569">直接子额度合计: ¥{{ formatCurrency(hierarchyData.totalChildQuota) }}（有效 {{ hierarchyData.activeChildCount }} 笔）</span>
+        </div>
+        <el-tree v-if="hierarchyData.tree" :data="[hierarchyData.tree]" :props="{ label: 'quotaType', children: 'children' }" default-expand-all>
+          <template #default="{ data }">
+            <span style="font-size: 13px">
+              [{{ getQuotaLevelLabel(data.quotaLevel) }}] #{{ data.quotaId }} {{ data.customerName || data.customerId }} · {{ getQuotaTypeLabel(data.quotaType) }} · 总额 ¥{{ formatCurrency(data.totalQuota) }} / 可用 ¥{{ formatCurrency(data.availableQuota) }} ({{ data.quotaStatus }})
+            </span>
+          </template>
+        </el-tree>
+      </div>
     </el-dialog>
 
     <!-- 额度详情 -->
@@ -217,6 +241,7 @@
         <div class="detail-item"><span class="detail-label">冻结额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.frozenQuota) }}</span></div>
         <div class="detail-item"><span class="detail-label">可用额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.availableQuota) }}</span></div>
         <div class="detail-item"><span class="detail-label">额度层级</span><span class="detail-value">{{ getQuotaLevelLabel(detailRow.quotaLevel) }}</span></div>
+        <div class="detail-item"><span class="detail-label">父额度ID</span><span class="detail-value">{{ detailRow.parentQuotaId || '无(顶层)' }}</span></div>
         <div class="detail-item"><span class="detail-label">状态</span><span class="detail-value">{{ getStatusLabel(detailRow.quotaStatus) }}</span></div>
         <div class="detail-item"><span class="detail-label">生效日期</span><span class="detail-value">{{ formatDateTime(detailRow.effectiveDate) }}</span></div>
         <div class="detail-item"><span class="detail-label">到期日期</span><span class="detail-value">{{ formatDateTime(detailRow.expireDate) }}</span></div>
@@ -239,8 +264,11 @@ import {
   freezeQuota,
   unfreezeQuota,
   enableQuota,
-  disableQuota
+  disableQuota,
+  distributeGroupQuota,
+  getQuotaHierarchy
 } from '@/api/quota'
+import { getActiveProductQuotas } from '@/api/productQuota'
 import { exportCsv, formatDateTime } from '@/utils/export'
 
 const emptyQuotaForm = () => ({
@@ -253,6 +281,7 @@ const emptyQuotaForm = () => ({
   availableQuota: 0,
   currency: 'CNY',
   quotaLevel: 'CUSTOMER',
+  parentQuotaId: null,
   effectiveDate: '',
   expireDate: '',
   quotaStatus: 'ACTIVE',
@@ -268,7 +297,8 @@ const OPERATION_META = {
   freeze: { title: '冻结额度', needsAmount: true, tip: '冻结额度会从可用额度中划出，不可继续使用。' },
   unfreeze: { title: '解冻额度', needsAmount: true, tip: '解冻额度会将冻结金额恢复为可用额度。' },
   enable: { title: '启用额度', needsAmount: false, tip: '启用后额度状态变更为 ACTIVE。' },
-  disable: { title: '停用额度', needsAmount: false, tip: '停用后该额度不可继续占用。' }
+  disable: { title: '停用额度', needsAmount: false, tip: '停用后该额度不可继续占用，并级联停用下级子额度。' },
+  distribute: { title: '集团额度分配', needsAmount: true, tip: '向集团成员子客户分配额度，受单户最高分配比例与成员关系校验管控。' }
 }
 
 export default {
@@ -293,14 +323,28 @@ export default {
 
     const detailVisible = ref(false)
     const detailRow = ref(null)
+    const hierarchyVisible = ref(false)
+    const hierarchyData = ref(null)
 
-    const quotaTypeOptions = [
+    const quotaTypeOptions = ref([
       { value: 'CREDIT_LINE', label: '综合授信' },
       { value: 'TRADE_FINANCE', label: '贸易融资' },
       { value: 'WORKING_CAPITAL', label: '流动资金贷款' },
       { value: 'GUARANTEE_QUOTA', label: '担保额度' },
       { value: 'FIXED_ASSET_LOAN', label: '固定资产贷款' }
-    ]
+    ])
+
+    const loadProductOptions = async () => {
+      try {
+        const res = await getActiveProductQuotas()
+        const list = res.data || []
+        if (list.length > 0) {
+          quotaTypeOptions.value = list.map(p => ({ value: p.productCode, label: p.productName }))
+        }
+      } catch (e) {
+        // 降级使用默认产品选项
+      }
+    }
 
     const quotaStatusOptions = [
       { value: 'ACTIVE', label: '激活' },
@@ -419,9 +463,23 @@ export default {
       }
     }
 
+    const handleViewHierarchy = async (row) => {
+      try {
+        const res = await getQuotaHierarchy(row.quotaId)
+        hierarchyData.value = res.data || null
+        hierarchyVisible.value = true
+      } catch (error) {
+        // 错误提示由 request 拦截器统一处理
+      }
+    }
+
     const handleOperate = (row, operation) => {
       if (operation === 'delete') {
         handleDelete(row)
+        return
+      }
+      if (operation === 'hierarchy') {
+        handleViewHierarchy(row)
         return
       }
       if (!OPERATION_META[operation]) return
@@ -474,7 +532,8 @@ export default {
           freeze: freezeQuota,
           unfreeze: unfreezeQuota,
           enable: enableQuota,
-          disable: disableQuota
+          disable: disableQuota,
+          distribute: distributeGroupQuota
         }
         const response = await handlers[operationType.value](payload)
         const result = response.data || {}
@@ -524,7 +583,7 @@ export default {
     }
 
     const getQuotaTypeLabel = (type) => {
-      const option = quotaTypeOptions.find(item => item.value === type)
+      const option = quotaTypeOptions.value.find(item => item.value === type)
       return option ? option.label : (type || '-')
     }
 
@@ -554,6 +613,7 @@ export default {
     }
 
     onMounted(() => {
+      loadProductOptions()
       getQuotaListData()
     })
 
@@ -566,6 +626,9 @@ export default {
       pagination,
       detailVisible,
       detailRow,
+      hierarchyVisible,
+      hierarchyData,
+      operationType,
       quotaTypeOptions,
       quotaStatusOptions,
       quotaLevelOptions,
