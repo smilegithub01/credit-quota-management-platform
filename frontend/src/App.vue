@@ -36,6 +36,9 @@
             <el-menu-item index="/query">
               <el-icon><DataAnalysis /></el-icon><template #title>多维查询视图</template>
             </el-menu-item>
+            <el-menu-item index="/preflight">
+              <el-icon><Aim /></el-icon><template #title>业务前预检试算</template>
+            </el-menu-item>
             <el-menu-item index="/customer">
               <el-icon><User /></el-icon><template #title>客户管理</template>
             </el-menu-item>
@@ -111,6 +114,7 @@
             <el-menu-item index="/quota"><el-icon><Coin /></el-icon><template #title>额度管理</template></el-menu-item>
             <el-menu-item index="/quota/product-config"><el-icon><Setting /></el-icon><template #title>产品额度配置</template></el-menu-item>
             <el-menu-item index="/query"><el-icon><DataAnalysis /></el-icon><template #title>多维查询视图</template></el-menu-item>
+            <el-menu-item index="/preflight"><el-icon><Aim /></el-icon><template #title>业务前预检试算</template></el-menu-item>
             <el-menu-item index="/customer"><el-icon><User /></el-icon><template #title>客户管理</template></el-menu-item>
             <el-menu-item index="/approval">
               <el-icon><DocumentChecked /></el-icon>
@@ -203,6 +207,7 @@ const TITLES = {
   '/quota': '额度管理',
   '/quota/product-config': '产品额度配置',
   '/query': '多维查询视图',
+  '/preflight': '业务前预检试算',
   '/customer': '客户管理',
   '/risk': '风险总览',
   '/risk/monitor': '风险监控',

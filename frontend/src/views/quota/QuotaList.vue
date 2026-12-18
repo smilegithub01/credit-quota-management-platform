@@ -25,14 +25,14 @@
           </el-col>
           <el-col :xs="24" :sm="12" :md="6">
             <el-form-item :label="$t('message.quota.quotaType')">
-              <el-select v-model="searchForm.quotaType" :placeholder="$t('message.common.pleaseSelect')" clearable>
+              <el-select v-model="searchForm.quotaType" :placeholder="$t('message.common.pleaseSelect')" clearable style="width: 100%">
                 <el-option v-for="item in quotaTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :xs="24" :sm="12" :md="6">
             <el-form-item :label="$t('message.quota.quotaStatus')">
-              <el-select v-model="searchForm.quotaStatus" :placeholder="$t('message.common.pleaseSelect')" clearable>
+              <el-select v-model="searchForm.quotaStatus" :placeholder="$t('message.common.pleaseSelect')" clearable style="width: 100%">
                 <el-option v-for="item in quotaStatusOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>

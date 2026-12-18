@@ -17,6 +17,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -429,8 +431,8 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                     return response;
                 }
                 sharedAncestors = getSharedCeilingAncestorsToCascade(creditQuota);
-                for (CreditQuota ancestor : sharedAncestors) {
-                    RLock aLock = redissonClient.getLock("quota_occupy_id_" + ancestor.getQuotaId());
+                for (CreditQuota ancestor : sortByQuotaId(sharedAncestors)) {
+                    RLock aLock = redissonClient.getLock(buildQuotaIdLockKey(ancestor.getQuotaId()));
                     aLock.lock(30, TimeUnit.SECONDS);
                     ancestorLocks.add(aLock);
                 }
@@ -493,6 +495,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
         } catch (Exception e) {
             response.setSuccess(false);
+            markRollbackOnly();
             response.setMessage("额度占用失败: " + e.getMessage());
         } finally {
             for (int i = ancestorLocks.size() - 1; i >= 0; i--) {
@@ -594,6 +597,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
         } catch (Exception e) {
             response.setSuccess(false);
+            markRollbackOnly();
             response.setMessage("额度释放失败: " + e.getMessage());
         } finally {
             if (lock != null && lock.isHeldByCurrentThread()) {
@@ -731,6 +735,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
         } catch (Exception e) {
             response.setSuccess(false);
+            markRollbackOnly();
             response.setMessage("额度预占失败: " + e.getMessage());
         } finally {
             if (lock != null && lock.isHeldByCurrentThread()) {
@@ -827,6 +832,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
         } catch (Exception e) {
             response.setSuccess(false);
+            markRollbackOnly();
             response.setMessage("取消额度预占失败: " + e.getMessage());
         } finally {
             if (lock != null && lock.isHeldByCurrentThread()) {
@@ -898,6 +904,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
         } catch (Exception e) {
             response.setSuccess(false);
+            markRollbackOnly();
             response.setMessage("额度冻结失败: " + e.getMessage());
         } finally {
             if (lock != null && lock.isHeldByCurrentThread()) {
@@ -969,6 +976,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
         } catch (Exception e) {
             response.setSuccess(false);
+            markRollbackOnly();
             response.setMessage("额度解冻失败: " + e.getMessage());
         } finally {
             if (lock != null && lock.isHeldByCurrentThread()) {
@@ -1016,6 +1024,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
         } catch (Exception e) {
             response.setSuccess(false);
+            markRollbackOnly();
             response.setMessage("额度启用失败: " + e.getMessage());
         } finally {
             if (lock != null && lock.isHeldByCurrentThread()) {
@@ -1066,6 +1075,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
         } catch (Exception e) {
             response.setSuccess(false);
+            markRollbackOnly();
             response.setMessage("额度停用失败: " + e.getMessage());
         } finally {
             if (lock != null && lock.isHeldByCurrentThread()) {
@@ -1175,6 +1185,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
         } catch (Exception e) {
             response.setSuccess(false);
+            markRollbackOnly();
             response.setMessage("额度调整失败: " + e.getMessage());
         } finally {
             if (lock != null && lock.isHeldByCurrentThread()) {
@@ -1349,6 +1360,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
         } catch (Exception e) {
             response.setSuccess(false);
+            markRollbackOnly();
             response.setMessage("集团额度分配失败: " + e.getMessage());
         } finally {
             if (lock != null && lock.isHeldByCurrentThread()) {
@@ -2184,10 +2196,28 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     }
 
     private String buildLockKey(String prefix, QuotaRequestDTO request) {
+        // 统一按额度维度加锁，避免 occupy/release/preoccupy/freeze/adjust 等不同操作因前缀不同而并发冲突
         if (request.getQuotaId() != null) {
-            return prefix + "_id_" + request.getQuotaId();
+            return buildQuotaIdLockKey(request.getQuotaId());
         }
-        return prefix + "_" + request.getCustomerId() + "_" + request.getQuotaType();
+        return "quota_lock_" + request.getCustomerId() + "_" + request.getQuotaType();
+    }
+
+    private String buildQuotaIdLockKey(Long quotaId) {
+        return "quota_lock_id_" + quotaId;
+    }
+
+    private List<CreditQuota> sortByQuotaId(List<CreditQuota> quotas) {
+        List<CreditQuota> sorted = new java.util.ArrayList<>(quotas);
+        sorted.sort(java.util.Comparator.comparing(CreditQuota::getQuotaId,
+            java.util.Comparator.nullsLast(Long::compareTo)));
+        return sorted;
+    }
+
+    private void markRollbackOnly() {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+        }
     }
 
     private boolean isPreAllocatedQuota(CreditQuota quota) {

@@ -40,6 +40,11 @@ const routes = [
     component: () => import('../views/query/QuotaQueryView.vue')
   },
   {
+    path: '/preflight',
+    name: 'preflightCheck',
+    component: () => import('../views/preflight/PreflightCheck.vue')
+  },
+  {
     path: '/risk',
     name: 'risk',
     component: () => import('../views/risk/RiskList.vue')
