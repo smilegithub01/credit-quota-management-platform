@@ -117,7 +117,7 @@
             <el-table :data="recentLogs" style="width: 100%" empty-text="暂无操作记录" size="small">
               <el-table-column prop="operator" label="操作人" width="100" />
               <el-table-column label="操作内容" show-overflow-tooltip min-width="140">
-                <template #default="{ row }">{{ row.method }} {{ row.path }}</template>
+                <template #default="{ row }">{{ formatLogLabel(row) }}</template>
               </el-table-column>
               <el-table-column label="时间" width="150">
                 <template #default="{ row }">{{ formatDateTime(row.createdTime) }}</template>
@@ -141,13 +141,29 @@ import { getPostLoanSummary } from '@/api/postloan'
 import { getOperationLogList } from '@/api/system'
 import { formatDateTime } from '@/utils/export'
 
-const PALETTE = ['#224266', '#1f7a4d', '#a86413', '#6b5ca8', '#3d8a9c']
+const PALETTE = ['#2563EB', '#10B981', '#F59E0B', '#6366F1', '#0EA5E9']
 
 const CUSTOMER_TYPE_LABELS = {
   ENTERPRISE: '企业', INDIVIDUAL: '个人', FINANCIAL: '金融机构',
   GOVERNMENT: '政府机构', UNKNOWN: '其他'
 }
 const RISK_LEVEL_LABELS = { LOW: '低风险', MEDIUM: '中风险', HIGH: '高风险', CRITICAL: '危急风险' }
+
+function formatLogLabel(row) {
+  if (row && row.description) return row.description
+  const path = String((row && row.path) || '')
+  const method = String((row && row.method) || '').toUpperCase()
+  if (path.includes('preflight-check')) return '执行业务前预检试算'
+  if (path.includes('/occupy')) return '发起额度占用'
+  if (path.includes('/release')) return '执行额度释放'
+  if (path.includes('/freeze')) return '执行额度冻结'
+  if (path.includes('/product-quotas')) return method === 'GET' ? '查询产品额度配置' : '更新产品额度配置'
+  if (path.includes('/quotas')) return method === 'GET' ? '查询额度台账' : '变更授信额度'
+  if (path.includes('/customers')) return method === 'GET' ? '查询客户信息' : '维护客户档案'
+  if (path.includes('/approvals')) return '处理审批流程'
+  if (path.includes('/warnings') || path.includes('/risk')) return '风险监控与预警操作'
+  return `${method || 'OP'} 业务操作`
+}
 
 function formatMoney(value) {
   const num = Number(value || 0)
@@ -165,9 +181,9 @@ export default {
     const monitoringIndexCount = ref(0)
     const stats = ref([
       { value: '-', label: '客户总数', icon: 'User', cls: 'blue', hint: '实时统计' },
-      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '实时统计' },
-      { value: '-', label: '待审批', icon: 'Document', cls: 'amber', hint: '进行中的审批流程' },
-      { value: '-', label: '风险预警', icon: 'Warning', cls: 'red', hint: '未处理 / 处理中' }
+      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '全行核定总量' },
+      { value: '-', label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '实时占用余额' },
+      { value: '-', label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '剩余可动用金额' }
     ])
     const recentLogs = ref([])
     const range = ref([])
@@ -195,7 +211,7 @@ export default {
       })
       riskDistributionChart = echarts.init(document.getElementById('risk-distribution-chart'))
       riskDistributionChart.setOption({
-        color: ['#1f7a4d', '#a86413', '#b3261e', '#6b5ca8'],
+        color: ['#10B981', '#F59E0B', '#EF4444', '#6366F1'],
         tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
         legend: { orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 9, itemHeight: 9, textStyle: { fontSize: 11, color: '#5c6b7f' } },
         series: [{ name: '风险等级', type: 'pie', radius: ['42%', '62%'], center: ['50%', '44%'],
@@ -206,7 +222,7 @@ export default {
         color: PALETTE,
         tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
         grid: { left: '3%', right: '10%', bottom: '3%', top: '6%', containLabel: true },
-        xAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef1f5', type: 'dashed' } } },
+        xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#eef1f5', type: 'dashed' } } },
         yAxis: { type: 'category', data: [], axisLine: { show: false }, axisTick: { show: false } },
         series: [{ name: '客户数量', type: 'bar', barWidth: 14, itemStyle: { borderRadius: [0, 3, 3, 0] },
           label: { show: true, position: 'right', color: '#5c6b7f' }, data: [] }]
@@ -217,11 +233,15 @@ export default {
       const response = await getDashboardSummary()
       const data = response.data || {}
       summary.value = data
+      const totalQ = Number(data.totalQuota || 0)
+      const usedQ = Number(data.usedQuota || 0)
+      const availQ = data.availableQuota !== undefined ? Number(data.availableQuota) : Math.max(0, totalQ - usedQ)
+      const ratioPct = totalQ > 0 ? ((usedQ / totalQ) * 100).toFixed(1) + '%' : '0.0%'
       stats.value = [
         { value: String(data.customerCount ?? 0), label: '客户总数', icon: 'User', cls: 'blue', hint: '实时统计' },
-        { value: formatMoney(data.totalQuota), label: '授信总额', icon: 'Coin', cls: 'green', hint: '已用 ' + formatMoney(data.usedQuota) },
-        { value: String(data.pendingApprovals ?? 0), label: '待审批', icon: 'Document', cls: 'amber', hint: '进行中的审批流程' },
-        { value: String(data.unhandledWarnings ?? 0), label: '风险预警', icon: 'Warning', cls: 'red', hint: '未处理 / 处理中' }
+        { value: formatMoney(totalQ), label: '授信总额', icon: 'Coin', cls: 'green', hint: '全行核定总量' },
+        { value: formatMoney(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '整体使用率 ' + ratioPct },
+        { value: formatMoney(availQ), label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '剩余可动用金额' }
       ]
     }
     const loadQuotaTrend = async () => {
@@ -278,7 +298,7 @@ export default {
       window.removeEventListener('resize', resizeCharts)
       quotaTrendChart?.dispose(); riskDistributionChart?.dispose(); customerTypeChart?.dispose()
     })
-    return { stats, summary, postloan, recentLogs, range, today, greeting, username, isAdmin, formatDateTime }
+    return { stats, summary, postloan, recentLogs, range, today, greeting, username, isAdmin, formatDateTime, formatLogLabel }
   }
 }
 </script>
