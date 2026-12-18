@@ -4,28 +4,35 @@
       <!-- 登录页：裸页，不带导航 -->
       <router-view v-if="isLoginPage" />
 
-      <!-- 业务页：侧边栏 + 顶栏 + 内容区 -->
+      <!-- 业务页：现代浅色顶栏 + 轻盈白底侧栏 + 内容区 -->
       <el-container v-else class="layout">
         <!-- 桌面侧栏 -->
-        <el-aside v-if="!isMobile" :width="collapsed ? '64px' : '232px'" class="sidebar">
-          <div class="sidebar-logo" :class="{ 'is-collapsed': collapsed }">
-            <span class="logo-mark">信</span>
+        <el-aside v-if="!isMobile" :width="collapsed ? '68px' : '228px'" class="sidebar">
+          <div class="sidebar-logo" :class="{ 'is-collapsed': collapsed }" @click="$router.push('/dashboard')">
+            <span class="logo-mark">
+              <el-icon><DataLine /></el-icon>
+            </span>
             <span v-if="!collapsed" class="logo-text">
-              <b>信贷额度管控</b>
-              <small>CREDIT QUOTA CONTROL</small>
+              <b>信贷额度 AI 工作台</b>
+              <small>CREDIT QUOTA WORKBENCH</small>
             </span>
           </div>
+
           <el-menu
             :default-active="activeMenu"
             :collapse="collapsed"
             :collapse-transition="false"
             background-color="transparent"
-            text-color="#b9c7d8"
-            active-text-color="#ffffff"
+            text-color="#475569"
+            active-text-color="#2563EB"
             router
           >
+            <div class="menu-section" v-if="!collapsed"><span>业务办理</span></div>
             <el-menu-item index="/dashboard">
               <el-icon><Odometer /></el-icon><template #title>工作台</template>
+            </el-menu-item>
+            <el-menu-item index="/preflight">
+              <el-icon><Aim /></el-icon><template #title>业务前预检试算</template>
             </el-menu-item>
             <el-menu-item index="/quota">
               <el-icon><Coin /></el-icon><template #title>额度管理</template>
@@ -36,16 +43,14 @@
             <el-menu-item index="/query">
               <el-icon><DataAnalysis /></el-icon><template #title>多维查询视图</template>
             </el-menu-item>
-            <el-menu-item index="/preflight">
-              <el-icon><Aim /></el-icon><template #title>业务前预检试算</template>
-            </el-menu-item>
             <el-menu-item index="/customer">
               <el-icon><User /></el-icon><template #title>客户管理</template>
             </el-menu-item>
             <el-menu-item index="/approval">
               <el-icon><DocumentChecked /></el-icon>
+              <span v-if="collapsed && pendingApprovals" class="collapsed-dot"></span>
               <template #title>
-                审批流程
+                <span>审批流程</span>
                 <span v-if="pendingApprovals" class="menu-badge">{{ pendingApprovals }}</span>
               </template>
             </el-menu-item>
@@ -67,19 +72,15 @@
               <el-icon><Stamp /></el-icon><template #title>额度年审</template>
             </el-menu-item>
 
-            <div class="menu-section" v-if="!collapsed"><span>报表中心</span></div>
-            <el-menu-item index="/demo">
-              <el-icon><DataBoard /></el-icon><template #title>演示数据</template>
-            </el-menu-item>
-
             <div class="menu-section" v-if="!collapsed"><span>风险监控</span></div>
             <el-menu-item index="/risk/monitor">
               <el-icon><Monitor /></el-icon><template #title>风险监控</template>
             </el-menu-item>
             <el-menu-item index="/risk/warning">
               <el-icon><Warning /></el-icon>
+              <span v-if="collapsed && unhandledWarnings" class="collapsed-dot collapsed-dot--danger"></span>
               <template #title>
-                风险预警
+                <span>风险预警</span>
                 <span v-if="unhandledWarnings" class="menu-badge menu-badge--danger">{{ unhandledWarnings }}</span>
               </template>
             </el-menu-item>
@@ -87,8 +88,13 @@
               <el-icon><DataAnalysis /></el-icon><template #title>风险总览</template>
             </el-menu-item>
 
+            <div class="menu-section" v-if="!collapsed"><span>报表与工具</span></div>
+            <el-menu-item index="/demo">
+              <el-icon><DataBoard /></el-icon><template #title>演示数据</template>
+            </el-menu-item>
+
             <template v-if="isAdmin">
-              <div class="menu-section" v-if="!collapsed"><span>系统</span></div>
+              <div class="menu-section" v-if="!collapsed"><span>系统管理</span></div>
               <el-menu-item index="/system/user"><el-icon><UserFilled /></el-icon><template #title>用户管理</template></el-menu-item>
               <el-menu-item index="/system/role"><el-icon><Key /></el-icon><template #title>角色管理</template></el-menu-item>
               <el-menu-item index="/system/config"><el-icon><Setting /></el-icon><template #title>系统配置</template></el-menu-item>
@@ -97,24 +103,25 @@
           </el-menu>
 
           <div class="sidebar-foot" v-if="!collapsed">
-            <span class="status-dot"></span> 系统运行正常
-            <span class="version">v2.0</span>
+            <span class="status-dot"></span>
+            <span>服务运行正常</span>
+            <span class="version">v2.1</span>
           </div>
         </el-aside>
 
         <!-- 手机端抽屉 -->
-        <el-drawer v-model="drawerVisible" direction="ltr" size="268px" :with-header="false" class="mobile-drawer">
+        <el-drawer v-model="drawerVisible" direction="ltr" size="264px" :with-header="false" class="mobile-drawer">
           <div class="sidebar-logo">
-            <span class="logo-mark">信</span>
-            <span class="logo-text"><b>信贷额度管控</b><small>CREDIT QUOTA CONTROL</small></span>
+            <span class="logo-mark"><el-icon><DataLine /></el-icon></span>
+            <span class="logo-text"><b>信贷额度 AI 工作台</b><small>CREDIT QUOTA WORKBENCH</small></span>
           </div>
-          <el-menu :default-active="activeMenu" background-color="transparent" text-color="#b9c7d8"
-            active-text-color="#ffffff" router @select="drawerVisible = false">
+          <el-menu :default-active="activeMenu" background-color="transparent" text-color="#475569"
+            active-text-color="#2563EB" router @select="drawerVisible = false">
             <el-menu-item index="/dashboard"><el-icon><Odometer /></el-icon><template #title>工作台</template></el-menu-item>
+            <el-menu-item index="/preflight"><el-icon><Aim /></el-icon><template #title>业务前预检试算</template></el-menu-item>
             <el-menu-item index="/quota"><el-icon><Coin /></el-icon><template #title>额度管理</template></el-menu-item>
             <el-menu-item index="/quota/product-config"><el-icon><Setting /></el-icon><template #title>产品额度配置</template></el-menu-item>
             <el-menu-item index="/query"><el-icon><DataAnalysis /></el-icon><template #title>多维查询视图</template></el-menu-item>
-            <el-menu-item index="/preflight"><el-icon><Aim /></el-icon><template #title>业务前预检试算</template></el-menu-item>
             <el-menu-item index="/customer"><el-icon><User /></el-icon><template #title>客户管理</template></el-menu-item>
             <el-menu-item index="/approval">
               <el-icon><DocumentChecked /></el-icon>
@@ -126,8 +133,6 @@
             <el-menu-item index="/postloan/classification"><el-icon><Histogram /></el-icon><template #title>五级分类</template></el-menu-item>
             <el-menu-item index="/postloan/overdue"><el-icon><AlarmClock /></el-icon><template #title>逾期催收</template></el-menu-item>
             <el-menu-item index="/postloan/review"><el-icon><Stamp /></el-icon><template #title>额度年审</template></el-menu-item>
-            <div class="menu-section"><span>报表中心</span></div>
-            <el-menu-item index="/demo"><el-icon><DataBoard /></el-icon><template #title>演示数据</template></el-menu-item>
             <div class="menu-section"><span>风险监控</span></div>
             <el-menu-item index="/risk/monitor"><el-icon><Monitor /></el-icon><template #title>风险监控</template></el-menu-item>
             <el-menu-item index="/risk/warning">
@@ -135,8 +140,10 @@
               <template #title>风险预警<span v-if="unhandledWarnings" class="menu-badge menu-badge--danger">{{ unhandledWarnings }}</span></template>
             </el-menu-item>
             <el-menu-item index="/risk"><el-icon><DataAnalysis /></el-icon><template #title>风险总览</template></el-menu-item>
+            <div class="menu-section"><span>报表与工具</span></div>
+            <el-menu-item index="/demo"><el-icon><DataBoard /></el-icon><template #title>演示数据</template></el-menu-item>
             <template v-if="isAdmin">
-              <div class="menu-section"><span>系统</span></div>
+              <div class="menu-section"><span>系统管理</span></div>
               <el-menu-item index="/system/user"><el-icon><UserFilled /></el-icon><template #title>用户管理</template></el-menu-item>
               <el-menu-item index="/system/role"><el-icon><Key /></el-icon><template #title>角色管理</template></el-menu-item>
               <el-menu-item index="/system/config"><el-icon><Setting /></el-icon><template #title>系统配置</template></el-menu-item>
@@ -151,33 +158,56 @@
               <button class="icon-btn" @click="onMenuButton" :aria-label="isMobile ? '打开菜单' : '折叠菜单'">
                 <el-icon><Fold v-if="!collapsed && !isMobile" /><Expand v-else-if="!isMobile" /><Menu v-else /></el-icon>
               </button>
-              <div class="topbar-divider"></div>
               <div class="crumbs">
-                <span class="crumbs-root">管控平台</span>
-                <el-icon class="crumbs-arrow"><Right /></el-icon>
+                <span class="crumbs-root">{{ pageSection }}</span>
+                <span class="crumbs-sep">/</span>
                 <span class="crumbs-current">{{ pageTitle }}</span>
               </div>
             </div>
+
+            <!-- 岗位视角切换胶囊（仅切换视图焦点，不破坏真实权限校验） -->
+            <div class="role-switcher" v-if="!isMobile">
+              <button
+                v-for="item in roleViews"
+                :key="item.key"
+                type="button"
+                class="role-pill"
+                :class="{ 'is-active': activeRoleView === item.key }"
+                @click="switchRoleView(item)"
+              >
+                {{ item.label }}
+              </button>
+            </div>
+
             <div class="topbar-right">
+              <button class="search-hint" v-if="!isMobile" @click="$router.push('/query')">
+                <el-icon><Search /></el-icon>
+                <span>快速查询</span>
+              </button>
               <el-tooltip content="风险预警" placement="bottom">
                 <button class="icon-btn notify" @click="$router.push('/risk/warning')" aria-label="风险预警">
                   <el-icon><Bell /></el-icon>
-                  <span v-if="unhandledWarnings" class="notify-dot"></span>
+                  <span v-if="totalBadgeCount" class="notify-badge">{{ totalBadgeCount > 99 ? '99+' : totalBadgeCount }}</span>
+                </button>
+              </el-tooltip>
+              <el-tooltip v-if="isAdmin" content="产品额度配置" placement="bottom">
+                <button class="icon-btn" @click="$router.push('/quota/product-config')" aria-label="产品额度配置">
+                  <el-icon><Setting /></el-icon>
                 </button>
               </el-tooltip>
               <div class="topbar-divider"></div>
               <el-dropdown @command="handleCommand" trigger="click">
                 <span class="user-chip">
                   <el-avatar :size="30" class="user-avatar">{{ userInitial }}</el-avatar>
-                  <span class="user-meta">
-                    <b>{{ username }}</b>
-                    <small>{{ isAdmin ? '系统管理员' : '业务专员' }}</small>
-                  </span>
+                  <span class="user-single-line">{{ userDisplayLabel }}</span>
                   <el-icon class="user-caret"><ArrowDown /></el-icon>
                 </span>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item command="logout">
+                    <el-dropdown-item command="preflight">
+                      <el-icon><Aim /></el-icon>业务前预检试算
+                    </el-dropdown-item>
+                    <el-dropdown-item command="logout" divided>
                       <el-icon><SwitchButton /></el-icon>退出登录
                     </el-dropdown-item>
                   </el-dropdown-menu>
@@ -185,6 +215,7 @@
               </el-dropdown>
             </div>
           </el-header>
+
           <el-main class="content">
             <router-view />
           </el-main>
@@ -204,10 +235,10 @@ import { getDashboardSummary } from '@/api/dashboard'
 
 const TITLES = {
   '/dashboard': '工作台',
+  '/preflight': '事前试算与规则预检',
   '/quota': '额度管理',
   '/quota/product-config': '产品额度配置',
   '/query': '多维查询视图',
-  '/preflight': '业务前预检试算',
   '/customer': '客户管理',
   '/risk': '风险总览',
   '/risk/monitor': '风险监控',
@@ -225,6 +256,29 @@ const TITLES = {
   '/system/logs': '操作日志'
 }
 
+const SECTIONS = {
+  '/dashboard': '业务办理',
+  '/preflight': '业务办理',
+  '/quota': '业务办理',
+  '/quota/product-config': '业务办理',
+  '/query': '业务办理',
+  '/customer': '业务办理',
+  '/approval': '业务办理',
+  '/postloan/collateral': '贷后管理',
+  '/postloan/inspection': '贷后管理',
+  '/postloan/classification': '贷后管理',
+  '/postloan/overdue': '贷后管理',
+  '/postloan/review': '贷后管理',
+  '/risk': '风险监控',
+  '/risk/monitor': '风险监控',
+  '/risk/warning': '风险监控',
+  '/demo': '报表与工具',
+  '/system/user': '系统管理',
+  '/system/role': '系统管理',
+  '/system/config': '系统管理',
+  '/system/logs': '系统管理'
+}
+
 export default {
   name: 'App',
   setup() {
@@ -236,7 +290,20 @@ export default {
     const isMobile = ref(false)
     const pendingApprovals = ref(0)
     const unhandledWarnings = ref(0)
+    const activeRoleView = ref('handler')
     let mediaQuery = null
+
+    const roleViews = computed(() => {
+      const base = [
+        { key: 'handler', label: '经办岗', target: '/preflight' },
+        { key: 'approver', label: '审批岗', target: '/approval' },
+        { key: 'risk', label: '风控岗', target: '/risk/monitor' }
+      ]
+      if (isAdmin.value) {
+        base.push({ key: 'admin', label: '管理员', target: '/quota/product-config' })
+      }
+      return base
+    })
 
     const updateIsMobile = () => {
       isMobile.value = mediaQuery ? mediaQuery.matches : window.innerWidth < 768
@@ -244,7 +311,6 @@ export default {
     }
 
     const loadBadges = async () => {
-      // 未登录（含登录页）不发请求，避免无效 401 触发跨域噪声
       if (!localStorage.getItem('token')) return
       try {
         const res = await getDashboardSummary()
@@ -252,6 +318,20 @@ export default {
         pendingApprovals.value = Number(data.pendingApprovals || 0)
         unhandledWarnings.value = Number(data.unhandledWarnings || 0)
       } catch (e) { /* 角标非关键，失败静默 */ }
+    }
+
+    const syncRoleViewFromRoute = (path) => {
+      if (path.startsWith('/approval')) activeRoleView.value = 'approver'
+      else if (path.startsWith('/risk')) activeRoleView.value = 'risk'
+      else if (path.startsWith('/system') || path === '/quota/product-config') activeRoleView.value = 'admin'
+      else activeRoleView.value = 'handler'
+    }
+
+    const switchRoleView = (item) => {
+      activeRoleView.value = item.key
+      if (route.path !== item.target) {
+        router.push(item.target)
+      }
     }
 
     onMounted(() => {
@@ -262,6 +342,7 @@ export default {
       if (localStorage.getItem('token') && (!store.state.user.roles || store.state.user.roles.length === 0)) {
         store.dispatch('fetchCurrentUser')
       }
+      syncRoleViewFromRoute(route.path)
       loadBadges()
     })
     onUnmounted(() => {
@@ -271,120 +352,205 @@ export default {
     })
 
     const isLoginPage = computed(() => route.path === '/login')
-    // 登录成功后（离开登录页）补拉一次角标，避免登录后角标为空直到刷新
     watch(isLoginPage, (login) => { if (!login && localStorage.getItem('token')) loadBadges() })
+    watch(() => route.path, syncRoleViewFromRoute)
+
     const isAdmin = computed(() => store.getters.isAdmin)
     const activeMenu = computed(() => route.path)
     const pageTitle = computed(() => TITLES[route.path] || '工作台')
-    const username = computed(() => store.state.user?.realName || store.state.user?.username || '管理员')
-    const userInitial = computed(() => (username.value || '管').slice(0, 1))
+    const pageSection = computed(() => SECTIONS[route.path] || '业务办理')
+    const username = computed(() => store.state.user?.realName || store.state.user?.username || '用户')
+    const roleTag = computed(() => (isAdmin.value ? '管理员' : '经办岗'))
+    // Avoid duplicated labels like "系统管理员（系统管理员）"
+    const userDisplayLabel = computed(() => {
+      const name = username.value
+      const tag = roleTag.value
+      if (name.includes(tag) || (isAdmin.value && name.includes('管理员'))) return name
+      return `${name}（${tag}）`
+    })
+    const userInitial = computed(() => (username.value || '用').slice(0, 1))
+    const totalBadgeCount = computed(() => unhandledWarnings.value + pendingApprovals.value)
+
     const onMenuButton = () => {
       if (isMobile.value) drawerVisible.value = true
       else collapsed.value = !collapsed.value
     }
     const handleCommand = (command) => {
-      if (command === 'logout') {
+      if (command === 'preflight') {
+        router.push('/preflight')
+      } else if (command === 'logout') {
         store.dispatch('logout')
         ElMessage.success('已退出登录')
         router.push('/login')
       }
     }
+
     return {
-      zhCn, collapsed, drawerVisible, isMobile, isLoginPage, isAdmin, activeMenu,
-      pageTitle, username, userInitial, onMenuButton, handleCommand,
-      pendingApprovals, unhandledWarnings
+      zhCn,
+      collapsed,
+      drawerVisible,
+      isMobile,
+      isLoginPage,
+      isAdmin,
+      activeMenu,
+      pageTitle,
+      pageSection,
+      userDisplayLabel,
+      userInitial,
+      onMenuButton,
+      handleCommand,
+      pendingApprovals,
+      unhandledWarnings,
+      totalBadgeCount,
+      roleViews,
+      activeRoleView,
+      switchRoleView
     }
   }
 }
 </script>
 
 <style lang="scss" scoped>
-#app { height: 100vh; color: var(--ld-ink-900); }
-.layout { height: 100vh; }
+#app { height: 100vh; color: #0f172a; }
+.layout { height: 100vh; background: #f5f7fa; }
 
-// ── 侧栏 ──────────────────────────────────────────────────
+/* ── 轻盈白底侧栏 ─────────────────────────────────────────── */
 .sidebar {
-  background: linear-gradient(180deg, #14283f 0%, #112238 100%);
-  border-right: 1px solid rgba(255, 255, 255, 0.05);
+  background: #ffffff;
+  border-right: 1px solid #e2e8f0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  transition: width 180ms ease;
+
   :deep(.el-menu) {
     border-right: none;
     flex: 1;
-    padding: 8px 8px 0;
+    padding: 8px 10px 12px;
     overflow-y: auto;
     background: transparent;
   }
+
   :deep(.el-menu-item) {
-    height: 42px;
-    line-height: 42px;
+    height: 38px;
+    line-height: 38px;
     margin: 2px 0;
-    border-radius: 5px;
+    border-radius: 8px;
     font-size: 13.5px;
-    .el-icon { font-size: 17px; margin-right: 10px; }
-    &:hover { background: rgba(255, 255, 255, 0.06) !important; }
+    font-weight: 500;
+    color: #475569;
+    position: relative;
+
+    .el-icon {
+      font-size: 16px;
+      margin-right: 10px;
+      color: #64748b;
+    }
+
+    &:hover {
+      background: #f8fafc !important;
+      color: #0f172a !important;
+      .el-icon { color: #334155; }
+    }
+
     &.is-active {
-      background: rgba(255, 255, 255, 0.11) !important;
-      color: #fff !important;
-      position: relative;
-      &::before {
-        content: ''; position: absolute; left: 0; top: 10px; bottom: 10px;
-        width: 3px; border-radius: 0 3px 3px 0; background: #7fb0e8;
-      }
+      background: #eff6ff !important;
+      color: #2563eb !important;
+      font-weight: 600;
+      .el-icon { color: #2563eb; }
     }
   }
 }
 
 .sidebar-logo {
-  height: 60px;
+  height: 56px;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 0 18px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  color: #fff;
+  gap: 10px;
+  padding: 0 16px;
+  border-bottom: 1px solid #f1f5f9;
+  cursor: pointer;
   white-space: nowrap;
-  &.is-collapsed { padding: 0 15px; }
+
+  &.is-collapsed {
+    justify-content: center;
+    padding: 0;
+  }
+
   .logo-mark {
     flex: none;
-    width: 32px; height: 32px;
-    border-radius: 6px;
-    background: linear-gradient(135deg, #e8eff7 0%, #c6d8ec 100%);
-    color: var(--ld-brand-900);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 17px; font-weight: 700;
-    font-family: 'STSong', 'SimSun', serif;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: #2563eb;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
   }
-  .logo-text { display: flex; flex-direction: column; line-height: 1.15; }
-  .logo-text b { font-size: 14px; font-weight: 600; letter-spacing: 0.5px; }
-  .logo-text small { font-size: 8px; letter-spacing: 1.2px; color: #8fa6c0; margin-top: 3px; }
+
+  .logo-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+  }
+  .logo-text b {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.01em;
+  }
+  .logo-text small {
+    font-size: 8.5px;
+    letter-spacing: 0.9px;
+    color: #94a3b8;
+    margin-top: 2px;
+  }
 }
 
 .menu-section {
-  padding: 16px 12px 6px;
-  font-size: 10px;
-  letter-spacing: 1.5px;
-  color: #6f86a2;
-  text-transform: uppercase;
+  padding: 14px 10px 4px;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  color: #94a3b8;
   font-weight: 600;
 }
 
 .menu-badge {
-  display: inline-block;
-  min-width: 17px;
-  height: 17px;
-  line-height: 17px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
   padding: 0 5px;
-  margin-left: 8px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
-  font-size: 10px;
-  text-align: center;
+  margin-left: auto;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  &--danger { background: #b3261e; }
+
+  &--danger {
+    background: #fef2f2;
+    color: #dc2626;
+  }
+}
+
+.collapsed-dot {
+  position: absolute;
+  top: 7px;
+  right: 10px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 1.5px solid #ffffff;
+
+  &--danger { background: #dc2626; }
 }
 
 .sidebar-foot {
@@ -393,83 +559,202 @@ export default {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 0 18px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  font-size: 11px;
-  color: #8fa6c0;
-  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #4fc98a; box-shadow: 0 0 0 3px rgba(79, 201, 138, 0.15); }
-  .version { margin-left: auto; color: #5f7691; }
+  padding: 0 16px;
+  border-top: 1px solid #f1f5f9;
+  font-size: 11.5px;
+  color: #64748b;
+
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+  }
+  .version { margin-left: auto; color: #94a3b8; }
 }
 
 :deep(.mobile-drawer) {
-  .el-drawer__body { padding: 0; background: linear-gradient(180deg, #14283f 0%, #112238 100%); }
-  .el-menu { border-right: none; padding: 8px; background: transparent; }
+  .el-drawer__body { padding: 0; background: #ffffff; }
+  .el-menu { border-right: none; padding: 8px 10px; background: transparent; }
   .el-menu-item {
-    height: 44px; line-height: 44px; margin: 2px 0; border-radius: 5px; font-size: 14px;
-    &.is-active { background: rgba(255, 255, 255, 0.11) !important; color: #fff !important; }
+    height: 42px;
+    line-height: 42px;
+    margin: 2px 0;
+    border-radius: 8px;
+    font-size: 14px;
+    &.is-active { background: #eff6ff !important; color: #2563eb !important; font-weight: 600; }
   }
 }
 
-// ── 主区 ──────────────────────────────────────────────────
+/* ── 主区与 56px 顶栏 ─────────────────────────────────────── */
 .main { min-width: 0; }
+
 .topbar {
-  height: 60px;
-  background: var(--ld-paper-0);
-  border-bottom: 1px solid var(--ld-paper-200);
+  height: 56px !important;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 0 20px;
-  .topbar-left, .topbar-right { display: flex; align-items: center; gap: 12px; }
-  .topbar-divider { width: 1px; height: 20px; background: var(--ld-paper-200); }
+
+  .topbar-left,
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .topbar-divider {
+    width: 1px;
+    height: 18px;
+    background: #e2e8f0;
+  }
 }
 
 .icon-btn {
   position: relative;
-  width: 34px; height: 34px;
-  display: inline-flex; align-items: center; justify-content: center;
-  border: none; border-radius: 5px;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 8px;
   background: transparent;
-  color: var(--ld-ink-500);
-  font-size: 18px;
+  color: #64748b;
+  font-size: 17px;
   cursor: pointer;
   transition: background 140ms ease, color 140ms ease;
-  &:hover { background: var(--ld-paper-100); color: var(--ld-brand-700); }
-  &:focus-visible { outline: 2px solid var(--ld-brand-500); outline-offset: 2px; }
-  &.notify .notify-dot {
-    position: absolute; top: 5px; right: 5px;
-    width: 7px; height: 7px; border-radius: 50%;
-    background: var(--ld-danger);
-    border: 1.5px solid var(--ld-paper-0);
-  }
+
+  &:hover { background: #f1f5f9; color: #0f172a; }
+  &:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+}
+
+.notify-badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  border: 1.5px solid #ffffff;
+  font-variant-numeric: tabular-nums;
 }
 
 .crumbs {
-  display: flex; align-items: center; gap: 8px; font-size: 13px;
-  .crumbs-root { color: var(--ld-ink-500); }
-  .crumbs-arrow { color: var(--ld-ink-400); font-size: 11px; }
-  .crumbs-current { color: var(--ld-ink-900); font-weight: 600; }
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  .crumbs-root { color: #64748b; }
+  .crumbs-sep { color: #cbd5e1; }
+  .crumbs-current { color: #0f172a; font-weight: 600; }
+}
+
+/* 岗位视角切换胶囊 */
+.role-switcher {
+  display: inline-flex;
+  align-items: center;
+  background: #f1f5f9;
+  padding: 3px;
+  border-radius: 8px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.role-pill {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 140ms ease;
+  white-space: nowrap;
+
+  &:hover { color: #0f172a; }
+  &.is-active {
+    background: #2563eb;
+    color: #ffffff;
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25);
+  }
+}
+
+.search-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all 140ms ease;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+  }
 }
 
 .user-chip {
-  display: flex; align-items: center; gap: 9px; cursor: pointer;
-  padding: 4px 6px; border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 3px 8px 3px 3px;
+  border-radius: 999px;
   transition: background 140ms ease;
-  &:hover { background: var(--ld-paper-100); }
-  .user-avatar { background: var(--ld-brand-700); color: #fff; font-size: 13px; font-weight: 600; }
-  .user-meta { display: flex; flex-direction: column; line-height: 1.2; }
-  .user-meta b { font-size: 13px; font-weight: 600; color: var(--ld-ink-900); }
-  .user-meta small { font-size: 10px; color: var(--ld-ink-500); margin-top: 2px; }
-  .user-caret { font-size: 11px; color: var(--ld-ink-400); margin-left: 2px; }
+  white-space: nowrap;
+
+  &:hover { background: #f1f5f9; }
+  .user-avatar {
+    background: #eff6ff;
+    color: #2563eb;
+    font-size: 12.5px;
+    font-weight: 700;
+    border: 1px solid #bfdbfe;
+  }
+  .user-single-line {
+    font-size: 13px;
+    font-weight: 600;
+    color: #0f172a;
+  }
+  .user-caret {
+    font-size: 11px;
+    color: #94a3b8;
+  }
 }
 
-.content { background: var(--ld-paper-50); padding: 22px 24px 32px; }
+.content {
+  background: #f5f7fa;
+  padding: 20px 24px 28px;
+  overflow-y: auto;
+}
 
 @media (max-width: 767px) {
   .topbar { padding: 0 12px; }
   .crumbs { display: none; }
-  .topbar-left .topbar-divider { display: none; }
-  .user-meta, .user-caret { display: none; }
   .content { padding: 14px 12px 24px; }
 }
 </style>
