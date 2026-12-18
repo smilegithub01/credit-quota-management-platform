@@ -152,3 +152,12 @@ export function getGroupMemberQuotas(groupId) {
     method: 'get'
   })
 }
+
+// 业务前试算与规则预检（无副作用 Dry-run）
+export function preflightCheck(data) {
+  return request({
+    url: '/quotas/preflight-check',
+    method: 'post',
+    data
+  })
+}

@@ -145,12 +145,26 @@ public class DataViewService {
         result.put("groupRelations", relations);
 
         // ---- 汇总 ----
+        BigDecimal totalQuotaSum = BigDecimal.ZERO;
+        BigDecimal usedQuotaSum = BigDecimal.ZERO;
+        BigDecimal availableQuotaSum = BigDecimal.ZERO;
+        BigDecimal frozenQuotaSum = BigDecimal.ZERO;
+        for (Map<String, Object> qRow : quotaRows) {
+            totalQuotaSum = ReportMetrics.add(totalQuotaSum, (BigDecimal) qRow.get("totalQuota"));
+            usedQuotaSum = ReportMetrics.add(usedQuotaSum, (BigDecimal) qRow.get("usedQuota"));
+            availableQuotaSum = ReportMetrics.add(availableQuotaSum, (BigDecimal) qRow.get("availableQuota"));
+            frozenQuotaSum = ReportMetrics.add(frozenQuotaSum, (BigDecimal) qRow.get("frozenQuota"));
+        }
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("customerCount", customerRows.size());
         summary.put("approvalCount", approvalRows.size());
         summary.put("quotaCount", quotaRows.size());
         summary.put("usageDetailCount", quotaUsageDetailMapper.countAll());
         summary.put("groupCount", quotaLevels.getOrDefault("GROUP", Collections.emptyList()).size());
+        summary.put("totalQuota", totalQuotaSum);
+        summary.put("usedQuota", usedQuotaSum);
+        summary.put("availableQuota", availableQuotaSum);
+        summary.put("frozenQuota", frozenQuotaSum);
         result.put("summary", summary);
 
         return result;
