@@ -37,6 +37,15 @@
         <template v-else>
           <span class="cp-ai-avatar"><el-icon><MagicStick /></el-icon></span>
           <div class="cp-ai-body">
+            <div v-if="msg.source" class="cp-source-row">
+              <span
+                class="cp-source-badge"
+                :class="msg.source === 'llm' ? 'is-llm' : 'is-template'"
+              >
+                {{ msg.source === 'llm' ? 'AI 解读' : '规则模板' }}
+              </span>
+              <span v-if="msg.truncated" class="cp-source-note">已截断</span>
+            </div>
             <div class="cp-bubble-ai" v-html="msg.html"></div>
 
             <!-- Generative UI：真实预检结论卡片（严格映射 PreflightCheckResponseDTO） -->
@@ -131,6 +140,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getDashboardSummary } from '@/api/dashboard'
+import { explainWithAi } from '@/api/ai'
 import { aiContext, requestFillAmount } from '@/utils/aiContext'
 
 function escapeHtml(str) {
@@ -138,6 +148,10 @@ function escapeHtml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
+}
+
+function formatPlainTextToHtml(str) {
+  return escapeHtml(str).replace(/\n/g, '<br/>')
 }
 
 function formatMoney(val) {
@@ -162,6 +176,8 @@ export default {
 
     const initialGreeting = () => ({
       sender: 'ai',
+      source: null,
+      truncated: false,
       html: '你好，我是 <b>UQMS 规则协驾</b>。当前基于真实后端接口与预检响应（<code>sideEffect=false</code>）提供只读诊断，不编造未查询的数据。',
       card: null
     })
@@ -218,6 +234,33 @@ export default {
       }
     }
 
+    const requestExplain = async ({ question, intent, contextData, fallbackHtml, card }) => {
+      try {
+        const res = await explainWithAi({
+          question,
+          intent,
+          roleView: props.activeRoleView,
+          contextData: contextData || {}
+        })
+        const data = res.data || {}
+        const source = data.source === 'llm' ? 'llm' : 'template'
+        const html = data.explanation ? formatPlainTextToHtml(data.explanation) : fallbackHtml
+        return {
+          html,
+          source,
+          truncated: Boolean(data.truncated),
+          card: card || null
+        }
+      } catch (err) {
+        return {
+          html: fallbackHtml || `请求只读解读接口失败（${escapeHtml(err?.message || '已回退规则模板')}）。`,
+          source: 'template',
+          truncated: false,
+          card: card || null
+        }
+      }
+    }
+
     const buildReply = async (text) => {
       const q = text.trim()
 
@@ -229,19 +272,34 @@ export default {
           const total = Number(d.totalQuota || 0)
           const used = Number(d.usedQuota || 0)
           const rate = total > 0 ? `${((used / total) * 100).toFixed(1)}%` : '0.0%'
-          return {
-            html: `已拉取最新 <code>/api/v1/dashboard/summary</code>：全行授信总额 <b>¥${formatMoney(total)}</b>，已用 <b>¥${formatMoney(used)}</b>（使用率 <b>${rate}</b>）。`,
-            card: {
-              type: 'summary',
-              customerCount: d.customerCount ?? 0,
-              pendingApprovals: d.pendingApprovals ?? 0,
-              unhandledWarnings: d.unhandledWarnings ?? 0,
-              usageRate: rate
-            }
+          const summaryCard = {
+            type: 'summary',
+            customerCount: d.customerCount ?? 0,
+            pendingApprovals: d.pendingApprovals ?? 0,
+            unhandledWarnings: d.unhandledWarnings ?? 0,
+            usageRate: rate
           }
+          const contextData = {
+            totalQuota: total,
+            usedQuota: used,
+            usageRate: rate,
+            customerCount: d.customerCount ?? 0,
+            pendingApprovals: d.pendingApprovals ?? 0,
+            unhandledWarnings: d.unhandledWarnings ?? 0
+          }
+          const fallbackHtml = `已拉取最新 <code>/api/v1/dashboard/summary</code>：全行授信总额 <b>¥${formatMoney(total)}</b>，已用 <b>¥${formatMoney(used)}</b>（使用率 <b>${rate}</b>）。`
+          return await requestExplain({
+            question: q,
+            intent: 'summary',
+            contextData,
+            fallbackHtml,
+            card: summaryCard
+          })
         } catch (err) {
           return {
             html: `拉取工作台汇总失败（${escapeHtml(err?.message || '请确认已登录后端服务')}）。`,
+            source: 'template',
+            truncated: false,
             card: null
           }
         }
@@ -253,6 +311,8 @@ export default {
         if (!res) {
           return {
             html: '当前会话尚未收到真实预检响应。请先前往「业务前预检试算」执行一次试算，我再基于后端返回的 <code>rules[]</code>、<code>hierarchyTrace[]</code> 与 <code>suggestions[]</code> 逐项拆解。',
+            source: 'template',
+            truncated: false,
             card: null
           }
         }
@@ -282,36 +342,73 @@ export default {
           fillAmount: fillSug ? fillSug.recommendedAmount : null
         }
 
-        if (Array.isArray(res.hierarchyTrace) && res.hierarchyTrace.length > 0 && q.includes('卡点')) {
-          return {
-            html: lines.join(''),
-            card: { type: 'trace', nodes: res.hierarchyTrace }
-          }
+        const card = (Array.isArray(res.hierarchyTrace) && res.hierarchyTrace.length > 0 && q.includes('卡点'))
+          ? { type: 'trace', nodes: res.hierarchyTrace }
+          : primaryCard
+
+        const contextData = {
+          verdict: res.verdict,
+          passCount: res.passCount ?? 0,
+          warnCount: res.warnCount ?? 0,
+          blockCount: res.blockCount ?? 0,
+          allocationMode: res.allocationMode,
+          maxPassingAmount: res.maxPassingAmount,
+          rules: (res.rules || []).map((r) => ({
+            ruleCode: r.ruleCode,
+            ruleName: r.ruleName,
+            status: r.status,
+            currentValue: r.currentValue,
+            thresholdValue: r.thresholdValue
+          })),
+          hierarchyTrace: (res.hierarchyTrace || []).map((n) => ({
+            quotaLevel: n.quotaLevel,
+            availableQuota: n.availableQuota,
+            status: n.status
+          }))
         }
-        return {
-          html: lines.join(''),
-          card: primaryCard
-        }
+
+        return await requestExplain({
+          question: q,
+          intent: 'preflight',
+          contextData,
+          fallbackHtml: lines.join(''),
+          card
+        })
       }
 
       // 3) 系统真实规则口径说明
       if (q.includes('规则') || q.includes('口径') || q.includes('锁')) {
-        return {
-          html: [
-            '当前系统严格执行以下真实管控口径：',
-            '<br/>1. <b>单笔比例上限</b>（<code>PRODUCT_SINGLE_RATIO</code>）：按 <code>totalQuota × maxSingleRatio</code> 与<b>单笔</b>申请金额比较，不累加历史已用。',
-            '<br/>2. <b>层级联动</b>：<code>PRE_ALLOCATED</code>（存在 <code>GROUP_QUOTA_DISTRIBUTE</code> 流水）不重复扣减上级；<code>SHARED</code> 向上级联校验共享上限。',
-            '<br/>3. <b>三态结论</b>：<code>PASS / WARN / BLOCK</code>；担保与期限为软提示（<code>WARN</code>）。',
-            '<br/>4. <b>并发与事务</b>：正式交易统一使用额度维度锁 <code>quota_lock_id_{quotaId}</code> 并按 ID 升序加锁，异常路径强制回滚。'
-          ].join(''),
+        const fallbackHtml = [
+          '当前系统严格执行以下真实管控口径：',
+          '<br/>1. <b>单笔比例上限</b>（<code>PRODUCT_SINGLE_RATIO</code>）：按 <code>totalQuota × maxSingleRatio</code> 与<b>单笔</b>申请金额比较，不累加历史已用。',
+          '<br/>2. <b>层级联动</b>：<code>PRE_ALLOCATED</code>（存在 <code>GROUP_QUOTA_DISTRIBUTE</code> 流水）不重复扣减上级；<code>SHARED</code> 向上级联校验共享上限。',
+          '<br/>3. <b>三态结论</b>：<code>PASS / WARN / BLOCK</code>；担保与期限为软提示（<code>WARN</code>）。',
+          '<br/>4. <b>并发与事务</b>：正式交易统一使用额度维度锁 <code>quota_lock_id_{quotaId}</code> 并按 ID 升序加锁，异常路径强制回滚。'
+        ].join('')
+        return await requestExplain({
+          question: q,
+          intent: 'rules',
+          contextData: {
+            rulesReference: ['PRODUCT_SINGLE_RATIO', 'PRE_ALLOCATED', 'SHARED', 'PASS/WARN/BLOCK', 'quota_lock_id_{quotaId}']
+          },
+          fallbackHtml,
           card: null
-        }
+        })
       }
 
-      return {
-        html: `已收到「${escapeHtml(q)}」。当前协驾未接入外部大模型端点，仅提供基于真实接口与规则的确定性诊断。你可以点击下方快捷指令，或按 <code>⌘K</code> 快速跳转业务页。`,
+      return await requestExplain({
+        question: q,
+        intent: 'general',
+        contextData: aiContext.lastPreflightResult ? {
+          verdict: aiContext.lastPreflightResult.verdict,
+          passCount: aiContext.lastPreflightResult.passCount,
+          warnCount: aiContext.lastPreflightResult.warnCount,
+          blockCount: aiContext.lastPreflightResult.blockCount,
+          maxPassingAmount: aiContext.lastPreflightResult.maxPassingAmount
+        } : {},
+        fallbackHtml: `已收到「${escapeHtml(q)}」。当前协驾仅提供基于真实接口与规则的只读诊断，你可以点击下方快捷指令，或按 <code>⌘K</code> 快速跳转业务页。`,
         card: null
-      }
+      })
     }
 
     const sendMessage = async (text) => {
@@ -322,7 +419,13 @@ export default {
       await scrollToBottom()
       try {
         const reply = await buildReply(clean)
-        messages.value.push({ sender: 'ai', html: reply.html, card: reply.card })
+        messages.value.push({
+          sender: 'ai',
+          html: reply.html,
+          source: reply.source || 'template',
+          truncated: Boolean(reply.truncated),
+          card: reply.card || null
+        })
       } finally {
         loading.value = false
         await scrollToBottom()
@@ -518,6 +621,37 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.cp-source-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cp-source-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  line-height: 1.5;
+}
+
+.cp-source-badge.is-llm {
+  color: #1d4ed8;
+  background: #dbeafe;
+}
+
+.cp-source-badge.is-template {
+  color: #475569;
+  background: #f1f5f9;
+}
+
+.cp-source-note {
+  font-size: 10.5px;
+  color: #b45309;
 }
 
 .cp-bubble-ai {
