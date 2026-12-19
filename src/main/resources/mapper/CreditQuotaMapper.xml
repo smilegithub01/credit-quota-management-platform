@@ -104,18 +104,18 @@
         WHERE quota_id = #{quotaId}
     </update>
 
+    <!-- available_quota 为生成列 (total_quota - used_quota)，禁止直接 SET（防 MySQL 3105）；只更新 used_quota -->
     <update id="updateAvailableQuota">
-        UPDATE t_credit_quota 
-        SET available_quota = available_quota - #{amount},
-            used_quota = used_quota + #{amount},
+        UPDATE t_credit_quota
+        SET used_quota = GREATEST(used_quota + #{amount}, 0),
             updated_time = NOW()
         WHERE quota_id = #{quotaId}
     </update>
 
+    <!-- available_quota 为生成列 (total_quota - used_quota)，禁止直接 SET（防 MySQL 3105）；只更新 used_quota -->
     <update id="updateUsedQuota">
-        UPDATE t_credit_quota 
-        SET used_quota = used_quota + #{amount},
-            available_quota = available_quota - #{amount},
+        UPDATE t_credit_quota
+        SET used_quota = GREATEST(used_quota + #{amount}, 0),
             updated_time = NOW()
         WHERE quota_id = #{quotaId}
     </update>
