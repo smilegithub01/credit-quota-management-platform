@@ -1,11 +1,17 @@
 <template>
   <div v-if="modelValue && isMobile" class="copilot-backdrop" @click="close" aria-hidden="true"></div>
-  <aside v-if="modelValue" class="copilot-panel" :class="{ 'is-mobile': isMobile, 'is-expanded': !isMobile && isExpanded }" aria-label="UQMS 智能协驾">
+  <aside
+    v-if="modelValue"
+    class="copilot-panel"
+    :class="{ 'is-mobile': isMobile, 'is-expanded': !isMobile && isExpanded }"
+    aria-label="UQMS 智能协驾"
+  >
     <div class="cp-head">
       <div class="cp-title">
         <span class="cp-logo"><el-icon><MagicStick /></el-icon></span>
         <b>UQMS 协驾</b>
         <span class="cp-context">{{ contextLabel }}</span>
+        <span class="cp-page-ctx" :title="dynamicContextText">{{ dynamicContextText }}</span>
       </div>
       <div class="cp-head-actions">
         <el-tooltip v-if="!isMobile" :content="isExpanded ? '还原宽度' : '加宽显示'" placement="bottom">
@@ -39,10 +45,16 @@
       <span>只读规则协驾 · 依据真实接口数据响应（不锁库）</span>
     </div>
 
+    <!-- 页面/筛选变更提示条（不清空历史对话） -->
+    <div v-if="contextChangedNotice" class="cp-stale-bar">
+      <span>当前页面筛选或视图已切换，以下历史回答基于先前上下文。</span>
+      <button type="button" class="cp-stale-dismiss" @click="dismissContextNotice">知道了</button>
+    </div>
+
     <div ref="scrollRef" class="cp-messages">
       <div
         v-for="(msg, idx) in messages"
-        :key="idx"
+        :key="msg.id || idx"
         class="cp-msg"
         :class="`is-${msg.sender}`"
       >
@@ -52,16 +64,34 @@
         <template v-else>
           <span class="cp-ai-avatar"><el-icon><MagicStick /></el-icon></span>
           <div class="cp-ai-body">
-            <div v-if="msg.source" class="cp-source-row">
-              <span
-                class="cp-source-badge"
-                :class="msg.source === 'llm' ? 'is-llm' : 'is-template'"
-              >
-                {{ msg.source === 'llm' ? 'AI 解读' : '规则模板' }}
-              </span>
+            <div class="cp-source-row">
+              <SourceBadge
+                v-if="msg.showSourceBadge"
+                :source-meta="msg.sourceMeta"
+                @retry="retryMessage(msg)"
+                @refresh="retryMessage(msg)"
+              />
               <span v-if="msg.truncated" class="cp-source-note">已截断</span>
+              <span v-if="msg.aborted" class="cp-source-note">（已中断）</span>
+              <button v-if="msg.interrupted" type="button" class="cp-retry-inline" @click="retryMessage(msg)">重试</button>
             </div>
-            <div class="cp-bubble-ai" v-html="msg.html"></div>
+
+            <StepTracePanel
+              v-if="msg.steps && msg.steps.length"
+              :steps="msg.steps"
+              :status="msg.traceStatus || 'done'"
+              :total-ms="msg.sourceMeta ? msg.sourceMeta.latencyMs : null"
+              :hit-summary="msg.hitSummary || ''"
+            />
+
+            <div class="cp-bubble-ai">
+              <RichAiText
+                :content="msg.content"
+                :facts="msg.facts || []"
+                :unverified-numbers="msg.unverifiedNumbers || []"
+                :snapshot-at="msg.sourceMeta ? msg.sourceMeta.snapshotAt : ''"
+              />
+            </div>
 
             <!-- Generative UI：真实预检结论卡片（严格映射 PreflightCheckResponseDTO） -->
             <div
@@ -141,160 +171,51 @@
           v-model="draft"
           type="text"
           class="cp-input"
+          :maxlength="MAX_INPUT_LEN + 20"
           placeholder="问规则口径、当前态势或最近预检…"
         />
-        <button type="submit" class="cp-send-btn" :disabled="!draft.trim() || loading" aria-label="发送">
+        <button
+          type="submit"
+          class="cp-send-btn"
+          :disabled="!draft.trim() || draft.length > MAX_INPUT_LEN"
+          aria-label="发送"
+        >
           <el-icon><Top /></el-icon>
         </button>
       </form>
+      <div class="cp-input-meta">
+        <span class="cp-disclaimer">内容仅作只读参考，不替代正式审批与风控核验；不执行额度扣减或锁库。</span>
+        <span
+          class="cp-char-count tabular"
+          :class="{ 'is-over': draft.length > MAX_INPUT_LEN }"
+        >
+          {{ draft.length > MAX_INPUT_LEN ? `已超限 ${draft.length}/${MAX_INPUT_LEN}` : `${draft.length}/${MAX_INPUT_LEN}` }}
+        </span>
+      </div>
     </div>
   </aside>
 </template>
 
 <script>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getDashboardSummary } from '@/api/dashboard'
-import { explainWithAi } from '@/api/ai'
+import { streamAiChat } from '@/api/ai'
 import { aiContext, requestFillAmount } from '@/utils/aiContext'
+import SourceBadge from './ai/SourceBadge.vue'
+import StepTracePanel from './ai/StepTracePanel.vue'
+import RichAiText from './ai/RichAiText.vue'
 
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
+const MAX_INPUT_LEN = 500
 
-function formatInlineMarkdown(escapedText) {
-  const codeTokens = []
-  let out = escapedText.replace(/`([^`]+)`/g, (_, code) => {
-    const idx = codeTokens.length
-    codeTokens.push(`<code>${code}</code>`)
-    return `\u0000CODE${idx}\u0000`
-  })
-  out = out.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-  out = out.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)] || '')
-  return out
-}
-
-function isTableSeparator(line) {
-  return /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(line)
-}
-
-function splitTableRow(line) {
-  let trimmed = line.trim()
-  if (trimmed.startsWith('|')) trimmed = trimmed.slice(1)
-  if (trimmed.endsWith('|')) trimmed = trimmed.slice(0, -1)
-  return trimmed.split('|').map((cell) => cell.trim())
-}
-
-function renderSafeMarkdown(raw) {
-  const normalized = String(raw || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
-  const lines = escapeHtml(normalized).split('\n')
-  const blocks = []
-  let i = 0
-
-  while (i < lines.length) {
-    const line = lines[i]
-    const trimmed = line.trim()
-
-    if (!trimmed) {
-      i += 1
-      continue
-    }
-
-    // 表格：| 表头 | 表头 | + 分隔行
-    if (trimmed.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1].trim())) {
-      const headers = splitTableRow(trimmed)
-      i += 2
-      const rows = []
-      while (i < lines.length && lines[i].trim() && lines[i].trim().includes('|')) {
-        rows.push(splitTableRow(lines[i]))
-        i += 1
-      }
-      const thead = `<thead><tr>${headers.map((h) => `<th>${formatInlineMarkdown(h)}</th>`).join('')}</tr></thead>`
-      const tbody = rows.length
-        ? `<tbody>${rows.map((r) => `<tr>${headers.map((_, ci) => `<td>${formatInlineMarkdown(r[ci] || '')}</td>`).join('')}</tr>`).join('')}</tbody>`
-        : ''
-      blocks.push(`<div class="cp-md-table-wrap"><table class="cp-md-table">${thead}${tbody}</table></div>`)
-      continue
-    }
-
-    // 标题：# / ## / ### / ####
-    const headingMatch = trimmed.match(/^(#{1,4})\s+(.*)$/)
-    if (headingMatch) {
-      const level = headingMatch[1].length
-      blocks.push(`<h4 class="cp-md-h cp-md-h${level}">${formatInlineMarkdown(headingMatch[2])}</h4>`)
-      i += 1
-      continue
-    }
-
-    // 分隔线
-    if (/^(-{3,}|\*{3,})\s*$/.test(trimmed)) {
-      blocks.push('<hr class="cp-md-hr"/>')
-      i += 1
-      continue
-    }
-
-    // 引用块
-    if (trimmed.startsWith('&gt;')) {
-      const quoteLines = []
-      while (i < lines.length && lines[i].trim().startsWith('&gt;')) {
-        quoteLines.push(formatInlineMarkdown(lines[i].trim().replace(/^&gt;\s?/, '')))
-        i += 1
-      }
-      blocks.push(`<blockquote>${quoteLines.join('<br/>')}</blockquote>`)
-      continue
-    }
-
-    // 无序列表
-    if (/^[-*]\s+/.test(trimmed)) {
-      const items = []
-      while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
-        items.push(`<li>${formatInlineMarkdown(lines[i].trim().replace(/^[-*]\s+/, ''))}</li>`)
-        i += 1
-      }
-      blocks.push(`<ul>${items.join('')}</ul>`)
-      continue
-    }
-
-    // 有序列表
-    if (/^\d+[.)]\s+/.test(trimmed)) {
-      const items = []
-      while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
-        items.push(`<li>${formatInlineMarkdown(lines[i].trim().replace(/^\d+[.)]\s+/, ''))}</li>`)
-        i += 1
-      }
-      blocks.push(`<ol>${items.join('')}</ol>`)
-      continue
-    }
-
-    // 普通段落
-    const paraLines = []
-    while (i < lines.length) {
-      const cur = lines[i].trim()
-      if (
-        !cur ||
-        /^(#{1,4})\s+/.test(cur) ||
-        /^(-{3,}|\*{3,})\s*$/.test(cur) ||
-        cur.startsWith('&gt;') ||
-        /^[-*]\s+/.test(cur) ||
-        /^\d+[.)]\s+/.test(cur) ||
-        (cur.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1].trim()))
-      ) {
-        break
-      }
-      paraLines.push(formatInlineMarkdown(cur))
-      i += 1
-    }
-    if (paraLines.length) {
-      blocks.push(`<p>${paraLines.join('<br/>')}</p>`)
-    }
-  }
-
-  return blocks.join('')
+const PAGE_LABELS = {
+  '/dashboard': '全行工作台',
+  '/preflight': '预检试算',
+  '/quota': '额度台账',
+  '/customer': '客户管理',
+  '/risk/warning': '风险预警',
+  '/risk/monitor': '风险监控',
+  '/approval': '审批中心'
 }
 
 function formatMoney(val) {
@@ -304,6 +225,7 @@ function formatMoney(val) {
 
 export default {
   name: 'AiCopilotDrawer',
+  components: { SourceBadge, StepTracePanel, RichAiText },
   props: {
     modelValue: { type: Boolean, default: false },
     activeRoleView: { type: String, default: 'handler' },
@@ -317,12 +239,27 @@ export default {
     const draft = ref('')
     const loading = ref(false)
     const isExpanded = ref(false)
+    const contextChangedNotice = ref(false)
+    const sessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+    let activeController = null
+    let activeAiMsg = null
+    let msgSeq = 1
 
     const initialGreeting = () => ({
+      id: `greet_${msgSeq++}`,
       sender: 'ai',
-      source: null,
+      showSourceBadge: false,
+      sourceMeta: null,
+      steps: [],
+      traceStatus: 'done',
+      hitSummary: '',
+      facts: [],
+      unverifiedNumbers: [],
+      content: '你好，我是 **UQMS 规则协驾**。当前基于真实后端接口与预检响应（`sideEffect=false`）提供只读诊断，不编造未查询的数据。',
       truncated: false,
-      html: '你好，我是 <b>UQMS 规则协驾</b>。当前基于真实后端接口与预检响应（<code>sideEffect=false</code>）提供只读诊断，不编造未查询的数据。',
+      aborted: false,
+      interrupted: false,
+      question: '',
       card: null
     })
 
@@ -336,6 +273,13 @@ export default {
         admin: '管理员'
       }
       return map[props.activeRoleView] || '经办岗'
+    })
+
+    const activeCustomerId = computed(() => String(route.query.customerId || '').trim())
+
+    const dynamicContextText = computed(() => {
+      const pageName = PAGE_LABELS[route.path] || route.path
+      return activeCustomerId.value ? `${pageName} · 客户 ${activeCustomerId.value}` : pageName
     })
 
     const starterChips = computed(() => {
@@ -352,8 +296,24 @@ export default {
       }
     }
 
+    const abortActiveStream = () => {
+      if (activeController) {
+        activeController.abort()
+        activeController = null
+      }
+      if (activeAiMsg && activeAiMsg.traceStatus === 'running') {
+        activeAiMsg.aborted = true
+        activeAiMsg.traceStatus = 'degraded'
+        if (!activeAiMsg.content) {
+          activeAiMsg.content = '请求已被新提问中断。'
+        }
+      }
+      activeAiMsg = null
+    }
+
     const close = () => emit('update:modelValue', false)
     const toggleExpand = () => { isExpanded.value = !isExpanded.value }
+    const dismissContextNotice = () => { contextChangedNotice.value = false }
 
     const onKeydown = (e) => {
       if (e.key === 'Escape' && props.modelValue) {
@@ -362,9 +322,23 @@ export default {
     }
 
     onMounted(() => window.addEventListener('keydown', onKeydown))
-    onUnmounted(() => window.removeEventListener('keydown', onKeydown))
+    onUnmounted(() => {
+      window.removeEventListener('keydown', onKeydown)
+      abortActiveStream()
+    })
+
+    watch(
+      () => `${route.path}|${activeCustomerId.value}`,
+      () => {
+        if (messages.value.length > 1) {
+          contextChangedNotice.value = true
+        }
+      }
+    )
 
     const resetMessages = () => {
+      abortActiveStream()
+      contextChangedNotice.value = false
       messages.value = [initialGreeting()]
       scrollToBottom()
     }
@@ -379,37 +353,16 @@ export default {
       }
     }
 
-    const requestExplain = async ({ question, intent, contextData, fallbackHtml, card }) => {
-      try {
-        const res = await explainWithAi({
-          question,
-          intent,
-          roleView: props.activeRoleView,
-          contextData: contextData || {}
-        })
-        const data = res.data || {}
-        const source = data.source === 'llm' ? 'llm' : 'template'
-        const html = data.explanation ? renderSafeMarkdown(data.explanation) : fallbackHtml
-        return {
-          html,
-          source,
-          truncated: Boolean(data.truncated),
-          card: card || null
-        }
-      } catch (err) {
-        return {
-          html: fallbackHtml || `请求只读解读接口失败（${escapeHtml(err?.message || '已回退规则模板')}）。`,
-          source: 'template',
-          truncated: false,
-          card: card || null
-        }
+    const upsertStep = (msg, stepData) => {
+      const idx = msg.steps.findIndex((s) => s.step === stepData.step)
+      if (idx >= 0) {
+        msg.steps[idx] = { ...msg.steps[idx], ...stepData }
+      } else {
+        msg.steps.push({ ...stepData })
       }
     }
 
-    const buildReply = async (text) => {
-      const q = text.trim()
-
-      // 1) 真实全行态势汇总
+    const resolveIntentAndContext = async (q) => {
       if (q.includes('态势') || q.includes('汇总') || q.includes('总览') || q.includes('待办')) {
         try {
           const res = await getDashboardSummary()
@@ -417,64 +370,36 @@ export default {
           const total = Number(d.totalQuota || 0)
           const used = Number(d.usedQuota || 0)
           const rate = total > 0 ? `${((used / total) * 100).toFixed(1)}%` : '0.0%'
-          const summaryCard = {
-            type: 'summary',
-            customerCount: d.customerCount ?? 0,
-            pendingApprovals: d.pendingApprovals ?? 0,
-            unhandledWarnings: d.unhandledWarnings ?? 0,
-            usageRate: rate
-          }
-          const contextData = {
-            totalQuota: total,
-            usedQuota: used,
-            usageRate: rate,
-            customerCount: d.customerCount ?? 0,
-            pendingApprovals: d.pendingApprovals ?? 0,
-            unhandledWarnings: d.unhandledWarnings ?? 0
-          }
-          const fallbackHtml = `已拉取最新 <code>/api/v1/dashboard/summary</code>：全行授信总额 <b>¥${formatMoney(total)}</b>，已用 <b>¥${formatMoney(used)}</b>（使用率 <b>${rate}</b>）。`
-          return await requestExplain({
-            question: q,
-            intent: 'summary',
-            contextData,
-            fallbackHtml,
-            card: summaryCard
-          })
-        } catch (err) {
           return {
-            html: `拉取工作台汇总失败（${escapeHtml(err?.message || '请确认已登录后端服务')}）。`,
-            source: 'template',
-            truncated: false,
-            card: null
+            intent: 'summary',
+            contextData: {
+              customerId: activeCustomerId.value || undefined,
+              totalQuota: total,
+              usedQuota: used,
+              usageRate: rate,
+              customerCount: d.customerCount ?? 0,
+              pendingApprovals: d.pendingApprovals ?? 0,
+              unhandledWarnings: d.unhandledWarnings ?? 0
+            },
+            card: {
+              type: 'summary',
+              customerCount: d.customerCount ?? 0,
+              pendingApprovals: d.pendingApprovals ?? 0,
+              unhandledWarnings: d.unhandledWarnings ?? 0,
+              usageRate: rate
+            }
           }
+        } catch (_) {
+          return { intent: 'summary', contextData: {}, card: null }
         }
       }
 
-      // 2) 解释最近一次真实预检响应（零编造）
       if (q.includes('预检结果') || q.includes('解释') || q.includes('卡点')) {
         const res = aiContext.lastPreflightResult
         if (!res) {
-          return {
-            html: '当前会话尚未收到真实预检响应。请先前往「业务前预检试算」执行一次试算，我再基于后端返回的 <code>rules[]</code>、<code>hierarchyTrace[]</code> 与 <code>suggestions[]</code> 逐项拆解。',
-            source: 'template',
-            truncated: false,
-            card: null
-          }
+          return { intent: 'preflight', contextData: {}, card: null }
         }
-        const blockRules = (res.rules || []).filter((r) => r.status === 'BLOCK')
-        const warnRules = (res.rules || []).filter((r) => r.status === 'WARN')
         const fillSug = (res.suggestions || []).find((s) => s.type === 'FILL_AMOUNT' && s.recommendedAmount)
-        const lines = []
-        if (blockRules.length) {
-          lines.push(`硬阻断项：<b>${blockRules.map((r) => escapeHtml(r.ruleName)).join('、')}</b>。`)
-        }
-        if (warnRules.length) {
-          lines.push(`关注提示：<b>${warnRules.map((r) => escapeHtml(r.ruleName)).join('、')}</b>。`)
-        }
-        if (!lines.length) {
-          lines.push('全部硬性规则均已通过，且无副作用（<code>sideEffect=false</code>）。')
-        }
-
         const primaryCard = {
           type: 'preflight',
           title: `${res.customerName || res.customerId || '目标客户'} · ${res.productName || res.productType || ''}`,
@@ -486,99 +411,188 @@ export default {
           maxPassingAmount: res.maxPassingAmount,
           fillAmount: fillSug ? fillSug.recommendedAmount : null
         }
-
         const card = (Array.isArray(res.hierarchyTrace) && res.hierarchyTrace.length > 0 && q.includes('卡点'))
           ? { type: 'trace', nodes: res.hierarchyTrace }
           : primaryCard
-
-        const contextData = {
-          verdict: res.verdict,
-          passCount: res.passCount ?? 0,
-          warnCount: res.warnCount ?? 0,
-          blockCount: res.blockCount ?? 0,
-          allocationMode: res.allocationMode,
-          maxPassingAmount: res.maxPassingAmount,
-          rules: (res.rules || []).map((r) => ({
-            ruleCode: r.ruleCode,
-            ruleName: r.ruleName,
-            status: r.status,
-            currentValue: r.currentValue,
-            thresholdValue: r.thresholdValue
-          })),
-          hierarchyTrace: (res.hierarchyTrace || []).map((n) => ({
-            quotaLevel: n.quotaLevel,
-            availableQuota: n.availableQuota,
-            status: n.status
-          }))
-        }
-
-        return await requestExplain({
-          question: q,
+        return {
           intent: 'preflight',
-          contextData,
-          fallbackHtml: lines.join(''),
+          contextData: {
+            customerId: res.customerId || activeCustomerId.value || undefined,
+            verdict: res.verdict,
+            passCount: res.passCount ?? 0,
+            warnCount: res.warnCount ?? 0,
+            blockCount: res.blockCount ?? 0,
+            allocationMode: res.allocationMode,
+            maxPassingAmount: res.maxPassingAmount,
+            rules: (res.rules || []).map((r) => ({
+              ruleCode: r.ruleCode,
+              ruleName: r.ruleName,
+              status: r.status,
+              currentValue: r.currentValue,
+              thresholdValue: r.thresholdValue
+            }))
+          },
           card
-        })
+        }
       }
 
-      // 3) 系统真实规则口径说明
       if (q.includes('规则') || q.includes('口径') || q.includes('锁')) {
-        const fallbackHtml = [
-          '当前系统严格执行以下真实管控口径：',
-          '<br/>1. <b>单笔比例上限</b>（<code>PRODUCT_SINGLE_RATIO</code>）：按 <code>totalQuota × maxSingleRatio</code> 与<b>单笔</b>申请金额比较，不累加历史已用。',
-          '<br/>2. <b>层级联动</b>：<code>PRE_ALLOCATED</code>（存在 <code>GROUP_QUOTA_DISTRIBUTE</code> 流水）不重复扣减上级；<code>SHARED</code> 向上级联校验共享上限。',
-          '<br/>3. <b>三态结论</b>：<code>PASS / WARN / BLOCK</code>；担保与期限为软提示（<code>WARN</code>）。',
-          '<br/>4. <b>并发与事务</b>：正式交易统一使用额度维度锁 <code>quota_lock_id_{quotaId}</code> 并按 ID 升序加锁，异常路径强制回滚。'
-        ].join('')
-        return await requestExplain({
-          question: q,
+        return {
           intent: 'rules',
           contextData: {
             rulesReference: ['PRODUCT_SINGLE_RATIO', 'PRE_ALLOCATED', 'SHARED', 'PASS/WARN/BLOCK', 'quota_lock_id_{quotaId}']
           },
-          fallbackHtml,
           card: null
-        })
+        }
       }
 
-      return await requestExplain({
-        question: q,
+      return {
         intent: 'general',
-        contextData: aiContext.lastPreflightResult ? {
-          verdict: aiContext.lastPreflightResult.verdict,
-          passCount: aiContext.lastPreflightResult.passCount,
-          warnCount: aiContext.lastPreflightResult.warnCount,
-          blockCount: aiContext.lastPreflightResult.blockCount,
-          maxPassingAmount: aiContext.lastPreflightResult.maxPassingAmount
-        } : {},
-        fallbackHtml: `已收到「${escapeHtml(q)}」。当前协驾仅提供基于真实接口与规则的只读诊断，你可以点击下方快捷指令，或按 <code>⌘K</code> 快速跳转业务页。`,
+        contextData: {
+          customerId: activeCustomerId.value || undefined
+        },
         card: null
-      })
+      }
     }
 
     const sendMessage = async (text) => {
       const clean = (text || '').trim()
-      if (!clean || loading.value) return
-      messages.value.push({ sender: 'user', text: clean })
+      if (!clean || clean.length > MAX_INPUT_LEN) return
+
+      abortActiveStream()
+      const controller = new AbortController()
+      activeController = controller
+
+      messages.value.push({ id: `u_${msgSeq++}`, sender: 'user', text: clean })
+
+      const aiMsg = reactive({
+        id: `a_${msgSeq++}`,
+        sender: 'ai',
+        question: clean,
+        showSourceBadge: true,
+        sourceMeta: null,
+        steps: [],
+        traceStatus: 'running',
+        hitSummary: '',
+        facts: [],
+        unverifiedNumbers: [],
+        content: '',
+        truncated: false,
+        aborted: false,
+        interrupted: false,
+        card: null
+      })
+      activeAiMsg = aiMsg
+      messages.value.push(aiMsg)
       loading.value = true
       await scrollToBottom()
+
       try {
-        const reply = await buildReply(clean)
-        messages.value.push({
-          sender: 'ai',
-          html: reply.html,
-          source: reply.source || 'template',
-          truncated: Boolean(reply.truncated),
-          card: reply.card || null
+        const { intent, contextData, card } = await resolveIntentAndContext(clean)
+        if (controller.signal.aborted) return
+        aiMsg.card = card
+
+        const result = await streamAiChat({
+          question: clean,
+          intent,
+          roleView: props.activeRoleView,
+          contextData,
+          sessionId,
+          signal: controller.signal,
+          onEvent: (eventName, payload) => {
+            if (controller.signal.aborted) return
+            if (eventName === 'step' && payload && payload.step) {
+              upsertStep(aiMsg, payload)
+              scrollToBottom()
+            } else if (eventName === 'facts' && payload) {
+              aiMsg.facts = Array.isArray(payload.facts) ? payload.facts : []
+              if (payload.snapshotAt && !aiMsg.sourceMeta) {
+                aiMsg.sourceMeta = { snapshotAt: payload.snapshotAt }
+              }
+            } else if (eventName === 'delta' && payload && payload.content) {
+              aiMsg.content += payload.content
+              scrollToBottom()
+            } else if (eventName === 'verify' && payload) {
+              aiMsg.unverifiedNumbers = Array.isArray(payload.unverifiedNumbers)
+                ? payload.unverifiedNumbers
+                : []
+              const refCount = Number(payload.verifiedRefs || 0)
+              const unverifiedCount = aiMsg.unverifiedNumbers.length
+              aiMsg.hitSummary = unverifiedCount > 0
+                ? `已核验 ${refCount} · 待核验 ${unverifiedCount}`
+                : `已核验 ${refCount}`
+            } else if (eventName === 'error' && payload) {
+              if (payload.fallback === false || payload.interrupted === true) {
+                // 兼容 PR #26 断流契约：已发送 delta 后断流时保留已有内容，不覆盖为模板
+                aiMsg.interrupted = true
+                aiMsg.aborted = true
+                aiMsg.traceStatus = 'error'
+                aiMsg.sourceMeta = {
+                  ...(aiMsg.sourceMeta || {}),
+                  mode: (aiMsg.sourceMeta && aiMsg.sourceMeta.mode) || 'llm',
+                  degradeReason: payload.reason || payload.code || 'STREAM_INTERRUPTED'
+                }
+              } else {
+                if (!aiMsg.sourceMeta || !aiMsg.sourceMeta.mode) {
+                  aiMsg.sourceMeta = {
+                    mode: 'fallback',
+                    provider: 'uqms-rule-engine',
+                    ruleVersion: 'v1.0',
+                    degradeReason: payload.reason || payload.code || 'STREAM_ERROR'
+                  }
+                }
+                aiMsg.traceStatus = 'degraded'
+              }
+            } else if (eventName === 'done' && payload) {
+              const isInterrupted = Boolean(payload.interrupted || aiMsg.interrupted)
+              aiMsg.sourceMeta = payload.sourceMeta || aiMsg.sourceMeta
+              aiMsg.truncated = Boolean(payload.truncated)
+              aiMsg.unverifiedNumbers = Array.isArray(payload.unverifiedNumbers)
+                ? payload.unverifiedNumbers
+                : aiMsg.unverifiedNumbers
+              if (isInterrupted) {
+                aiMsg.interrupted = true
+                aiMsg.aborted = true
+                aiMsg.traceStatus = 'error'
+                if (!aiMsg.content && payload.fullText) {
+                  aiMsg.content = payload.fullText
+                }
+              } else {
+                aiMsg.content = payload.fullText !== undefined ? payload.fullText : aiMsg.content
+                aiMsg.traceStatus = (aiMsg.sourceMeta && aiMsg.sourceMeta.mode === 'fallback')
+                  ? 'degraded'
+                  : 'done'
+              }
+              scrollToBottom()
+            }
+          }
         })
+
+        if (result && !result.ok && !result.aborted) {
+          aiMsg.traceStatus = 'degraded'
+          if (!aiMsg.content) {
+            aiMsg.content = '流式解读暂不可用，请点击来源徽章重试或稍后再试。'
+          }
+        }
       } finally {
-        loading.value = false
+        if (activeController === controller) {
+          activeController = null
+          activeAiMsg = null
+          loading.value = false
+        }
         await scrollToBottom()
+      }
+    }
+
+    const retryMessage = (msg) => {
+      if (msg && msg.question) {
+        sendMessage(msg.question)
       }
     }
 
     const handleSubmit = async () => {
       const text = draft.value
+      if (!text.trim() || text.length > MAX_INPUT_LEN) return
       draft.value = ''
       await sendMessage(text)
     }
@@ -594,18 +608,23 @@ export default {
     )
 
     return {
+      MAX_INPUT_LEN,
       router,
       scrollRef,
       draft,
       loading,
       isExpanded,
+      contextChangedNotice,
       messages,
       contextLabel,
+      dynamicContextText,
       starterChips,
       close,
       toggleExpand,
+      dismissContextNotice,
       resetMessages,
       sendMessage,
+      retryMessage,
       handleSubmit,
       applyFill,
       formatMoney,
@@ -670,6 +689,7 @@ export default {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   flex-shrink: 0;
 }
 
@@ -679,6 +699,8 @@ export default {
   gap: 7px;
   font-size: 13.5px;
   color: #0f172a;
+  min-width: 0;
+  flex: 1;
 }
 
 .cp-logo {
@@ -690,6 +712,7 @@ export default {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .cp-context {
@@ -699,11 +722,22 @@ export default {
   background: #f1f5f9;
   padding: 2px 7px;
   border-radius: 999px;
+  white-space: nowrap;
+}
+
+.cp-page-ctx {
+  font-size: 11px;
+  color: var(--ld-ink-500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .cp-head-actions {
   display: flex;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .cp-icon-btn {
@@ -734,6 +768,29 @@ export default {
   background: #eff6ff;
   border-bottom: 1px solid #dbeafe;
   flex-shrink: 0;
+}
+
+.cp-stale-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  font-size: 11.5px;
+  color: var(--ft-amber);
+  background: var(--ft-amber-bg);
+  border-bottom: 1px solid var(--ft-amber-border);
+  flex-shrink: 0;
+}
+
+.cp-stale-dismiss {
+  border: none;
+  background: transparent;
+  color: var(--ft-amber);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
 .cp-messages {
@@ -793,142 +850,28 @@ export default {
   gap: 6px;
 }
 
-.cp-source-badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 1px 7px;
-  border-radius: 999px;
-  line-height: 1.5;
-}
-
-.cp-source-badge.is-llm {
-  color: #1d4ed8;
-  background: #dbeafe;
-}
-
-.cp-source-badge.is-template {
-  color: #475569;
-  background: #f1f5f9;
-}
-
 .cp-source-note {
   font-size: 10.5px;
   color: #b45309;
 }
 
+.cp-retry-inline {
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #b45309;
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 1px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.cp-retry-inline:hover {
+  background: #fef3c7;
+}
+
 .cp-bubble-ai {
-  font-size: 12.5px;
-  color: #334155;
-  line-height: 1.55;
-  word-break: break-word;
-  overflow-wrap: anywhere;
-}
-
-.cp-bubble-ai :deep(p) {
-  margin: 4px 0;
-}
-
-.cp-bubble-ai :deep(p:first-child),
-.cp-bubble-ai :deep(.cp-md-h:first-child) {
-  margin-top: 0;
-}
-
-.cp-bubble-ai :deep(p:last-child),
-.cp-bubble-ai :deep(ul:last-child),
-.cp-bubble-ai :deep(ol:last-child),
-.cp-bubble-ai :deep(.cp-md-table-wrap:last-child) {
-  margin-bottom: 0;
-}
-
-.cp-bubble-ai :deep(.cp-md-h) {
-  margin: 8px 0 4px;
-  font-weight: 600;
-  color: #0f172a;
-  line-height: 1.4;
-}
-
-.cp-bubble-ai :deep(.cp-md-h1) { font-size: 13.5px; }
-.cp-bubble-ai :deep(.cp-md-h2) { font-size: 13px; }
-.cp-bubble-ai :deep(.cp-md-h3),
-.cp-bubble-ai :deep(.cp-md-h4) { font-size: 12.5px; }
-
-.cp-bubble-ai :deep(strong) {
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.cp-bubble-ai :deep(ul),
-.cp-bubble-ai :deep(ol) {
-  margin: 4px 0;
-  padding-left: 18px;
-}
-
-.cp-bubble-ai :deep(li) {
-  margin: 2px 0;
-}
-
-.cp-bubble-ai :deep(blockquote) {
-  margin: 5px 0;
-  padding: 5px 9px;
-  border-left: 3px solid #cbd5e1;
-  background: #f8fafc;
-  color: #475569;
-  font-size: 12px;
-  border-radius: 0 6px 6px 0;
-}
-
-.cp-bubble-ai :deep(.cp-md-hr) {
-  border: none;
-  border-top: 1px solid #e2e8f0;
-  margin: 7px 0;
-}
-
-.cp-bubble-ai :deep(.cp-md-table-wrap) {
-  width: 100%;
-  max-width: 100%;
-  overflow-x: auto;
-  margin: 6px 0;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  background: #ffffff;
-}
-
-.cp-bubble-ai :deep(.cp-md-table) {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11px;
-  line-height: 1.45;
-  white-space: nowrap;
-}
-
-.cp-bubble-ai :deep(.cp-md-table th) {
-  background: #f8fafc;
-  color: #334155;
-  font-weight: 600;
-  text-align: left;
-  padding: 5px 8px;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-.cp-bubble-ai :deep(.cp-md-table td) {
-  padding: 4px 8px;
-  color: #334155;
-  border-bottom: 1px solid #f1f5f9;
-  font-variant-numeric: tabular-nums;
-}
-
-.cp-bubble-ai :deep(.cp-md-table tbody tr:last-child td) {
-  border-bottom: none;
-}
-
-.cp-bubble-ai :deep(code) {
-  font-size: 11px;
-  background: #f1f5f9;
-  color: #1e293b;
-  padding: 1px 4px;
-  border-radius: 4px;
+  min-width: 0;
 }
 
 .cp-card {
@@ -1032,7 +975,7 @@ export default {
 }
 
 .cp-foot {
-  padding: 10px 12px 12px;
+  padding: 10px 12px 10px;
   border-top: 1px solid #f1f5f9;
   background: #fcfcfd;
   display: flex;
@@ -1106,6 +1049,30 @@ export default {
 .cp-send-btn:disabled {
   background: #cbd5e1;
   cursor: not-allowed;
+}
+
+.cp-input-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cp-disclaimer {
+  font-size: 11px;
+  color: var(--ld-ink-400);
+  line-height: 1.35;
+}
+
+.cp-char-count {
+  font-size: 10.5px;
+  color: var(--ld-ink-400);
+  white-space: nowrap;
+}
+
+.cp-char-count.is-over {
+  color: var(--ft-coral);
+  font-weight: 600;
 }
 
 .tabular { font-variant-numeric: tabular-nums; }
