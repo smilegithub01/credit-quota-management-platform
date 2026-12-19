@@ -1,4 +1,5 @@
 <template>
+  <div v-if="modelValue && isMobile" class="copilot-backdrop" @click="close" aria-hidden="true"></div>
   <aside v-if="modelValue" class="copilot-panel" :class="{ 'is-mobile': isMobile }" aria-label="UQMS 智能协驾">
     <div class="cp-head">
       <div class="cp-title">
@@ -127,7 +128,7 @@
 </template>
 
 <script>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getDashboardSummary } from '@/api/dashboard'
 import { aiContext, requestFillAmount } from '@/utils/aiContext'
@@ -192,6 +193,15 @@ export default {
     }
 
     const close = () => emit('update:modelValue', false)
+
+    const onKeydown = (e) => {
+      if (e.key === 'Escape' && props.modelValue) {
+        close()
+      }
+    }
+
+    onMounted(() => window.addEventListener('keydown', onKeydown))
+    onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
     const resetMessages = () => {
       messages.value = [initialGreeting()]
@@ -357,24 +367,32 @@ export default {
 </script>
 
 <style scoped>
-.copilot-panel {
-  width: 348px;
-  flex-shrink: 0;
-  height: 100%;
-  background: #ffffff;
-  border-left: 1px solid #e2e8f0;
-  display: flex;
-  flex-direction: column;
-  z-index: 40;
+.copilot-backdrop {
+  position: fixed;
+  top: 56px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(15, 23, 42, 0.18);
+  z-index: 1190;
 }
 
-.copilot-panel.is-mobile {
+.copilot-panel {
   position: fixed;
   top: 56px;
   right: 0;
   bottom: 0;
+  width: 348px;
+  background: #ffffff;
+  border-left: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  z-index: 1200;
+  box-shadow: -8px 0 24px rgba(15, 23, 42, 0.08);
+}
+
+.copilot-panel.is-mobile {
   width: min(360px, 100vw);
-  height: auto;
   box-shadow: -8px 0 28px rgba(15, 23, 42, 0.12);
 }
 
