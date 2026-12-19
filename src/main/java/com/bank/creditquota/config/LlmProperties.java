@@ -32,4 +32,10 @@ public class LlmProperties {
 
     /** 安全截断字符上限 */
     private int maxOutputChars = 1800;
+
+    /** 审查意见草稿独立最大输出 Token 数（避免共用普通问答 600 token 上限导致 5 段截断） */
+    private int draftMaxTokens = 1200;
+
+    /** 审查意见草稿独立字符上限 */
+    private int draftMaxOutputChars = 3200;
 }
