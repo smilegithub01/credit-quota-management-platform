@@ -5,10 +5,11 @@ import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * 业务前试算与规则预检（Dry-run / Pre-flight Check）请求参数。
- * 纯只读试算，不加锁、不落库、不改变任何额度状态。
+ * 对齐 PR-5 升级：支持敞口口径模式（CONFIRMED_ONLY / WITH_EXPECTED）、保证金/CCF、外汇折算与三时间轴日期。
  */
 @Data
 public class PreflightCheckRequestDTO {
@@ -39,4 +40,31 @@ public class PreflightCheckRequestDTO {
 
     /** 担保方式（可选：COLLATERAL 抵质押 / GUARANTEE 保证 / PLEDGE 质押 / CREDIT 信用） */
     private String guaranteeMode;
+
+    /** 原币币种（默认 CNY） */
+    private String origCurrency;
+
+    /** 折人民币汇率（默认 1.000000） */
+    private BigDecimal fxRate;
+
+    /** 已提供保证金/低风险缓释金额（折人民币，元，默认 0.00） */
+    private BigDecimal marginAmount;
+
+    /** 信用转换系数 CCF（可选；为空时取额度节点配置，默认为 1.000000） */
+    private BigDecimal ccfRate;
+
+    /** 敞口统计口径模式：CONFIRMED_ONLY（默认） / WITH_EXPECTED（允许计入预计释放产出 CONDITIONAL_PASS） */
+    private String exposureBasisMode;
+
+    /** 预计释放/回笼敞口金额（仅 WITH_EXPECTED 模式生效，TC-03） */
+    private BigDecimal expectedReleaseAmount;
+
+    /** 业务起息/生效日（可选；为空时默认当日，用于三时间轴最长周期校验） */
+    private LocalDate valueDate;
+
+    /** 业务到期日（可选；用于三时间轴单笔最晚到期日/最长周期/清理截止日校验） */
+    private LocalDate businessMaturityDate;
+
+    /** 试算操作人（可选，记入 t_precheck_snapshot.created_by） */
+    private String operator;
 }
