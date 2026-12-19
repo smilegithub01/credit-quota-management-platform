@@ -215,3 +215,12 @@
 | **4. 先库后码执行方式** | 线上 `spring.sql.init.mode` 默认 `never`；`migration_to_optimized_schema.sql` 与主线 `schema.sql` 存在 `ENUM` 与生成列冲突。 | **严禁执行 `migration_to_optimized_schema.sql`**。新增表/索引统一通过独立幂等迁移 SQL（或 `SchemaMigration` `CREATE TABLE IF NOT EXISTS`）先库后码上线，上线前需在 Railway 确认 MySQL 小版本与当前 `t_credit_quota.available_quota` 列定义。 |
 | **5. 锁与事务顺序修复** | `UnifiedCreditServiceImpl` 类级 `@Transactional` 导致**先事务后锁**，且固定 `leaseTime=30s` 禁用 watchdog；`MaintenanceService` 无分布式锁。 | 在改造扣减路径时改为**锁包事务** + `tryLock` + watchdog 续期，并为定时释放预占增加分布式锁防多实例并发重入。 |
 | **6. 遗留 `CustomerQuota` / `/api/quota`** | 依赖 `schema.sql` 中不存在的 `customer_quotas` 表，且无单测覆盖。 | 后续 PR 均基于主线 `t_credit_quota` + `/api/v1/**`，勿往遗留 `/api/quota` 叠加新逻辑。 |
+
+---
+
+## 已确认口径与 PR-2 约束
+
+- **非循环额度（`NON_REVOLVING`）释放与还款语义分离**（负责人已拍板）：
+  - 实占后的正常还款（`REPAY`）**不恢复可用额度**，保留 `cumulative_drawn_nominal` / `cumulative_drawn_exposure` 累计已用；
+  - 放款前的预占撤单/取消释放（`RELEASE` / `EXPIRE_RELEASE`）**必须恢复可用额度**，且不得计入或扣死 `cumulative_drawn`。
+  - 后续 **PR-2 账本引擎**与 **TC-09 单测**须严格按此口径实现与断言。
