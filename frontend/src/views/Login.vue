@@ -100,7 +100,7 @@
 </template>
 
 <script>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { ElMessage } from 'element-plus'
@@ -161,6 +161,10 @@ export default {
         loading.value = false
       }
     }
+    // 后台预加载仪表盘异步分包（含 ECharts），避免登录成功后首次跳转等待分包下载
+    onMounted(() => {
+      import('@/views/dashboard/Dashboard.vue').catch(() => {})
+    })
     return {
       loginForm,
       loginRules,

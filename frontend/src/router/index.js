@@ -142,13 +142,20 @@ router.beforeEach(async (to) => {
     return { path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : undefined }
   }
 
-  // 刷新页面后 vuex 中的角色可能为空，按需拉取一次当前用户
-  if (!store.state.user.roles || store.state.user.roles.length === 0) {
-    await store.dispatch('fetchCurrentUser')
+  const requiredRoles = to.meta.roles
+  const hasRoleGate = Array.isArray(requiredRoles) && requiredRoles.length > 0
+  const hasRoles = Array.isArray(store.state.user.roles) && store.state.user.roles.length > 0
+
+  // 仅在目标路由有角色鉴权时同步等待 fetchCurrentUser；普通页面后台静默刷新，避免阻塞登录后跳转
+  if (!hasRoles) {
+    if (hasRoleGate) {
+      await store.dispatch('fetchCurrentUser')
+    } else if (!store.state.user.id) {
+      store.dispatch('fetchCurrentUser')
+    }
   }
 
-  const requiredRoles = to.meta.roles
-  if (Array.isArray(requiredRoles) && requiredRoles.length > 0) {
+  if (hasRoleGate) {
     const roles = store.state.user.roles || []
     if (!requiredRoles.some(role => roles.includes(role))) {
       return '/dashboard'

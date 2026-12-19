@@ -1,6 +1,6 @@
 <template>
   <div v-if="modelValue && isMobile" class="copilot-backdrop" @click="close" aria-hidden="true"></div>
-  <aside v-if="modelValue" class="copilot-panel" :class="{ 'is-mobile': isMobile }" aria-label="UQMS 智能协驾">
+  <aside v-if="modelValue" class="copilot-panel" :class="{ 'is-mobile': isMobile, 'is-expanded': !isMobile && isExpanded }" aria-label="UQMS 智能协驾">
     <div class="cp-head">
       <div class="cp-title">
         <span class="cp-logo"><el-icon><MagicStick /></el-icon></span>
@@ -8,6 +8,21 @@
         <span class="cp-context">{{ contextLabel }}</span>
       </div>
       <div class="cp-head-actions">
+        <el-tooltip v-if="!isMobile" :content="isExpanded ? '还原宽度' : '加宽显示'" placement="bottom">
+          <button
+            type="button"
+            class="cp-icon-btn"
+            @click="toggleExpand"
+            :aria-label="isExpanded ? '还原宽度' : '加宽显示'"
+          >
+            <svg v-if="!isExpanded" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 2h4v4M6 14H2v-4M14 2l-4.5 4.5M2 14l4.5-4.5" />
+            </svg>
+            <svg v-else viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 6h-4V2M2 10h4v4M10 6l4-4M6 10l-4 4" />
+            </svg>
+          </button>
+        </el-tooltip>
         <el-tooltip content="清空对话" placement="bottom">
           <button type="button" class="cp-icon-btn" @click="resetMessages" aria-label="清空对话">
             <el-icon><RefreshRight /></el-icon>
@@ -301,6 +316,7 @@ export default {
     const scrollRef = ref(null)
     const draft = ref('')
     const loading = ref(false)
+    const isExpanded = ref(false)
 
     const initialGreeting = () => ({
       sender: 'ai',
@@ -337,6 +353,7 @@ export default {
     }
 
     const close = () => emit('update:modelValue', false)
+    const toggleExpand = () => { isExpanded.value = !isExpanded.value }
 
     const onKeydown = (e) => {
       if (e.key === 'Escape' && props.modelValue) {
@@ -581,10 +598,12 @@ export default {
       scrollRef,
       draft,
       loading,
+      isExpanded,
       messages,
       contextLabel,
       starterChips,
       close,
+      toggleExpand,
       resetMessages,
       sendMessage,
       handleSubmit,
@@ -613,18 +632,35 @@ export default {
   top: 56px;
   right: 0;
   bottom: 0;
-  width: 348px;
+  width: min(500px, 42vw);
+  min-width: 360px;
+  max-width: 100vw;
   background: #ffffff;
   border-left: 1px solid #e2e8f0;
   display: flex;
   flex-direction: column;
   z-index: 1200;
   box-shadow: -8px 0 24px rgba(15, 23, 42, 0.08);
+  transition: width 180ms ease;
+}
+
+.copilot-panel.is-expanded {
+  width: min(720px, 60vw);
 }
 
 .copilot-panel.is-mobile {
-  width: min(360px, 100vw);
+  width: min(100vw, 480px);
+  min-width: 0;
   box-shadow: -8px 0 28px rgba(15, 23, 42, 0.12);
+}
+
+@media (max-width: 640px) {
+  .copilot-panel,
+  .copilot-panel.is-expanded,
+  .copilot-panel.is-mobile {
+    width: 100vw;
+    min-width: 0;
+  }
 }
 
 .cp-head {
