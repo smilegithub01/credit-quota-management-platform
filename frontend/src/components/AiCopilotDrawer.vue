@@ -148,10 +148,138 @@ function escapeHtml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
 }
 
-function formatPlainTextToHtml(str) {
-  return escapeHtml(str).replace(/\n/g, '<br/>')
+function formatInlineMarkdown(escapedText) {
+  const codeTokens = []
+  let out = escapedText.replace(/`([^`]+)`/g, (_, code) => {
+    const idx = codeTokens.length
+    codeTokens.push(`<code>${code}</code>`)
+    return `\u0000CODE${idx}\u0000`
+  })
+  out = out.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+  out = out.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)] || '')
+  return out
+}
+
+function isTableSeparator(line) {
+  return /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(line)
+}
+
+function splitTableRow(line) {
+  let trimmed = line.trim()
+  if (trimmed.startsWith('|')) trimmed = trimmed.slice(1)
+  if (trimmed.endsWith('|')) trimmed = trimmed.slice(0, -1)
+  return trimmed.split('|').map((cell) => cell.trim())
+}
+
+function renderSafeMarkdown(raw) {
+  const normalized = String(raw || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  const lines = escapeHtml(normalized).split('\n')
+  const blocks = []
+  let i = 0
+
+  while (i < lines.length) {
+    const line = lines[i]
+    const trimmed = line.trim()
+
+    if (!trimmed) {
+      i += 1
+      continue
+    }
+
+    // 表格：| 表头 | 表头 | + 分隔行
+    if (trimmed.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1].trim())) {
+      const headers = splitTableRow(trimmed)
+      i += 2
+      const rows = []
+      while (i < lines.length && lines[i].trim() && lines[i].trim().includes('|')) {
+        rows.push(splitTableRow(lines[i]))
+        i += 1
+      }
+      const thead = `<thead><tr>${headers.map((h) => `<th>${formatInlineMarkdown(h)}</th>`).join('')}</tr></thead>`
+      const tbody = rows.length
+        ? `<tbody>${rows.map((r) => `<tr>${headers.map((_, ci) => `<td>${formatInlineMarkdown(r[ci] || '')}</td>`).join('')}</tr>`).join('')}</tbody>`
+        : ''
+      blocks.push(`<div class="cp-md-table-wrap"><table class="cp-md-table">${thead}${tbody}</table></div>`)
+      continue
+    }
+
+    // 标题：# / ## / ### / ####
+    const headingMatch = trimmed.match(/^(#{1,4})\s+(.*)$/)
+    if (headingMatch) {
+      const level = headingMatch[1].length
+      blocks.push(`<h4 class="cp-md-h cp-md-h${level}">${formatInlineMarkdown(headingMatch[2])}</h4>`)
+      i += 1
+      continue
+    }
+
+    // 分隔线
+    if (/^(-{3,}|\*{3,})\s*$/.test(trimmed)) {
+      blocks.push('<hr class="cp-md-hr"/>')
+      i += 1
+      continue
+    }
+
+    // 引用块
+    if (trimmed.startsWith('&gt;')) {
+      const quoteLines = []
+      while (i < lines.length && lines[i].trim().startsWith('&gt;')) {
+        quoteLines.push(formatInlineMarkdown(lines[i].trim().replace(/^&gt;\s?/, '')))
+        i += 1
+      }
+      blocks.push(`<blockquote>${quoteLines.join('<br/>')}</blockquote>`)
+      continue
+    }
+
+    // 无序列表
+    if (/^[-*]\s+/.test(trimmed)) {
+      const items = []
+      while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
+        items.push(`<li>${formatInlineMarkdown(lines[i].trim().replace(/^[-*]\s+/, ''))}</li>`)
+        i += 1
+      }
+      blocks.push(`<ul>${items.join('')}</ul>`)
+      continue
+    }
+
+    // 有序列表
+    if (/^\d+[.)]\s+/.test(trimmed)) {
+      const items = []
+      while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+        items.push(`<li>${formatInlineMarkdown(lines[i].trim().replace(/^\d+[.)]\s+/, ''))}</li>`)
+        i += 1
+      }
+      blocks.push(`<ol>${items.join('')}</ol>`)
+      continue
+    }
+
+    // 普通段落
+    const paraLines = []
+    while (i < lines.length) {
+      const cur = lines[i].trim()
+      if (
+        !cur ||
+        /^(#{1,4})\s+/.test(cur) ||
+        /^(-{3,}|\*{3,})\s*$/.test(cur) ||
+        cur.startsWith('&gt;') ||
+        /^[-*]\s+/.test(cur) ||
+        /^\d+[.)]\s+/.test(cur) ||
+        (cur.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1].trim()))
+      ) {
+        break
+      }
+      paraLines.push(formatInlineMarkdown(cur))
+      i += 1
+    }
+    if (paraLines.length) {
+      blocks.push(`<p>${paraLines.join('<br/>')}</p>`)
+    }
+  }
+
+  return blocks.join('')
 }
 
 function formatMoney(val) {
@@ -244,7 +372,7 @@ export default {
         })
         const data = res.data || {}
         const source = data.source === 'llm' ? 'llm' : 'template'
-        const html = data.explanation ? formatPlainTextToHtml(data.explanation) : fallbackHtml
+        const html = data.explanation ? renderSafeMarkdown(data.explanation) : fallbackHtml
         return {
           html,
           source,
@@ -657,7 +785,106 @@ export default {
 .cp-bubble-ai {
   font-size: 12.5px;
   color: #334155;
-  line-height: 1.6;
+  line-height: 1.55;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.cp-bubble-ai :deep(p) {
+  margin: 4px 0;
+}
+
+.cp-bubble-ai :deep(p:first-child),
+.cp-bubble-ai :deep(.cp-md-h:first-child) {
+  margin-top: 0;
+}
+
+.cp-bubble-ai :deep(p:last-child),
+.cp-bubble-ai :deep(ul:last-child),
+.cp-bubble-ai :deep(ol:last-child),
+.cp-bubble-ai :deep(.cp-md-table-wrap:last-child) {
+  margin-bottom: 0;
+}
+
+.cp-bubble-ai :deep(.cp-md-h) {
+  margin: 8px 0 4px;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.4;
+}
+
+.cp-bubble-ai :deep(.cp-md-h1) { font-size: 13.5px; }
+.cp-bubble-ai :deep(.cp-md-h2) { font-size: 13px; }
+.cp-bubble-ai :deep(.cp-md-h3),
+.cp-bubble-ai :deep(.cp-md-h4) { font-size: 12.5px; }
+
+.cp-bubble-ai :deep(strong) {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.cp-bubble-ai :deep(ul),
+.cp-bubble-ai :deep(ol) {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
+.cp-bubble-ai :deep(li) {
+  margin: 2px 0;
+}
+
+.cp-bubble-ai :deep(blockquote) {
+  margin: 5px 0;
+  padding: 5px 9px;
+  border-left: 3px solid #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12px;
+  border-radius: 0 6px 6px 0;
+}
+
+.cp-bubble-ai :deep(.cp-md-hr) {
+  border: none;
+  border-top: 1px solid #e2e8f0;
+  margin: 7px 0;
+}
+
+.cp-bubble-ai :deep(.cp-md-table-wrap) {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 6px 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.cp-bubble-ai :deep(.cp-md-table) {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.cp-bubble-ai :deep(.cp-md-table th) {
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 600;
+  text-align: left;
+  padding: 5px 8px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.cp-bubble-ai :deep(.cp-md-table td) {
+  padding: 4px 8px;
+  color: #334155;
+  border-bottom: 1px solid #f1f5f9;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-bubble-ai :deep(.cp-md-table tbody tr:last-child td) {
+  border-bottom: none;
 }
 
 .cp-bubble-ai :deep(code) {
