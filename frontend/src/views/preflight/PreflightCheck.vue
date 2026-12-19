@@ -141,6 +141,54 @@
             </el-form-item>
           </div>
 
+          <el-form-item label="敞口口径">
+            <div class="seg-toggle" role="group" aria-label="敞口口径切换">
+              <button
+                type="button"
+                :class="{ 'is-active': form.exposureBasis === 'CONFIRMED_ONLY' }"
+                @click="setExposureBasis('CONFIRMED_ONLY')"
+              >
+                仅实缴
+              </button>
+              <button
+                type="button"
+                :class="{ 'is-active': form.exposureBasis === 'WITH_EXPECTED' }"
+                @click="setExposureBasis('WITH_EXPECTED')"
+              >
+                含预计缓释
+              </button>
+            </div>
+            <div class="field-caption">
+              {{ form.exposureBasis === 'CONFIRMED_ONLY' ? 'CONFIRMED_ONLY：仅计入已确认实缴保证金' : 'WITH_EXPECTED：计入含预计/在途缓释金额' }}
+            </div>
+          </el-form-item>
+
+          <div class="form-row-margin">
+            <el-form-item label="保证金（元）">
+              <el-input-number
+                v-model="form.marginAmount"
+                :min="0"
+                :step="100000"
+                :precision="2"
+                :controls="false"
+                placeholder="可选"
+                style="width: 100%"
+              />
+            </el-form-item>
+            <el-form-item label="最低比例(%)">
+              <el-input-number
+                v-model="form.minMarginRatioPct"
+                :min="0"
+                :max="100"
+                :step="5"
+                :precision="2"
+                :controls="false"
+                placeholder="如 30"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </div>
+
           <el-form-item label="担保方式">
             <el-select v-model="form.guaranteeMode" clearable placeholder="未指定" style="width: 100%">
               <el-option label="信用 / 无担保" value="CREDIT" />
@@ -212,12 +260,70 @@
               <div class="verdict-sub">
                 目标对象：{{ result.customerName || result.customerId }} · {{ result.productName || result.productType }}
                 <template v-if="result.quotaId">（额度 #{{ result.quotaId }}）</template>
+                <span class="basis-pill">{{ exposureBasisLabel(activeExposureBasis) }}</span>
+              </div>
+              <div class="snapshot-meta-line">
+                <span v-if="snapshotNo" class="snapshot-pill snapshot-pill--ok tabular">
+                  快照号：{{ snapshotNo }}
+                </span>
+                <span v-else class="snapshot-pill snapshot-pill--pending">
+                  快照号：后端暂未返回（待 PR-4 接入后自动生成，导出时使用本地时间戳留痕）
+                </span>
               </div>
               <div class="verdict-links">
                 <button type="button" class="link-btn" @click="$router.push('/query')">查看额度全景</button>
                 <span class="link-sep">|</span>
-                <button type="button" class="link-btn" @click="exportReport">导出试算明细</button>
+                <span class="export-label">核对单导出：</span>
+                <button type="button" class="export-chip" @click="exportPrintableHtml">打印版 HTML</button>
+                <button type="button" class="export-chip" @click="exportReport">CSV</button>
+                <button type="button" class="export-chip" @click="exportJsonReport">JSON</button>
               </div>
+            </div>
+          </section>
+
+          <!-- 最低保证金比例对比条 -->
+          <section
+            v-if="marginMetrics.visible"
+            class="pf-card margin-bar-card"
+            :class="{ 'is-below': marginMetrics.isBelow }"
+          >
+            <div class="margin-bar-head">
+              <div class="card-title-wrap">
+                <el-icon class="card-icon" :class="{ 'icon-danger': marginMetrics.isBelow }"><Coin /></el-icon>
+                <h3>最低保证金比例对比</h3>
+              </div>
+              <span class="margin-status-pill" :class="marginMetrics.isBelow ? 'pill--block' : 'pill--pass'">
+                {{ marginMetrics.isBelow ? `低于阈值（缺口 ${formatCompactRmb(marginMetrics.shortfallAmount)}）` : '已达最低要求' }}
+              </span>
+            </div>
+
+            <div class="margin-stats-row tabular">
+              <span>实际保证金比例：<b :class="{ 'text-danger': marginMetrics.isBelow }">{{ marginMetrics.actualPct.toFixed(2) }}%</b></span>
+              <span>最低要求阈值：<b>{{ marginMetrics.requiredPct.toFixed(2) }}%</b></span>
+              <span>当前保证金：<b>¥{{ formatMoney(marginMetrics.currentMargin) }}</b></span>
+              <span>应补足至：<b>¥{{ formatMoney(marginMetrics.requiredMargin) }}</b></span>
+            </div>
+
+            <div class="margin-track" role="meter" :aria-valuenow="marginMetrics.actualPct.toFixed(2)" aria-valuemin="0" aria-valuemax="100">
+              <div
+                class="margin-fill"
+                :class="marginMetrics.isBelow ? 'fill--danger' : 'fill--ok'"
+                :style="{ width: `${Math.min(100, Math.max(0, marginMetrics.actualPct))}%` }"
+              ></div>
+              <div
+                class="margin-threshold"
+                :style="{ left: `${Math.min(100, Math.max(0, marginMetrics.requiredPct))}%` }"
+                :title="`最低要求 ${marginMetrics.requiredPct.toFixed(2)}%`"
+              >
+                <span class="threshold-tag tabular">最低 {{ marginMetrics.requiredPct.toFixed(0) }}%</span>
+              </div>
+            </div>
+
+            <div v-if="marginMetrics.isBelow" class="margin-bar-foot">
+              <span>差额 <b>¥{{ formatMoney(marginMetrics.shortfallAmount) }}</b>（折合 {{ (marginMetrics.requiredPct - marginMetrics.actualPct).toFixed(2) }} 个百分点）</span>
+              <button type="button" class="link-btn" @click="applySupplementMargin(marginMetrics.requiredMargin)">
+                一键补足保证金并重检 →
+              </button>
             </div>
           </section>
 
@@ -325,9 +431,31 @@
 
           <div class="sub-block">
             <div class="sub-label">(b) 可行解法推荐</div>
-            <div v-if="!result.suggestions || !result.suggestions.length" class="pass-tip-card">
+            <div
+              v-if="(!result.suggestions || !result.suggestions.length) && !remediationCards.length"
+              class="pass-tip-card"
+            >
               <el-icon><CircleCheckFilled /></el-icon>
               <span>当前试算全部硬性规则通过，可直接发起正式业务。</span>
+            </div>
+
+            <div
+              v-for="card in remediationCards"
+              :key="card.key"
+              class="sol-card sol--coral"
+            >
+              <span class="sol-tag">{{ card.tag }}</span>
+              <div class="sol-title">{{ card.title }}</div>
+              <p class="sol-detail">{{ card.detail }}</p>
+              <el-button
+                type="danger"
+                size="small"
+                plain
+                class="sol-btn-coral"
+                @click="applyRemediation(card)"
+              >
+                {{ card.actionLabel }}
+              </el-button>
             </div>
 
             <div
@@ -349,6 +477,16 @@
                 @click="applyFillAmount(s.recommendedAmount)"
               >
                 一键回填
+              </el-button>
+              <el-button
+                v-else-if="s.type === 'SUPPLEMENT_MARGIN' && s.recommendedAmount"
+                type="danger"
+                size="small"
+                plain
+                class="sol-btn-coral"
+                @click="applySupplementMargin(s.recommendedAmount)"
+              >
+                {{ s.actionLabel || '一键补充保证金' }}
               </el-button>
               <el-button
                 v-else-if="s.type === 'GROUP_TRANSFER'"
@@ -411,6 +549,9 @@ export default {
       amount: 1000000,
       termMonths: 12,
       guaranteeMode: '',
+      exposureBasis: 'CONFIRMED_ONLY',
+      marginAmount: undefined,
+      minMarginRatioPct: undefined,
       preOccupy: false
     })
 
@@ -419,6 +560,98 @@ export default {
     const selectedProductLabel = computed(() => {
       const match = productOptions.value.find(p => p.productCode === form.productType)
       return match ? `${match.productName} (${match.productCode})` : form.productType
+    })
+
+    const snapshotNo = computed(() => {
+      if (!result.value) return ''
+      return result.value.snapshotNo || result.value.snapshot_no || ''
+    })
+
+    const activeExposureBasis = computed(() => {
+      return (result.value && (result.value.exposureBasis || result.value.exposureBasisMode)) || form.exposureBasis || 'CONFIRMED_ONLY'
+    })
+
+    const toRatioPct = (val) => {
+      if (val === null || val === undefined || val === '') return null
+      const num = Number(val)
+      if (!Number.isFinite(num)) return null
+      return num <= 1 && num > 0 ? num * 100 : num
+    }
+
+    const marginMetrics = computed(() => {
+      if (!result.value) return { visible: false }
+      const r = result.value
+      const ms = r.mitigantSummary || r.marginSummary || {}
+      const amount = Number(r.requestAmount || form.amount || 0)
+
+      const backendActualPct = toRatioPct(
+        r.actualMarginRatio !== undefined ? r.actualMarginRatio : (r.marginRatio !== undefined ? r.marginRatio : ms.actualMarginRatio)
+      )
+      const backendRequiredPct = toRatioPct(
+        r.minMarginRatio !== undefined ? r.minMarginRatio : (r.requiredMarginRatio !== undefined ? r.requiredMarginRatio : ms.minMarginRatio)
+      )
+
+      const userMargin = form.marginAmount !== undefined && form.marginAmount !== null ? Number(form.marginAmount) : null
+      const userRequiredPct = form.minMarginRatioPct !== undefined && form.minMarginRatioPct !== null ? Number(form.minMarginRatioPct) : null
+
+      const requiredPct = backendRequiredPct !== null ? backendRequiredPct : userRequiredPct
+      const currentMargin = Number(
+        r.marginAmount !== undefined ? r.marginAmount : (ms.confirmedMarginAmount !== undefined ? ms.confirmedMarginAmount : (userMargin !== null ? userMargin : 0))
+      )
+      const actualPct = backendActualPct !== null
+        ? backendActualPct
+        : (amount > 0 && userMargin !== null ? (userMargin / amount) * 100 : null)
+
+      if (requiredPct === null && actualPct === null) {
+        return { visible: false }
+      }
+
+      const safeReqPct = requiredPct !== null ? requiredPct : 0
+      const safeActPct = actualPct !== null ? actualPct : 0
+      const requiredMargin = Math.ceil(amount * (safeReqPct / 100) * 100) / 100
+      const shortfallAmount = Math.max(0, Math.round((requiredMargin - currentMargin) * 100) / 100)
+      const isBelow = safeReqPct > 0 && safeActPct + 0.0001 < safeReqPct
+
+      return {
+        visible: true,
+        actualPct: safeActPct,
+        requiredPct: safeReqPct,
+        currentMargin,
+        requiredMargin,
+        shortfallAmount,
+        isBelow
+      }
+    })
+
+    const remediationCards = computed(() => {
+      if (!result.value || result.value.verdict !== 'BLOCK') return []
+      const cards = []
+      const existingTypes = new Set((result.value.suggestions || []).map(s => s.type))
+
+      if (marginMetrics.value.visible && marginMetrics.value.isBelow && marginMetrics.value.shortfallAmount > 0 && !existingTypes.has('SUPPLEMENT_MARGIN')) {
+        cards.push({
+          key: 'supplement-margin',
+          kind: 'SUPPLEMENT_MARGIN',
+          tag: '破局建议 · 保证金补足',
+          title: `补充保证金 ¥${formatMoney(marginMetrics.value.shortfallAmount)}`,
+          detail: `当前保证金比例 ${marginMetrics.value.actualPct.toFixed(2)}% 低于最低阈值 ${marginMetrics.value.requiredPct.toFixed(2)}%，补足至 ¥${formatMoney(marginMetrics.value.requiredMargin)} 后可重新预检。`,
+          targetMargin: marginMetrics.value.requiredMargin,
+          actionLabel: '一键补足并重新预检'
+        })
+      }
+
+      if (activeExposureBasis.value === 'CONFIRMED_ONLY') {
+        cards.push({
+          key: 'switch-with-expected',
+          kind: 'SWITCH_BASIS',
+          tag: '破局建议 · 口径对比',
+          title: '切换为「含预计缓释 WITH_EXPECTED」重算',
+          detail: '若存在已批复但在途的缓释/预计保证金，可切换敞口口径对比测算可用差额。',
+          actionLabel: '切换口径并重检'
+        })
+      }
+
+      return cards
     })
 
     const loadOptions = async () => {
@@ -439,6 +672,10 @@ export default {
       } catch (e) {
         // 下拉数据加载失败不阻塞手动输入
       }
+    }
+
+    const setExposureBasis = (basis) => {
+      form.exposureBasis = basis
     }
 
     const setPreOccupy = (val) => {
@@ -469,6 +706,9 @@ export default {
           amount: form.amount,
           termMonths: form.termMonths || undefined,
           guaranteeMode: form.guaranteeMode || undefined,
+          exposureBasis: form.exposureBasis,
+          marginAmount: form.marginAmount !== undefined && form.marginAmount !== null ? form.marginAmount : undefined,
+          minMarginRatio: form.minMarginRatioPct !== undefined && form.minMarginRatioPct !== null ? Number((form.minMarginRatioPct / 100).toFixed(4)) : undefined,
           preOccupy: form.actionType === 'PRE_OCCUPY' ? true : form.preOccupy
         }
         const res = await preflightCheck(payload)
@@ -487,13 +727,58 @@ export default {
       await runCheck()
     }
 
+    const applySupplementMargin = async (targetMargin) => {
+      form.marginAmount = Number(Number(targetMargin).toFixed(2))
+      ElMessage.success(`已回填目标保证金 ¥${formatMoney(form.marginAmount)}，正在重新预检`)
+      await runCheck()
+    }
+
+    const applyRemediation = async (card) => {
+      if (card.kind === 'SUPPLEMENT_MARGIN') {
+        await applySupplementMargin(card.targetMargin)
+      } else if (card.kind === 'SWITCH_BASIS') {
+        form.exposureBasis = 'WITH_EXPECTED'
+        ElMessage.info('已切换为「含预计缓释 WITH_EXPECTED」口径，正在重新预检')
+        await runCheck()
+      }
+    }
+
     const goTransferPreview = () => {
       router.push('/quota')
     }
 
+    const notifySnapshotFallback = () => {
+      if (!snapshotNo.value) {
+        ElMessage.info('后端暂未返回 snapshotNo，已使用本地时间戳生成核对单')
+      }
+    }
+
+    const escapeHtml = (val) => String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+
+    const triggerDownload = (content, mimeType, filename) => {
+      const blob = new Blob([content], { type: mimeType })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename
+      a.click()
+      URL.revokeObjectURL(url)
+    }
+
+    const exportRefTag = () => snapshotNo.value || `${todayStr}-${Date.now().toString(36).slice(-4).toUpperCase()}`
+
     const exportReport = () => {
       if (!result.value) return
+      notifySnapshotFallback()
       const rows = [
+        ['快照号', snapshotNo.value || '未返回（待 PR-4 接入）', '敞口口径', activeExposureBasis.value, '结论', result.value.verdict],
+        ['客户', result.value.customerName || result.value.customerId, '产品', result.value.productName || result.value.productType, '金额', result.value.requestAmount || form.amount],
+        [],
         ['规则项', '当前真实数据', '规则阈值/来源', '试算后结果', '结论', '说明'],
         ...(result.value.rules || []).map(r => [
           r.ruleName,
@@ -504,14 +789,90 @@ export default {
           r.message
         ])
       ]
-      const csv = '\uFEFF' + rows.map(row => row.map(cell => `"${String(cell || '').replace(/"/g, '""')}"`).join(',')).join('\n')
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `preflight-check-${todayStr}.csv`
-      a.click()
-      URL.revokeObjectURL(url)
+      const csv = '\uFEFF' + rows.map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
+      triggerDownload(csv, 'text/csv;charset=utf-8;', `preflight-check-${exportRefTag()}.csv`)
+    }
+
+    const exportJsonReport = () => {
+      if (!result.value) return
+      notifySnapshotFallback()
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        snapshotNo: snapshotNo.value || null,
+        snapshotNotice: snapshotNo.value ? null : '后端尚未返回 snapshotNo（待 PR-4 接入）',
+        exposureBasis: activeExposureBasis.value,
+        request: {
+          customerId: form.customerId || null,
+          quotaId: form.quotaId || null,
+          productType: form.productType || null,
+          actionType: form.actionType,
+          amount: form.amount,
+          marginAmount: form.marginAmount ?? null,
+          minMarginRatio: form.minMarginRatioPct !== undefined && form.minMarginRatioPct !== null ? Number((form.minMarginRatioPct / 100).toFixed(4)) : null
+        },
+        marginComparison: marginMetrics.value.visible ? marginMetrics.value : null,
+        result: result.value
+      }
+      triggerDownload(JSON.stringify(payload, null, 2), 'application/json;charset=utf-8;', `preflight-check-${exportRefTag()}.json`)
+    }
+
+    const exportPrintableHtml = () => {
+      if (!result.value) return
+      notifySnapshotFallback()
+      const r = result.value
+      const refId = snapshotNo.value || `LOCAL-${todayStr}`
+      const rulesHtml = (r.rules || []).map(item => `
+        <tr>
+          <td><strong>${escapeHtml(item.ruleName)}</strong><div style="font-size:11px;color:#64748b;margin-top:2px;">${escapeHtml(item.message)}</div></td>
+          <td>${escapeHtml(item.currentValue)}</td>
+          <td>${escapeHtml(item.thresholdAndSource)}</td>
+          <td>${escapeHtml(item.projectedValue)}</td>
+          <td>${escapeHtml(statusLabel(item.status))}</td>
+        </tr>`).join('')
+      const marginHtml = marginMetrics.value.visible
+        ? `<div style="margin:14px 0;padding:12px 14px;border:1px solid ${marginMetrics.value.isBelow ? '#fecaca' : '#a7f3d0'};background:${marginMetrics.value.isBelow ? '#fef2f2' : '#ecfdf5'};border-radius:8px;">
+            <strong>最低保证金比例对比：</strong>
+            实际 ${marginMetrics.value.actualPct.toFixed(2)}% / 最低要求 ${marginMetrics.value.requiredPct.toFixed(2)}%
+            ${marginMetrics.value.isBelow ? `（缺口 ¥${formatMoney(marginMetrics.value.shortfallAmount)}）` : '（达标）'}
+          </div>`
+        : ''
+      const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>UQMS 预检核对单 - ${escapeHtml(refId)}</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #0f172a; margin: 28px; line-height: 1.5; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .meta { font-size: 12px; color: #475569; margin-bottom: 16px; }
+  .verdict { padding: 12px 16px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+  th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f8fafc; color: #334155; }
+  .print-btn { margin-bottom: 14px; padding: 6px 14px; border: 1px solid #2563eb; background: #2563eb; color: #fff; border-radius: 6px; cursor: pointer; }
+  @media print { .print-btn { display: none; } }
+</style>
+</head>
+<body>
+  <button class="print-btn" onclick="window.print()">打印 / 另存为 PDF</button>
+  <h1>UQMS 业务前试算与规则预检核对单</h1>
+  <div class="meta">
+    快照号：${escapeHtml(snapshotNo.value || '后端暂未返回（使用本地时间戳留痕）')} ｜ 导出时间：${escapeHtml(new Date().toLocaleString('zh-CN'))} ｜ 敞口口径：${escapeHtml(exposureBasisLabel(activeExposureBasis.value))}
+  </div>
+  <div class="verdict">
+    <div><strong>预检结论：</strong>${escapeHtml(statusLabel(r.verdict) || r.verdict)} — ${escapeHtml(r.summary)}</div>
+    <div style="font-size:12px;color:#475569;margin-top:4px;">
+      客户：${escapeHtml(r.customerName || r.customerId)} ｜ 产品：${escapeHtml(r.productName || r.productType)} ｜ 拟申请金额：¥${formatMoney(r.requestAmount || form.amount)}
+    </div>
+  </div>
+  ${marginHtml}
+  <table>
+    <thead><tr><th>规则项</th><th>当前真实数据</th><th>规则阈值 / 来源</th><th>试算后结果</th><th>结论</th></tr></thead>
+    <tbody>${rulesHtml}</tbody>
+  </table>
+</body>
+</html>`
+      triggerDownload(html, 'text/html;charset=utf-8;', `preflight-checklist-${exportRefTag()}.html`)
     }
 
     const resetForm = () => {
@@ -536,11 +897,13 @@ export default {
 
     const statusLabel = (s) => ({ PASS: '通过', WARN: '需关注', BLOCK: '阻断' }[s] || s)
     const levelLabel = (l) => ({ GROUP: '集团总额度', CUSTOMER: '客户授信', PRODUCT: '子额度' }[l] || l || '额度')
+    const exposureBasisLabel = (b) => ({ CONFIRMED_ONLY: '仅实缴', WITH_EXPECTED: '含预计缓释' }[b] || b)
     const suggestionTypeLabel = (t) => ({
       FILL_AMOUNT: '调减金额',
       GROUP_TRANSFER: '额度调剂',
       CONFIG: '规则配置',
       STATUS: '状态恢复',
+      SUPPLEMENT_MARGIN: '补充保证金',
       GUARANTEE: '补充担保',
       TERM: '期限调整'
     }[t] || '调整建议')
@@ -574,16 +937,26 @@ export default {
       selectedProductLabel,
       form,
       result,
+      snapshotNo,
+      activeExposureBasis,
+      marginMetrics,
+      remediationCards,
+      setExposureBasis,
       setPreOccupy,
       runCheck,
       applyFillAmount,
+      applySupplementMargin,
+      applyRemediation,
       goTransferPreview,
       exportReport,
+      exportJsonReport,
+      exportPrintableHtml,
       resetForm,
       formatMoney,
       formatCompactRmb,
       statusLabel,
       levelLabel,
+      exposureBasisLabel,
       suggestionTypeLabel
     }
   }
@@ -1275,5 +1648,199 @@ export default {
   border: 1px solid #e2e8f0;
   font-size: 11.5px;
   color: #64748b;
+}
+
+/* Batch 1 PR-7: 敞口口径、保证金比例对比条、破局建议与核对单导出 */
+.form-row-margin {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.basis-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid var(--ft-border);
+  color: var(--ld-ink-700);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.snapshot-meta-line {
+  margin-top: 6px;
+}
+
+.snapshot-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.snapshot-pill--ok {
+  background: #ffffff;
+  border: 1px solid var(--ft-primary-border);
+  color: var(--ft-primary);
+}
+.snapshot-pill--pending {
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px dashed var(--ld-ink-400);
+  color: var(--ld-ink-500);
+}
+
+.verdict-links {
+  flex-wrap: wrap;
+}
+
+.export-label {
+  font-size: 12px;
+  color: var(--ld-ink-500);
+}
+
+.export-chip {
+  border: 1px solid var(--ft-border);
+  background: #ffffff;
+  color: var(--ld-ink-700);
+  border-radius: 6px;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.export-chip:hover {
+  border-color: var(--ft-primary);
+  color: var(--ft-primary);
+  background: var(--ft-primary-soft);
+}
+
+.margin-bar-card {
+  padding: 14px 18px;
+}
+
+.margin-bar-card.is-below {
+  border-color: var(--ft-coral-border) !important;
+  background: linear-gradient(180deg, #fffafa 0%, #ffffff 100%);
+}
+
+.margin-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.margin-bar-head h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ld-ink-900);
+}
+
+.icon-danger {
+  color: var(--ft-coral) !important;
+}
+
+.margin-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.margin-stats-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ld-ink-500);
+  margin-bottom: 10px;
+}
+
+.margin-stats-row b {
+  color: var(--ld-ink-900);
+}
+
+.text-danger {
+  color: var(--ft-coral) !important;
+}
+
+.margin-track {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: visible;
+  margin: 18px 0 8px;
+}
+
+.margin-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms ease;
+}
+
+.fill--ok { background: var(--ft-emerald); }
+.fill--danger { background: var(--ft-coral); }
+
+.margin-threshold {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  background: #0f172a;
+  transform: translateX(-1px);
+}
+
+.threshold-tag {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 3px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.margin-bar-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--ld-ink-700);
+}
+
+.sol--coral {
+  background: var(--ft-coral-bg);
+  border-color: var(--ft-coral-border);
+}
+
+.sol--coral .sol-tag {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.sol-btn-coral {
+  font-weight: 600;
 }
 </style>
