@@ -13,8 +13,17 @@ import java.util.List;
 @Data
 public class PreflightCheckResponseDTO {
 
-    /** 总体判定：PASS（可通过） / WARN（提示关注） / BLOCK（阻断拦截） */
+    /** 预检快照编号（写入 t_precheck_snapshot 后返回，用于导出核对单） */
+    private String snapshotNo;
+
+    /** 总体判定：PASS / CONDITIONAL_PASS / WARN / BLOCK */
     private String verdict;
+
+    /** 标准化决策字段（与 verdict 保持一致：PASS / CONDITIONAL_PASS / WARN / BLOCK） */
+    private String decision;
+
+    /** 主阻断错误码（如 UQMS-B001 / UQMS-B006 / UQMS-B007 / UQMS-B023 / UQMS-S003） */
+    private String errorCode;
 
     /** 总体说明 */
     private String summary;
@@ -37,11 +46,38 @@ public class PreflightCheckResponseDTO {
     /** 业务动作 */
     private String actionType;
 
+    /** 敞口统计口径模式：CONFIRMED_ONLY / WITH_EXPECTED */
+    private String exposureBasisMode;
+
     /** 管控模式：PRE_ALLOCATED（预分配）/ SHARED（共享上限） */
     private String allocationMode;
 
-    /** 试算金额 */
+    /** 原币币种 */
+    private String origCurrency;
+
+    /** 折算汇率 */
+    private BigDecimal fxRate;
+
+    /** 试算金额（原币） */
     private BigDecimal requestAmount;
+
+    /** 折人民币名义金额（元） */
+    private BigDecimal cnyNominalAmount;
+
+    /** 已提供保证金/低风险缓释金额（元） */
+    private BigDecimal marginAmount;
+
+    /** 信用转换系数 CCF */
+    private BigDecimal ccfRate;
+
+    /** 折人民币敞口金额（元） */
+    private BigDecimal cnyExposureAmount;
+
+    /** 仅实占口径可用敞口额度（元） */
+    private BigDecimal availableExposure;
+
+    /** 有效可用敞口额度（WITH_EXPECTED 模式下含预计释放额，元） */
+    private BigDecimal effectiveAvailableExposure;
 
     /** 经规则测算后的最大可通过金额（若当前动作适用） */
     private BigDecimal maxPassingAmount;
@@ -63,7 +99,10 @@ public class PreflightCheckResponseDTO {
     /** 可执行解决方案建议 */
     private List<ActionSuggestion> suggestions = new ArrayList<>();
 
-    /** 是否产生副作用（始终为 false，用于前端显式标识） */
+    /** 确定性破局方案（由 RescuePlanSolver 产出） */
+    private List<RescuePlanOption> rescuePlans = new ArrayList<>();
+
+    /** 是否产生副作用（对真实额度账本始终为 false，不加锁不改额） */
     private boolean sideEffect = false;
 
     @Data
@@ -78,8 +117,10 @@ public class PreflightCheckResponseDTO {
         private String thresholdAndSource;
         /** 试算后结果 */
         private String projectedValue;
-        /** 结论：PASS / WARN / BLOCK */
+        /** 结论：PASS / CONDITIONAL_PASS / WARN / BLOCK */
         private String status;
+        /** 关联标准错误码（如 UQMS-B001 / UQMS-B023 / UQMS-S003，可选） */
+        private String errorCode;
         /** 简要说明 */
         private String message;
     }
@@ -99,7 +140,7 @@ public class PreflightCheckResponseDTO {
         private BigDecimal projectedAvailableQuota;
         /** 是否为当前试算目标节点 */
         private boolean targetNode;
-        /** 节点状态：PASS / WARN / BLOCK */
+        /** 节点状态：PASS / CONDITIONAL_PASS / WARN / BLOCK */
         private String status;
         /** 节点说明或卡点原因 */
         private String note;

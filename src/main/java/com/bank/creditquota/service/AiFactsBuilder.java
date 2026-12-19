@@ -2,9 +2,11 @@ package com.bank.creditquota.service;
 
 import com.bank.creditquota.dto.AiFactDTO;
 import com.bank.creditquota.entity.CreditQuota;
+import com.bank.creditquota.entity.PrecheckSnapshot;
 import com.bank.creditquota.entity.RiskWarning;
 import com.bank.creditquota.mapper.CreditQuotaMapper;
 import com.bank.creditquota.mapper.CustomerInfoMapper;
+import com.bank.creditquota.mapper.PrecheckSnapshotMapper;
 import com.bank.creditquota.mapper.RiskWarningMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,11 +15,13 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 /**
- * 只读事实包构建器：复用现有汇总与只读查询服务/Mapper，零写副作用。
+ * 只读事实包构建器：复用现有汇总与只读查询服务/Mapper，零写副作用、零 LLM 算账。
+ * Batch 1 · PR-5 扩展：在客户视角下只读消费四元账本与最新预检快照字段。
  */
 @Component
 public class AiFactsBuilder {
@@ -33,6 +37,9 @@ public class AiFactsBuilder {
     private final CustomerInfoMapper customerInfoMapper;
     private final BigDecimal watchThreshold;
     private final BigDecimal warningThreshold;
+
+    @Autowired(required = false)
+    private PrecheckSnapshotMapper precheckSnapshotMapper;
 
     @Autowired
     public AiFactsBuilder(
@@ -59,6 +66,13 @@ public class AiFactsBuilder {
                 DEFAULT_WATCH_THRESHOLD, DEFAULT_WARNING_THRESHOLD);
     }
 
+    /**
+     * 仅用于测试或显式装配只读预检快照 Mapper。
+     */
+    public void setPrecheckSnapshotMapper(PrecheckSnapshotMapper precheckSnapshotMapper) {
+        this.precheckSnapshotMapper = precheckSnapshotMapper;
+    }
+
     public BigDecimal getWatchThreshold() {
         return watchThreshold;
     }
@@ -76,14 +90,15 @@ public class AiFactsBuilder {
         long customerCount;
         long warningCount;
         String sourceLabel;
+        List<CreditQuota> customerQuotas = List.of();
 
         if (customerId != null && !customerId.isBlank()) {
             String cid = customerId.trim();
-            List<CreditQuota> quotas = creditQuotaMapper.selectByCustomerId(cid);
-            totalQuota = quotas.stream()
+            customerQuotas = creditQuotaMapper.selectByCustomerId(cid);
+            totalQuota = customerQuotas.stream()
                     .map(q -> q.getTotalQuota() != null ? q.getTotalQuota() : BigDecimal.ZERO)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
-            usedQuota = quotas.stream()
+            usedQuota = customerQuotas.stream()
                     .map(q -> q.getUsedQuota() != null ? q.getUsedQuota() : BigDecimal.ZERO)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             customerCount = customerInfoMapper.selectById(cid) != null ? 1L : 0L;
@@ -123,7 +138,7 @@ public class AiFactsBuilder {
                 ? "/risk/warning?customerId=" + customerId.trim()
                 : "/risk/warning";
 
-        return List.of(
+        List<AiFactDTO> facts = new ArrayList<>(List.of(
                 AiFactDTO.builder()
                         .id("total_quota")
                         .label("授信总额")
@@ -204,7 +219,108 @@ public class AiFactsBuilder {
                         .source(sourceLabel)
                         .drillPath(quotaDrill)
                         .build()
-        );
+        ));
+
+        // PR-5：客户视角下只读消费四元账本字段（仅在字段有值时追加，零 LLM 算账）
+        if (customerId != null && !customerId.isBlank() && !customerQuotas.isEmpty()) {
+            boolean hasFourElementLedger = customerQuotas.stream().anyMatch(q ->
+                    q.getNominalOccupied() != null
+                            || q.getMitigantDeducted() != null
+                            || q.getExposureOccupied() != null
+                            || q.getAvailableExposure() != null);
+            if (hasFourElementLedger) {
+                BigDecimal nominalOcc = sumField(customerQuotas, CreditQuota::getNominalOccupied);
+                BigDecimal mitigantDed = sumField(customerQuotas, CreditQuota::getMitigantDeducted);
+                BigDecimal exposureOcc = sumField(customerQuotas, CreditQuota::getExposureOccupied);
+                BigDecimal availExp = sumField(customerQuotas, CreditQuota::getAvailableExposure);
+                String cid = customerId.trim();
+                String ledgerSrc = "t_credit_quota ledger (customerId=" + cid + ")";
+
+                facts.add(AiFactDTO.builder()
+                        .id("nominal_occupied")
+                        .label("名义总占用")
+                        .displayValue(formatCurrency(nominalOcc))
+                        .rawValue(nominalOcc.setScale(2, RoundingMode.HALF_UP))
+                        .unit("元")
+                        .formula("SUM(nominal_occupied)")
+                        .source(ledgerSrc)
+                        .drillPath(quotaDrill)
+                        .build());
+                facts.add(AiFactDTO.builder()
+                        .id("mitigant_deducted")
+                        .label("已扣减缓释金额")
+                        .displayValue(formatCurrency(mitigantDed))
+                        .rawValue(mitigantDed.setScale(2, RoundingMode.HALF_UP))
+                        .unit("元")
+                        .formula("SUM(mitigant_deducted)")
+                        .source(ledgerSrc)
+                        .drillPath(quotaDrill)
+                        .build());
+                facts.add(AiFactDTO.builder()
+                        .id("exposure_occupied")
+                        .label("敞口总占用")
+                        .displayValue(formatCurrency(exposureOcc))
+                        .rawValue(exposureOcc.setScale(2, RoundingMode.HALF_UP))
+                        .unit("元")
+                        .formula("SUM(exposure_occupied)")
+                        .source(ledgerSrc)
+                        .drillPath(quotaDrill)
+                        .build());
+                facts.add(AiFactDTO.builder()
+                        .id("available_exposure")
+                        .label("可用敞口额度")
+                        .displayValue(formatCurrency(availExp))
+                        .rawValue(availExp.setScale(2, RoundingMode.HALF_UP))
+                        .unit("元")
+                        .formula("SUM(available_exposure)")
+                        .source(ledgerSrc)
+                        .drillPath(quotaDrill)
+                        .build());
+            }
+
+            // PR-5：只读消费最新预检快照
+            if (precheckSnapshotMapper != null) {
+                PrecheckSnapshot latest = precheckSnapshotMapper.selectLatestByCustomerId(customerId.trim());
+                if (latest != null) {
+                    String snapSrc = "t_precheck_snapshot (" + latest.getSnapshotNo() + ")";
+                    String precheckDrill = "/preflight?snapshotNo=" + latest.getSnapshotNo();
+                    BigDecimal snapExp = latest.getCnyExposureAmt() != null
+                            ? latest.getCnyExposureAmt() : BigDecimal.ZERO;
+
+                    facts.add(AiFactDTO.builder()
+                            .id("latest_precheck_decision")
+                            .label("最新预检结论")
+                            .displayValue(latest.getCheckDecision() != null ? latest.getCheckDecision() : "UNKNOWN")
+                            .rawValue(BigDecimal.ZERO)
+                            .unit("状态")
+                            .formula("t_precheck_snapshot.check_decision")
+                            .source(snapSrc)
+                            .drillPath(precheckDrill)
+                            .build());
+                    facts.add(AiFactDTO.builder()
+                            .id("latest_precheck_exposure")
+                            .label("最新预检敞口金额")
+                            .displayValue(formatCurrency(snapExp))
+                            .rawValue(snapExp.setScale(2, RoundingMode.HALF_UP))
+                            .unit("元")
+                            .formula("t_precheck_snapshot.cny_exposure_amt")
+                            .source(snapSrc)
+                            .drillPath(precheckDrill)
+                            .build());
+                }
+            }
+        }
+
+        return facts;
+    }
+
+    private BigDecimal sumField(List<CreditQuota> quotas, java.util.function.Function<CreditQuota, BigDecimal> getter) {
+        return quotas.stream()
+                .map(q -> {
+                    BigDecimal v = getter.apply(q);
+                    return v != null ? v : BigDecimal.ZERO;
+                })
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private BigDecimal toBigDecimal(Object val) {
