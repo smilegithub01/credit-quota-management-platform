@@ -78,6 +78,9 @@
       </el-col>
     </el-row>
 
+    <!-- 主动风险洞察条（异步只读，不阻塞看板渲染） -->
+    <InsightBar page="dashboard" :filter-hash="insightFilterHash" />
+
     <!-- 趋势 + 风险分布 -->
     <el-row :gutter="16" class="chart-row">
       <el-col :xs="24" :lg="16">
@@ -140,6 +143,7 @@ import {
 import { getPostLoanSummary } from '@/api/postloan'
 import { getOperationLogList } from '@/api/system'
 import { formatDateTime } from '@/utils/export'
+import InsightBar from '@/components/ai/InsightBar.vue'
 
 const PALETTE = ['#2563EB', '#10B981', '#F59E0B', '#6366F1', '#0EA5E9']
 
@@ -190,6 +194,7 @@ function formatMoney(value) {
 
 export default {
   name: 'Dashboard',
+  components: { InsightBar },
   setup() {
     const store = useStore()
     const summary = ref({})
@@ -203,6 +208,10 @@ export default {
     ])
     const recentLogs = ref([])
     const range = ref([])
+    const insightFilterHash = computed(() => {
+      if (!Array.isArray(range.value) || range.value.length !== 2) return ''
+      return `${range.value[0]}_${range.value[1]}`
+    })
 
     const today = computed(() => new Date().toLocaleDateString('zh-CN', {
       year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'
@@ -314,7 +323,7 @@ export default {
       window.removeEventListener('resize', resizeCharts)
       quotaTrendChart?.dispose(); riskDistributionChart?.dispose(); customerTypeChart?.dispose()
     })
-    return { stats, summary, postloan, recentLogs, range, today, greeting, username, isAdmin, formatDateTime, formatLogLabel }
+    return { stats, summary, postloan, recentLogs, range, insightFilterHash, today, greeting, username, isAdmin, formatDateTime, formatLogLabel }
   }
 }
 </script>
