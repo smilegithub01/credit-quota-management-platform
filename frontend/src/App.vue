@@ -180,10 +180,22 @@
             </div>
 
             <div class="topbar-right">
-              <button class="search-hint" v-if="!isMobile" @click="$router.push('/query')">
+              <button type="button" class="search-hint" v-if="!isMobile" @click="cmdOpen = true">
                 <el-icon><Search /></el-icon>
-                <span>快速查询</span>
+                <span>快速指令</span>
+                <kbd class="kbd-hint">⌘K</kbd>
               </button>
+              <el-tooltip content="UQMS 智能协驾" placement="bottom">
+                <button
+                  type="button"
+                  class="icon-btn copilot-toggle"
+                  :class="{ 'is-active': aiContext.copilotOpen }"
+                  @click="aiContext.copilotOpen = !aiContext.copilotOpen"
+                  aria-label="切换智能协驾"
+                >
+                  <el-icon><MagicStick /></el-icon>
+                </button>
+              </el-tooltip>
               <el-tooltip content="风险预警" placement="bottom">
                 <button class="icon-btn notify" @click="$router.push('/risk/warning')" aria-label="风险预警">
                   <el-icon><Bell /></el-icon>
@@ -220,6 +232,13 @@
             <router-view />
           </el-main>
         </el-container>
+
+        <AiCopilotDrawer
+          v-model="aiContext.copilotOpen"
+          :active-role-view="activeRoleView"
+          :is-mobile="isMobile"
+        />
+        <CommandPalette v-model="cmdOpen" :is-admin="isAdmin" />
       </el-container>
     </div>
   </el-config-provider>
@@ -232,6 +251,9 @@ import { useStore } from 'vuex'
 import { ElMessage } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { getDashboardSummary } from '@/api/dashboard'
+import CommandPalette from '@/components/CommandPalette.vue'
+import AiCopilotDrawer from '@/components/AiCopilotDrawer.vue'
+import { aiContext } from '@/utils/aiContext'
 
 const TITLES = {
   '/dashboard': '工作台',
@@ -281,6 +303,10 @@ const SECTIONS = {
 
 export default {
   name: 'App',
+  components: {
+    CommandPalette,
+    AiCopilotDrawer
+  },
   setup() {
     const route = useRoute()
     const router = useRouter()
@@ -291,6 +317,7 @@ export default {
     const pendingApprovals = ref(0)
     const unhandledWarnings = ref(0)
     const activeRoleView = ref('handler')
+    const cmdOpen = ref(false)
     let mediaQuery = null
 
     const roleViews = computed(() => {
@@ -334,6 +361,14 @@ export default {
       }
     }
 
+    const onGlobalKeydown = (e) => {
+      if (isLoginPage.value) return
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        cmdOpen.value = !cmdOpen.value
+      }
+    }
+
     onMounted(() => {
       mediaQuery = window.matchMedia('(max-width: 767px)')
       updateIsMobile()
@@ -344,8 +379,10 @@ export default {
       }
       syncRoleViewFromRoute(route.path)
       loadBadges()
+      window.addEventListener('keydown', onGlobalKeydown)
     })
     onUnmounted(() => {
+      window.removeEventListener('keydown', onGlobalKeydown)
       if (!mediaQuery) return
       if (mediaQuery.removeEventListener) mediaQuery.removeEventListener('change', updateIsMobile)
       else mediaQuery.removeListener(updateIsMobile)
@@ -404,7 +441,9 @@ export default {
       totalBadgeCount,
       roleViews,
       activeRoleView,
-      switchRoleView
+      switchRoleView,
+      cmdOpen,
+      aiContext
     }
   }
 }
@@ -715,6 +754,22 @@ export default {
     background: #ffffff;
     color: #334155;
   }
+}
+
+.kbd-hint {
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #94a3b8;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  padding: 0 5px;
+  line-height: 18px;
+}
+
+.copilot-toggle.is-active {
+  background: #eff6ff;
+  color: #2563eb;
 }
 
 .user-chip {

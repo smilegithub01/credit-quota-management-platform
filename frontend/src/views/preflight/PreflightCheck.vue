@@ -371,12 +371,13 @@
 </template>
 
 <script>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getAllCustomers } from '@/api/customer'
 import { getProductQuotas } from '@/api/productQuota'
 import { preflightCheck } from '@/api/quota'
+import { aiContext, setLastPreflightSnapshot } from '@/utils/aiContext'
 
 export default {
   name: 'PreflightCheck',
@@ -459,6 +460,7 @@ export default {
         }
         const res = await preflightCheck(payload)
         result.value = res.data || null
+        setLastPreflightSnapshot(payload, res.data)
       } catch (err) {
         ElMessage.error(err?.message || '预检试算请求失败')
       } finally {
@@ -530,7 +532,25 @@ export default {
       TERM: '期限调整'
     }[t] || '调整建议')
 
-    onMounted(loadOptions)
+    const consumePendingFill = async () => {
+      const amt = aiContext.pendingFillAmount
+      if (amt !== null && amt !== undefined && Number(amt) > 0) {
+        aiContext.pendingFillAmount = null
+        await applyFillAmount(amt)
+      }
+    }
+
+    watch(
+      () => aiContext.pendingFillAmount,
+      () => {
+        consumePendingFill()
+      }
+    )
+
+    onMounted(async () => {
+      await loadOptions()
+      await consumePendingFill()
+    })
 
     return {
       loading,
