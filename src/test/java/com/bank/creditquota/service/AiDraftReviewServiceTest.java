@@ -7,9 +7,13 @@ import com.bank.creditquota.dto.AiFactDTO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import java.math.BigDecimal;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Map;
 
@@ -107,6 +111,105 @@ class AiDraftReviewServiceTest {
         assertTrue(res.getDraftText().contains("1200000"));
         assertTrue(res.getDraftText().contains("50.0%"));
         assertTrue(res.getDraftText().contains("未超额"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void truncatedAtFourthSectionFallsBackToCompleteFiveSections() throws Exception {
+        properties.setApiKey("dummy-test-key");
+        properties.setBaseUrl("http://localhost:8080/v1");
+        when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
+
+        HttpClient mockClient = Mockito.mock(HttpClient.class);
+        HttpResponse<String> mockResp = Mockito.mock(HttpResponse.class);
+        String truncatedJson = "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\""
+                + "一、结论建议\\n建议关注。\\n"
+                + "二、核心指标核对\\n总额 ¥1,000,000.00。\\n"
+                + "三、主要风险与预警点\\n存量预警 3 条。\\n"
+                + "四、缓释及后续动作\\n需进一步核实"
+                + "\"}}]}";
+        when(mockResp.statusCode()).thenReturn(200);
+        when(mockResp.body()).thenReturn(truncatedJson);
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(mockResp);
+
+        AiDraftReviewService llmService = new AiDraftReviewService(
+                properties, quotaLimiter, factsBuilder, new ObjectMapper(), mockClient);
+        AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
+                AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
+
+        assertFalse(res.isSideEffect());
+        assertEquals("fallback", res.getSourceMeta().getMode());
+        assertEquals(AiDraftReviewService.DEGRADE_INCOMPLETE_OUTPUT, res.getSourceMeta().getDegradeReason());
+        assertEquals(5, res.getSections().size());
+        assertTrue(res.getDraftText().contains("五、数据依据与时点"));
+        assertTrue(res.getDraftText().contains("[待人工补充]"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void finishReasonLengthTriggersFallbackToFiveSections() throws Exception {
+        properties.setApiKey("dummy-test-key");
+        properties.setBaseUrl("http://localhost:8080/v1");
+        when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
+
+        HttpClient mockClient = Mockito.mock(HttpClient.class);
+        HttpResponse<String> mockResp = Mockito.mock(HttpResponse.class);
+        String lengthJson = "{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\""
+                + "一、结论建议\\nok\\n"
+                + "二、核心指标核对\\nok\\n"
+                + "三、主要风险与预警点\\nok\\n"
+                + "四、缓释及后续动作\\n[待人工补充]\\n"
+                + "五、数据依据与时点\\n半截"
+                + "\"}}]}";
+        when(mockResp.statusCode()).thenReturn(200);
+        when(mockResp.body()).thenReturn(lengthJson);
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(mockResp);
+
+        AiDraftReviewService llmService = new AiDraftReviewService(
+                properties, quotaLimiter, factsBuilder, new ObjectMapper(), mockClient);
+        AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
+                AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
+
+        assertEquals("fallback", res.getSourceMeta().getMode());
+        assertEquals(AiDraftReviewService.DEGRADE_INCOMPLETE_OUTPUT, res.getSourceMeta().getDegradeReason());
+        assertEquals(5, res.getSections().size());
+        assertTrue(res.getDraftText().contains("五、数据依据与时点"));
+        assertTrue(res.getDraftText().contains("[待人工补充]"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void completeFiveSectionsWithPlaceholderPreservesLlmMode() throws Exception {
+        properties.setApiKey("dummy-test-key");
+        properties.setBaseUrl("http://localhost:8080/v1");
+        when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
+
+        HttpClient mockClient = Mockito.mock(HttpClient.class);
+        HttpResponse<String> mockResp = Mockito.mock(HttpResponse.class);
+        String fullJson = "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\""
+                + "一、结论建议\\n当前整体使用率 60.00%，建议持续监测。\\n"
+                + "二、核心指标核对\\n总额 ¥1,000,000.00，已用 ¥600,000.00。\\n"
+                + "三、主要风险与预警点\\n存量预警 3 条。\\n"
+                + "四、缓释及后续动作\\n核实经营情况：[待人工补充]。\\n"
+                + "五、数据依据与时点\\n基于 UQMS 只读事实包。"
+                + "\"}}]}";
+        when(mockResp.statusCode()).thenReturn(200);
+        when(mockResp.body()).thenReturn(fullJson);
+        ArgumentCaptor<HttpRequest> reqCaptor = ArgumentCaptor.forClass(HttpRequest.class);
+        when(mockClient.send(reqCaptor.capture(), any(HttpResponse.BodyHandler.class))).thenReturn(mockResp);
+
+        AiDraftReviewService llmService = new AiDraftReviewService(
+                properties, quotaLimiter, factsBuilder, new ObjectMapper(), mockClient);
+        AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
+                AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
+
+        assertFalse(res.isSideEffect());
+        assertEquals("llm", res.getSourceMeta().getMode());
+        assertEquals(5, res.getSections().size());
+        assertTrue(res.getDraftText().contains("[待人工补充]"));
+        assertTrue(res.getDraftText().contains("基于 UQMS 只读事实包。"));
+        assertEquals(1200, properties.getDraftMaxTokens());
+        assertEquals(3200, properties.getDraftMaxOutputChars());
     }
 
     private List<AiFactDTO> sampleFacts() {

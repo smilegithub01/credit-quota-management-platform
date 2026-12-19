@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
@@ -40,13 +41,16 @@ public class AiDraftReviewService {
     public static final String RULE_VERSION = "v1.0";
     public static final String PROVIDER_RULE = "uqms-rule-engine";
     public static final String PROVIDER_LLM = "openai-compatible";
+    public static final String MANUAL_PLACEHOLDER = "[待人工补充]";
+    public static final String DEGRADE_INCOMPLETE_OUTPUT = "模型输出截断或不完整，已切换完整五段确定性模板";
 
     private static final String SYSTEM_PROMPT =
             "你是银行信贷额度管控平台（UQMS）的只读审查意见起草助手。"
-                    + "必须严格按以下 5 个标题输出专业简洁的中文草稿：\n"
+                    + "请精炼紧凑输出，每段不超过 2-3 句，严禁冗余展开或输出思维过程。"
+                    + "必须完整包含以下 5 个标题：\n"
                     + "一、结论建议\n二、核心指标核对\n三、主要风险与预警点\n四、缓释及后续动作\n五、数据依据与时点\n"
                     + "只能引用给定的真实 facts 与 scenarioSnapshot 中的数值，严禁编造或改写数字；"
-                    + "在「四、缓释及后续动作」中保留 [待人工补充] 占位供经办/审查人完善；不要输出思维过程。";
+                    + "在「四、缓释及后续动作」中必须包含 [待人工补充] 占位供经办/审查人完善。";
 
     private final LlmProperties properties;
     private final AiDailyQuotaLimiter quotaLimiter;
@@ -54,16 +58,29 @@ public class AiDraftReviewService {
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
 
+    @Autowired
     public AiDraftReviewService(LlmProperties properties,
                                 AiDailyQuotaLimiter quotaLimiter,
                                 AiFactsBuilder factsBuilder,
                                 ObjectMapper objectMapper) {
+        this(properties, quotaLimiter, factsBuilder, objectMapper, buildDefaultHttpClient(properties));
+    }
+
+    AiDraftReviewService(LlmProperties properties,
+                         AiDailyQuotaLimiter quotaLimiter,
+                         AiFactsBuilder factsBuilder,
+                         ObjectMapper objectMapper,
+                         HttpClient httpClient) {
         this.properties = properties;
         this.quotaLimiter = quotaLimiter;
         this.factsBuilder = factsBuilder;
         this.objectMapper = objectMapper;
+        this.httpClient = httpClient;
+    }
+
+    private static HttpClient buildDefaultHttpClient(LlmProperties properties) {
         int connectTimeout = Math.max(1, Math.min(properties.getTimeoutSeconds(), 15));
-        this.httpClient = HttpClient.newBuilder()
+        return HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(connectTimeout))
                 .build();
     }
@@ -117,12 +134,18 @@ public class AiDraftReviewService {
                 return fallback(templateType, req, facts, "EMPTY_RESPONSE", snapshotAt, startMs);
             }
 
-            String content = choices.get(0).path("message").path("content").asText("");
+            JsonNode firstChoice = choices.get(0);
+            String finishReason = firstChoice.path("finish_reason").asText("");
+            String content = firstChoice.path("message").path("content").asText("");
             if (content == null || content.isBlank()) {
                 return fallback(templateType, req, facts, "EMPTY_RESPONSE", snapshotAt, startMs);
             }
 
             String draftText = content.trim();
+            int maxChars = properties.getDraftMaxOutputChars() > 0 ? properties.getDraftMaxOutputChars() : 3200;
+            if (!isDraftComplete(draftText, finishReason) || draftText.length() > maxChars) {
+                return fallback(templateType, req, facts, DEGRADE_INCOMPLETE_OUTPUT, snapshotAt, startMs);
+            }
             List<DraftSectionDTO> sections = parseSectionsOrWrap(draftText, templateType, req, facts, snapshotAt);
             long latencyMs = System.currentTimeMillis() - startMs;
 
@@ -200,7 +223,8 @@ public class AiDraftReviewService {
             String snapshotAt) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", properties.getModel());
-        payload.put("max_tokens", Math.max(256, Math.min(properties.getMaxTokens(), 1200)));
+        int draftMaxTokens = properties.getDraftMaxTokens() > 0 ? properties.getDraftMaxTokens() : 1200;
+        payload.put("max_tokens", Math.max(512, Math.min(draftMaxTokens, 4096)));
         payload.put("temperature", 0.2);
         payload.put("stream", false);
 
@@ -242,6 +266,7 @@ public class AiDraftReviewService {
         if (req.getAnalysisContext() != null && !req.getAnalysisContext().isBlank()) {
             sb.append("附加分析上下文：").append(req.getAnalysisContext().trim()).append("\n");
         }
+        sb.append("输出要求：精炼紧凑，每段不超过 2-3 句，必须完整包含一至五段标题，且第四段包含 [待人工补充]。\n");
         return sb.toString();
     }
 
@@ -283,6 +308,34 @@ public class AiDraftReviewService {
             normalized = normalized.substring(0, normalized.length() - 1);
         }
         return normalized.endsWith("/chat/completions") ? normalized : normalized + "/chat/completions";
+    }
+
+    boolean isDraftComplete(String text, String finishReason) {
+        if ("length".equalsIgnoreCase(finishReason)) {
+            return false;
+        }
+        if (text == null || text.isBlank()) {
+            return false;
+        }
+        String[] requiredPrefixes = {"一、", "二、", "三、", "四、", "五、"};
+        for (String prefix : requiredPrefixes) {
+            if (!text.contains(prefix)) {
+                return false;
+            }
+        }
+        String[] requiredHeaders = {
+                AiDraftTemplates.SEC_1,
+                AiDraftTemplates.SEC_2,
+                AiDraftTemplates.SEC_3,
+                AiDraftTemplates.SEC_4,
+                AiDraftTemplates.SEC_5
+        };
+        for (String header : requiredHeaders) {
+            if (!text.contains(header)) {
+                return false;
+            }
+        }
+        return text.contains(MANUAL_PLACEHOLDER);
     }
 
     private boolean isNvidiaNim(String baseUrl) {
