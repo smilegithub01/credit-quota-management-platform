@@ -39,7 +39,7 @@ public class OperationLogInterceptor implements HandlerInterceptor {
         String path = request.getRequestURI();
         boolean write = "POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method)
                 || "DELETE".equalsIgnoreCase(method);
-        if (!write || !path.startsWith("/api/v1") || path.startsWith("/api/v1/auth") || path.equals("/api/v1/ai/explain")) {
+        if (!write || !path.startsWith("/api/v1") || path.startsWith("/api/v1/auth") || path.startsWith("/api/v1/ai/")) {
             return;
         }
         try {

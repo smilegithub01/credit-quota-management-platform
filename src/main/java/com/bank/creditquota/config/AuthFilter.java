@@ -76,7 +76,7 @@ public class AuthFilter extends OncePerRequestFilter {
         boolean writeMethod = "POST".equalsIgnoreCase(request.getMethod())
                 || "PUT".equalsIgnoreCase(request.getMethod())
                 || "DELETE".equalsIgnoreCase(request.getMethod());
-        if (writeMethod && !path.startsWith("/api/v1/auth") && !path.equals("/api/v1/ai/explain") && roles.contains("VIEWER") && roles.size() == 1) {
+        if (writeMethod && !path.startsWith("/api/v1/auth") && !path.startsWith("/api/v1/ai/") && roles.contains("VIEWER") && roles.size() == 1) {
             reject(request, response, 403, "只读角色无权执行写操作");
             return;
         }
