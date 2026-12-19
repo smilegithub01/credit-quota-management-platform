@@ -161,3 +161,43 @@ export function preflightCheck(data) {
     data
   })
 }
+
+// 按最新牌价重算（预留接口：dimension 支持 APPROVAL / CUSTOMER / GROUP）
+// 独立调用以避免后端未就绪时触发全局红色错误弹窗
+export async function recalculateFxQuotas(dimension = 'APPROVAL', params = {}) {
+  const axios = (await import('axios')).default
+  const baseURL = process.env.VUE_APP_API_URL || '/api/v1'
+  const token = localStorage.getItem('token')
+  const headers = { 'Content-Type': 'application/json;charset=UTF-8' }
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  try {
+    const response = await axios.post(
+      `${baseURL}/quotas/fx-recalculate`,
+      { dimension, ...params },
+      { headers, timeout: 15000 }
+    )
+    const body = response && response.data
+    if (body && typeof body === 'object' && 'code' in body && body.code !== 200 && body.code !== 0) {
+      return { ready: true, ok: false, message: body.message || '重算未完成', data: body.data }
+    }
+    return { ready: true, ok: true, data: body && body.data !== undefined ? body.data : body }
+  } catch (error) {
+    const status = error && error.response ? error.response.status : 0
+    if (!status || status === 404 || status === 405 || status === 501 || status === 502 || status === 503) {
+      return {
+        ready: false,
+        ok: false,
+        status,
+        message: '后端按最新牌价重算接口尚未就绪，暂未执行重算'
+      }
+    }
+    const backendMessage = error && error.response && error.response.data && error.response.data.message
+    return {
+      ready: true,
+      ok: false,
+      status,
+      message: backendMessage || '按最新牌价重算暂不可用，请稍后重试'
+    }
+  }
+}
