@@ -1,0 +1,61 @@
+package com.bank.creditquota.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.Map;
+
+/**
+ * 只读 LLM 解读响应体（不包含任何密钥或敏感字段）。
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class AiExplainResponseDTO {
+
+    /** 解读文本 */
+    private String explanation;
+
+    /** 来源标记："llm" 或 "template" */
+    private String source;
+
+    /** 走模板兜底时的原因码（仅 source="template" 时有值） */
+    private String fallbackReason;
+
+    /** 固定 false：严格只读，不锁库、不扣减、不写业务表 */
+    private boolean sideEffect;
+
+    /** 是否因超长而执行了安全截断 */
+    private boolean truncated;
+
+    /** 实际调用的模型名（仅 source="llm" 时返回） */
+    private String model;
+
+    /** 当前用户当日剩余 LLM 调用次数 */
+    private Integer remainingDailyQuota;
+
+    /** 预留字段：建议动作（如 FILL_AMOUNT / OPEN_PREFLIGHT / OPEN_RISK_WARNING） */
+    private String suggestedAction;
+
+    /** 预留字段：结构化意图槽位 */
+    private Map<String, Object> intentSlots;
+
+    /** Token 用量元数据（仅 source="llm" 时返回） */
+    private TokenUsageDTO usage;
+
+    /** 耗时（毫秒） */
+    private Long latencyMs;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TokenUsageDTO {
+        private Integer promptTokens;
+        private Integer completionTokens;
+        private Integer totalTokens;
+    }
+}
