@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.bank.creditquota.mapper.PrecheckSnapshotMapper">
+    <resultMap id="PrecheckSnapshotResultMap" type="com.bank.creditquota.entity.PrecheckSnapshot">
+        <id property="snapshotId" column="snapshot_id"/>
+        <result property="snapshotNo" column="snapshot_no"/>
+        <result property="customerId" column="customer_id"/>
+        <result property="quotaId" column="quota_id"/>
+        <result property="productCode" column="product_code"/>
+        <result property="origCurrency" column="orig_currency"/>
+        <result property="origAmt" column="orig_amt"/>
+        <result property="fxRate" column="fx_rate"/>
+        <result property="cnyNominalAmt" column="cny_nominal_amt"/>
+        <result property="cnyExposureAmt" column="cny_exposure_amt"/>
+        <result property="checkDecision" column="check_decision"/>
+        <result property="requestJson" column="request_json"/>
+        <result property="resultJson" column="result_json"/>
+        <result property="expiresAt" column="expires_at"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdTime" column="created_time"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        snapshot_id, snapshot_no, customer_id, quota_id, product_code,
+        orig_currency, orig_amt, fx_rate, cny_nominal_amt, cny_exposure_amt,
+        check_decision, request_json, result_json, expires_at, created_by, created_time
+    </sql>
+
+    <insert id="insert" parameterType="com.bank.creditquota.entity.PrecheckSnapshot"
+            useGeneratedKeys="true" keyProperty="snapshotId">
+        INSERT INTO t_precheck_snapshot (
+            snapshot_no, customer_id, quota_id, product_code,
+            orig_currency, orig_amt, fx_rate, cny_nominal_amt, cny_exposure_amt,
+            check_decision, request_json, result_json, expires_at, created_by
+        ) VALUES (
+            #{snapshotNo}, #{customerId}, #{quotaId}, #{productCode},
+            COALESCE(#{origCurrency}, 'CNY'), COALESCE(#{origAmt}, 0.00),
+            COALESCE(#{fxRate}, 1.000000), COALESCE(#{cnyNominalAmt}, 0.00),
+            COALESCE(#{cnyExposureAmt}, 0.00), #{checkDecision},
+            #{requestJson}, #{resultJson}, #{expiresAt}, #{createdBy}
+        )
+    </insert>
+
+    <select id="selectBySnapshotNo" parameterType="java.lang.String" resultMap="PrecheckSnapshotResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_precheck_snapshot
+        WHERE snapshot_no = #{snapshotNo}
+    </select>
+
+    <select id="selectLatestByCustomerId" parameterType="java.lang.String" resultMap="PrecheckSnapshotResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_precheck_snapshot
+        WHERE customer_id = #{customerId}
+        ORDER BY snapshot_id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectLatestByQuotaId" parameterType="java.lang.Long" resultMap="PrecheckSnapshotResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_precheck_snapshot
+        WHERE quota_id = #{quotaId}
+        ORDER BY snapshot_id DESC
+        LIMIT 1
+    </select>
+</mapper>
