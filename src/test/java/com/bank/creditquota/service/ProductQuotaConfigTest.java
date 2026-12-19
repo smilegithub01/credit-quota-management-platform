@@ -53,6 +53,7 @@ class ProductQuotaConfigTest {
         configService = new ProductQuotaConfigService(sysParamConfigMapper);
         when(redissonClient.getLock(anyString())).thenReturn(lock);
         when(lock.isHeldByCurrentThread()).thenReturn(true);
+        when(creditQuotaMapper.updateByIdWithVersion(any(CreditQuota.class))).thenReturn(1);
     }
 
     @Test

@@ -49,6 +49,7 @@ class QuotaOperationsTest {
     void setUp() {
         when(redissonClient.getLock(anyString())).thenReturn(lock);
         when(lock.isHeldByCurrentThread()).thenReturn(true);
+        when(creditQuotaMapper.updateByIdWithVersion(any(CreditQuota.class))).thenReturn(1);
 
         activeQuota = new CreditQuota();
         activeQuota.setQuotaId(1L);
