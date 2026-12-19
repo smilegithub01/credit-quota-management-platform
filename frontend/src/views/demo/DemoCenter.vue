@@ -458,6 +458,11 @@
           </div>
         </div>
       </el-tab-pane>
+      <!-- ============ 外部系统演练台 ============ -->
+      <el-tab-pane name="simulator">
+        <template #label><span class="tab-label">外部系统演练台</span></template>
+        <ExternalSimulatorPanel />
+      </el-tab-pane>
     </el-tabs>
 
     <!-- ============ 客户下钻抽屉 ============ -->
@@ -600,9 +605,11 @@
 import { getDemoStatus, generateDemoData, resetDemoData } from '@/api/demo'
 import { getLayers, getUsageDetails, getGroups, getCustomerDrilldown } from '@/api/view'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import ExternalSimulatorPanel from './ExternalSimulatorPanel.vue'
 
 export default {
   name: 'DemoCenter',
+  components: { ExternalSimulatorPanel },
   data() {
     return {
       activeTab: 'generate',
