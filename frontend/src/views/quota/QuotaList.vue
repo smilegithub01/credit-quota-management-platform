@@ -49,36 +49,37 @@
 
     <div class="table-area">
       <el-table :data="quotaList" v-loading="loading" stripe empty-text="暂无数据" style="width: 100%">
-        <el-table-column prop="quotaId" label="额度ID" width="100" />
-        <el-table-column prop="customerId" :label="$t('message.quota.customer')" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="quotaType" :label="$t('message.quota.quotaType')" min-width="130">
+        <el-table-column prop="quotaId" label="额度ID" width="76" />
+        <el-table-column prop="customerId" :label="$t('message.quota.customer')" min-width="126" show-overflow-tooltip />
+        <el-table-column prop="quotaType" :label="$t('message.quota.quotaType')" min-width="112" show-overflow-tooltip>
           <template #default="{ row }">{{ getQuotaTypeLabel(row.quotaType) }}</template>
         </el-table-column>
-        <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" width="140" align="right">
+        <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" width="122" align="right">
           <template #default="{ row }">¥{{ formatCurrency(row.totalQuota) }}</template>
         </el-table-column>
-        <el-table-column prop="usedQuota" :label="$t('message.quota.usedQuota')" width="140" align="right">
+        <el-table-column prop="usedQuota" :label="$t('message.quota.usedQuota')" width="122" align="right">
           <template #default="{ row }">¥{{ formatCurrency(row.usedQuota) }}</template>
         </el-table-column>
-        <el-table-column prop="frozenQuota" :label="$t('message.quota.frozenQuota')" width="140" align="right">
+        <el-table-column prop="frozenQuota" :label="$t('message.quota.frozenQuota')" width="118" align="right">
           <template #default="{ row }">¥{{ formatCurrency(row.frozenQuota) }}</template>
         </el-table-column>
-        <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="140" align="right">
+        <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="122" align="right">
           <template #default="{ row }">¥{{ formatCurrency(row.availableQuota) }}</template>
         </el-table-column>
-        <el-table-column prop="quotaStatus" :label="$t('message.quota.quotaStatus')" width="100">
+        <el-table-column prop="quotaStatus" :label="$t('message.quota.quotaStatus')" width="84">
           <template #default="{ row }">
             <span class="status-tag" :class="'status-' + getStatusTagType(row.quotaStatus)">{{ getStatusLabel(row.quotaStatus) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="$t('message.common.operate')" width="220" fixed="right">
+        <el-table-column :label="$t('message.common.operate')" width="168" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="handleView(row)">{{ $t('message.common.view') }}</el-button>
-            <el-button link type="primary" size="small" @click="handleEdit(row)">{{ $t('message.common.edit') }}</el-button>
-            <el-dropdown @command="(cmd) => handleOperate(row, cmd)">
-              <el-button link type="primary" size="small">
-                更多<el-icon><ArrowDown /></el-icon>
-              </el-button>
+            <div class="action-cell">
+              <el-button link type="primary" size="small" @click="handleView(row)">{{ $t('message.common.view') }}</el-button>
+              <el-button link type="primary" size="small" @click="handleEdit(row)">{{ $t('message.common.edit') }}</el-button>
+              <el-dropdown @command="(cmd) => handleOperate(row, cmd)">
+                <el-button link type="primary" size="small">
+                  更多<el-icon><ArrowDown /></el-icon>
+                </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item command="hierarchy">查看层级树</el-dropdown-item>
@@ -93,7 +94,8 @@
                   <el-dropdown-item command="delete" divided>{{ $t('message.common.delete') }}</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
-            </el-dropdown>
+              </el-dropdown>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -687,6 +689,25 @@ export default {
     border-radius: 6px;
     border: 1px solid #e5e6eb;
     box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
+  }
+
+  .action-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+
+    :deep(.el-button) {
+      margin-left: 0;
+      padding: 0;
+      height: auto;
+      line-height: 1.4;
+    }
+
+    :deep(.el-dropdown) {
+      display: inline-flex;
+      align-items: center;
+    }
   }
 
   .pagination-area {

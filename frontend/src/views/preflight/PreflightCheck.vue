@@ -640,14 +640,14 @@ export default {
 /* 平衡三栏桌面布局 */
 .workbench-grid {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr) 300px;
-  gap: 16px;
+  grid-template-columns: minmax(244px, 268px) minmax(0, 1fr) minmax(240px, 264px);
+  gap: 14px;
   align-items: start;
 }
 
-@media (max-width: 1260px) {
+@media (max-width: 1360px) {
   .workbench-grid {
-    grid-template-columns: 288px minmax(0, 1fr);
+    grid-template-columns: 272px minmax(0, 1fr);
   }
   .pane-right {
     grid-column: 1 / -1;
@@ -664,8 +664,10 @@ export default {
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
-  padding: 18px;
+  padding: 16px;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 .card-head {
@@ -750,7 +752,7 @@ export default {
 
 .form-row-split {
   display: grid;
-  grid-template-columns: 1fr 112px;
+  grid-template-columns: minmax(0, 1fr) 104px;
   gap: 10px;
 }
 
@@ -788,19 +790,28 @@ export default {
 }
 
 .form-actions {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
+  align-items: center;
   gap: 8px;
   margin-top: 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.form-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .btn-run {
+  flex: 1;
+  min-width: 0;
   font-weight: 600;
   background: #2563eb;
   border-color: #2563eb;
 }
 
 .btn-reset {
+  flex-shrink: 0;
   border-color: #e2e8f0;
   color: #475569;
 }
@@ -989,25 +1000,32 @@ export default {
 .recon-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 12.5px;
+  table-layout: auto;
 }
 
 .recon-table th {
   text-align: left;
   background: #f8fafc;
   color: #475569;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
-  padding: 10px 14px;
+  padding: 9px 10px;
   border-bottom: 1px solid #e2e8f0;
   white-space: nowrap;
 }
 
 .recon-table td {
-  padding: 12px 14px;
+  padding: 10px;
   border-bottom: 1px solid #f1f5f9;
   vertical-align: top;
+  word-break: break-word;
 }
+
+.col-rule { min-width: 120px; }
+.col-cur { min-width: 88px; }
+.col-thr { min-width: 100px; }
+.col-proj { min-width: 88px; }
 
 .recon-table tr:last-child td {
   border-bottom: none;

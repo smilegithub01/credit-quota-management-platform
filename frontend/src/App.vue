@@ -338,7 +338,7 @@ export default {
     }
 
     const loadBadges = async () => {
-      if (!localStorage.getItem('token')) return
+      if (!localStorage.getItem('token') || route.path === '/login') return
       try {
         const res = await getDashboardSummary()
         const data = res.data || {}
@@ -374,11 +374,13 @@ export default {
       updateIsMobile()
       if (mediaQuery.addEventListener) mediaQuery.addEventListener('change', updateIsMobile)
       else mediaQuery.addListener(updateIsMobile)
-      if (localStorage.getItem('token') && (!store.state.user.roles || store.state.user.roles.length === 0)) {
-        store.dispatch('fetchCurrentUser')
+      if (localStorage.getItem('token') && route.path !== '/login') {
+        if (!store.state.user.roles || store.state.user.roles.length === 0) {
+          store.dispatch('fetchCurrentUser')
+        }
+        loadBadges()
       }
       syncRoleViewFromRoute(route.path)
-      loadBadges()
       window.addEventListener('keydown', onGlobalKeydown)
     })
     onUnmounted(() => {

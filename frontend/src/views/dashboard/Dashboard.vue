@@ -154,15 +154,31 @@ function formatLogLabel(row) {
   const path = String((row && row.path) || '')
   const method = String((row && row.method) || '').toUpperCase()
   if (path.includes('preflight-check')) return '执行业务前预检试算'
-  if (path.includes('/occupy')) return '发起额度占用'
-  if (path.includes('/release')) return '执行额度释放'
+  if (path.includes('/demo/generate')) return '生成演示数据'
+  if (path.includes('/demo/reset')) return '重置演示数据'
+  if (path.includes('/unfreeze')) return '执行额度解冻'
   if (path.includes('/freeze')) return '执行额度冻结'
+  if (path.includes('/occupy') || path.includes('/consume')) return '发起额度占用'
+  if (path.includes('/release')) return '执行额度释放'
+  if (path.includes('/adjust')) return '调整授信额度'
+  if (path.includes('/distribute')) return '集团额度分配'
+  if (path.includes('/enable')) return '启用授信额度'
+  if (path.includes('/disable')) return '停用授信额度'
   if (path.includes('/product-quotas')) return method === 'GET' ? '查询产品额度配置' : '更新产品额度配置'
-  if (path.includes('/quotas')) return method === 'GET' ? '查询额度台账' : '变更授信额度'
+  if (path.includes('/quotas') || path.includes('/quota/')) return method === 'GET' ? '查询额度台账' : '变更授信额度'
   if (path.includes('/customers')) return method === 'GET' ? '查询客户信息' : '维护客户档案'
   if (path.includes('/approvals')) return '处理审批流程'
+  if (path.includes('/postloan/collaterals')) return '维护押品台账'
+  if (path.includes('/postloan/inspections')) return '贷后检查记录操作'
+  if (path.includes('/postloan/classifications')) return '五级分类操作'
+  if (path.includes('/postloan/overdues')) return '逾期催收记录操作'
+  if (path.includes('/postloan/reviews')) return '额度年审操作'
+  if (path.includes('/system/users')) return '维护系统用户'
+  if (path.includes('/system/roles')) return '维护系统角色'
+  if (path.includes('/system/config')) return '更新系统配置'
   if (path.includes('/warnings') || path.includes('/risk')) return '风险监控与预警操作'
-  return `${method || 'OP'} 业务操作`
+  const verbMap = { POST: '新增', PUT: '更新', DELETE: '删除', GET: '查询' }
+  return `${verbMap[method] || '处理'}业务记录`
 }
 
 function formatMoney(value) {
@@ -205,7 +221,7 @@ export default {
         tooltip: { trigger: 'axis', valueFormatter: (v) => formatMoney(v) },
         grid: { left: '3%', right: '4%', bottom: '3%', top: '8%', containLabel: true },
         xAxis: { type: 'category', boundaryGap: false, data: [], axisLine: { lineStyle: { color: '#d8e0ea' } }, axisTick: { show: false } },
-        yAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef1f5', type: 'dashed' } }, axisLabel: { formatter: (v) => formatMoney(v) } },
+        yAxis: { type: 'value', min: 0, splitLine: { lineStyle: { color: '#eef1f5', type: 'dashed' } }, axisLabel: { formatter: (v) => formatMoney(v) } },
         series: [{ name: '额度占用', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6,
           lineStyle: { width: 2.5 }, areaStyle: { opacity: 0.1 }, data: [] }]
       })
