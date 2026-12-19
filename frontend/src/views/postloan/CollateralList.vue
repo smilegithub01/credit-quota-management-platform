@@ -12,6 +12,10 @@
       </div>
     </div>
 
+    <div class="collateral-caliber-notice" role="note">
+      一般押品台账仅作贷后监控与准入核对，不自动冲减敞口；低风险缓释金额请以缓释台账同步为准。
+    </div>
+
     <StatCards :items="statItems" />
 
     <div class="search-area">
@@ -461,6 +465,16 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.collateral-caliber-notice {
+  margin-bottom: 14px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--ft-primary-border);
+  background: var(--ft-primary-soft);
+  color: var(--ld-ink-700);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
 .cell-strong { font-weight: 500; color: var(--ld-ink-900); }
 .cell-sub { color: var(--ld-ink-400); font-size: 11px; }
 .text-success { color: #1f7a4d; font-weight: 600; }
