@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bank.creditquota.mapper.IntegrationMessageLogMapper">
+
+    <resultMap id="BaseResultMap" type="com.bank.creditquota.entity.IntegrationMessageLog">
+        <id column="msg_id" property="msgId"/>
+        <result column="source_system" property="sourceSystem"/>
+        <result column="event_id" property="eventId"/>
+        <result column="event_type" property="eventType"/>
+        <result column="sync_version" property="syncVersion"/>
+        <result column="business_ref_no" property="businessRefNo"/>
+        <result column="request_digest" property="requestDigest"/>
+        <result column="payload_json" property="payloadJson"/>
+        <result column="process_status" property="processStatus"/>
+        <result column="error_message" property="errorMessage"/>
+        <result column="response_json" property="responseJson"/>
+        <result column="received_time" property="receivedTime"/>
+        <result column="processed_time" property="processedTime"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        msg_id, source_system, event_id, event_type, sync_version, business_ref_no,
+        request_digest, payload_json, process_status, error_message, response_json,
+        received_time, processed_time
+    </sql>
+
+    <insert id="insert" parameterType="com.bank.creditquota.entity.IntegrationMessageLog"
+            useGeneratedKeys="true" keyProperty="msgId">
+        INSERT INTO t_integration_message_log (
+            source_system, event_id, event_type, sync_version, business_ref_no,
+            request_digest, payload_json, process_status, error_message, response_json,
+            received_time, processed_time
+        ) VALUES (
+            #{sourceSystem}, #{eventId}, #{eventType}, #{syncVersion}, #{businessRefNo},
+            #{requestDigest}, #{payloadJson}, #{processStatus}, #{errorMessage}, #{responseJson},
+            #{receivedTime}, #{processedTime}
+        )
+    </insert>
+
+    <update id="updateProcessResult" parameterType="com.bank.creditquota.entity.IntegrationMessageLog">
+        UPDATE t_integration_message_log
+        SET process_status = #{processStatus},
+            error_message = #{errorMessage},
+            response_json = #{responseJson},
+            processed_time = #{processedTime}
+        WHERE msg_id = #{msgId}
+    </update>
+
+    <select id="selectBySourceAndEventId" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_integration_message_log
+        WHERE source_system = #{sourceSystem}
+          AND event_id = #{eventId}
+        LIMIT 1
+    </select>
+
+    <select id="selectMaxProcessedVersion" resultType="java.lang.Long">
+        SELECT MAX(sync_version)
+        FROM t_integration_message_log
+        WHERE source_system = #{sourceSystem}
+          AND event_type = #{eventType}
+          AND business_ref_no = #{businessRefNo}
+          AND process_status = 'PROCESSED'
+    </select>
+
+    <delete id="deleteByEventIdPrefix">
+        DELETE FROM t_integration_message_log
+        WHERE event_id LIKE CONCAT(#{prefix}, '%')
+    </delete>
+
+</mapper>
