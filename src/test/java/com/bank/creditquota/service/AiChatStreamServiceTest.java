@@ -151,7 +151,85 @@ class AiChatStreamServiceTest {
         SourceMetaDTO meta = (SourceMetaDTO) doneEvent.payload().get("sourceMeta");
         assertEquals("llm", meta.getMode());
         assertEquals(false, doneEvent.payload().get("sideEffect"));
+        assertEquals(false, doneEvent.payload().get("interrupted"));
         assertEquals("授信总额 {{fact:total_quota}}，预警 {{fact:warning_count}}。", doneEvent.payload().get("fullText"));
+    }
+
+    @Test
+    void buildStreamPayload_shouldIncludeContextData() {
+        LlmProperties props = baseProps("test-placeholder-key");
+        AiDailyQuotaLimiter limiter = new AiDailyQuotaLimiter(null);
+        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper);
+        AiChatStreamService streamService = new AiChatStreamService(
+                props, limiter, factsBuilder, numberVerifier, explainService, objectMapper);
+
+        AiExplainRequestDTO req = new AiExplainRequestDTO();
+        req.setQuestion("解释最近一次预检结果");
+        req.setContextData(Map.of(
+                "verdict", "BLOCK",
+                "allocationMode", "PRE_ALLOCATED",
+                "maxPassingAmount", 250000
+        ));
+
+        Map<String, Object> payload = streamService.buildStreamPayload(req, "preflight", List.of());
+        @SuppressWarnings("unchecked")
+        List<Map<String, String>> messages = (List<Map<String, String>>) payload.get("messages");
+        String userPrompt = messages.get(1).get("content");
+
+        assertTrue(userPrompt.contains("给定结构化数据（仅可引用其中字段与数值）"));
+        assertTrue(userPrompt.contains("\"verdict\":\"BLOCK\""));
+        assertTrue(userPrompt.contains("\"allocationMode\":\"PRE_ALLOCATED\""));
+        assertTrue(userPrompt.contains("250000"));
+    }
+
+    @Test
+    void streamErrorAfterDelta_shouldNotFallbackToTemplate() throws IOException {
+        // 先发出一条有效 delta，再发出非法 JSON 触发流中断异常
+        server.createContext("/nvidia/v1/chat/completions", exchange -> {
+            String sse = "data: {\"choices\":[{\"delta\":{\"content\":\"授信总额 {{fact:total_quota}}，\"}}]}\n\n"
+                    + "data: {BROKEN_JSON_MID_STREAM\n\n";
+            byte[] body = sse.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "text/event-stream; charset=utf-8");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+
+        LlmProperties props = baseProps("test-placeholder-key");
+        AiDailyQuotaLimiter limiter = new AiDailyQuotaLimiter(null);
+        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper);
+        AiChatStreamService streamService = new AiChatStreamService(
+                props, limiter, factsBuilder, numberVerifier, explainService, objectMapper);
+
+        AiExplainRequestDTO req = new AiExplainRequestDTO();
+        req.setQuestion("解释最近一次预检结果");
+        req.setContextData(Map.of("verdict", "WARN", "passCount", 2));
+
+        List<RecordedEvent> events = new ArrayList<>();
+        streamService.streamTo("u-mid-err", req, (name, payload) -> events.add(new RecordedEvent(name, payload)));
+
+        assertEquals(1, events.stream().filter(e -> "delta".equals(e.name())).count());
+
+        RecordedEvent generateErrStep = events.stream()
+                .filter(e -> "step".equals(e.name()) && "generate".equals(e.payload().get("step")) && "error".equals(e.payload().get("status")))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Expected generate step with status=error"));
+        assertEquals("CLIENT_ERROR", generateErrStep.payload().get("reason"));
+
+        RecordedEvent errorEvent = events.stream().filter(e -> "error".equals(e.name())).findFirst().orElseThrow();
+        assertEquals(false, errorEvent.payload().get("fallback"));
+        assertEquals(true, errorEvent.payload().get("interrupted"));
+
+        RecordedEvent doneEvent = events.get(events.size() - 1);
+        assertEquals(true, doneEvent.payload().get("interrupted"));
+        assertEquals(true, doneEvent.payload().get("truncated"));
+        assertEquals("授信总额 {{fact:total_quota}}，", doneEvent.payload().get("fullText"));
+        assertFalse(String.valueOf(doneEvent.payload().get("fullText")).contains("基于给定预检数据"));
+
+        SourceMetaDTO meta = (SourceMetaDTO) doneEvent.payload().get("sourceMeta");
+        assertEquals("llm", meta.getMode());
+        assertEquals("CLIENT_ERROR", meta.getDegradeReason());
     }
 
     @Test

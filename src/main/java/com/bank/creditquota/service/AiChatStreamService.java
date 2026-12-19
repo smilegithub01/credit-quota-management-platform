@@ -42,6 +42,7 @@ public class AiChatStreamService {
     private static final Logger log = LoggerFactory.getLogger(AiChatStreamService.class);
     public static final long SSE_TIMEOUT_MS = 30_000L;
     private static final String TRUNCATION_SUFFIX = "…（内容过长已安全截断）";
+    private static final int MAX_CONTEXT_JSON_CHARS = 4000;
 
     private final LlmProperties properties;
     private final AiDailyQuotaLimiter quotaLimiter;
@@ -129,7 +130,9 @@ public class AiChatStreamService {
 
         GenerationOutcome outcome = generateWithStreamOrFallback(userId, request, intent, facts, sink);
         long genLatency = System.currentTimeMillis() - genStart;
-        if ("llm".equals(outcome.mode)) {
+        if (outcome.interrupted) {
+            sink.emit("step", stepPayload("generate", "error", "流式输出中断（已保留已接收内容，未回退模板）", genLatency, outcome.degradeReason));
+        } else if ("llm".equals(outcome.mode)) {
             sink.emit("step", stepPayload("generate", "done", "已完成流式生成", genLatency, null));
         } else {
             sink.emit("step", stepPayload("generate", "degraded", "已降级为确定性规则模板", genLatency, outcome.degradeReason));
@@ -164,15 +167,16 @@ public class AiChatStreamService {
         donePayload.put("sourceMeta", sourceMeta);
         donePayload.put("fullText", outcome.fullText);
         donePayload.put("truncated", outcome.truncated);
+        donePayload.put("interrupted", outcome.interrupted);
         donePayload.put("verifiedRefs", verify.verifiedRefs());
         donePayload.put("invalidRefs", verify.invalidRefs());
         donePayload.put("unverifiedNumbers", verify.unverifiedNumbers());
         donePayload.put("sideEffect", false);
         sink.emit("done", donePayload);
 
-        log.info("ai_chat_stream mode={} intent={} reason={} latencyMs={} verifiedRefs={} unverifiedCount={}",
+        log.info("ai_chat_stream mode={} intent={} reason={} interrupted={} latencyMs={} verifiedRefs={} unverifiedCount={}",
                 outcome.mode, intent, outcome.degradeReason != null ? outcome.degradeReason : "NONE",
-                sourceMeta.getLatencyMs(), verify.verifiedRefs(), verify.unverifiedNumbers().size());
+                outcome.interrupted, sourceMeta.getLatencyMs(), verify.verifiedRefs(), verify.unverifiedNumbers().size());
     }
 
     private GenerationOutcome generateWithStreamOrFallback(String userId,
@@ -190,6 +194,7 @@ public class AiChatStreamService {
         }
 
         StringBuilder accumulated = new StringBuilder();
+        boolean anyDeltaSent = false;
         boolean truncated = false;
         int maxChars = properties.getMaxOutputChars() > 0 ? properties.getMaxOutputChars() : 1800;
 
@@ -250,6 +255,7 @@ public class AiChatStreamService {
                         String chunk = deltaText.length() > remaining ? deltaText.substring(0, remaining) : deltaText;
                         accumulated.append(chunk);
                         sink.emit("delta", Map.of("content", chunk));
+                        anyDeltaSent = true;
                         if (deltaText.length() > remaining) {
                             truncated = true;
                             break;
@@ -266,17 +272,40 @@ public class AiChatStreamService {
             if (truncated) {
                 sink.emit("delta", Map.of("content", TRUNCATION_SUFFIX));
             }
-            return new GenerationOutcome("llm", finalText, null, truncated);
+            return new GenerationOutcome("llm", finalText, null, truncated, false);
         } catch (HttpTimeoutException e) {
-            return emitFallback(request, intent, facts, "TIMEOUT", sink);
+            return handleStreamException(request, intent, facts, accumulated.toString(), anyDeltaSent, "TIMEOUT", sink);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return emitFallback(request, intent, facts, "INTERRUPTED", sink);
+            return handleStreamException(request, intent, facts, accumulated.toString(), anyDeltaSent, "INTERRUPTED", sink);
         } catch (Exception e) {
             String msg = e.getMessage() != null ? e.getMessage().toLowerCase(Locale.ROOT) : "";
             String reason = msg.contains("timeout") || msg.contains("timed out") ? "TIMEOUT" : "CLIENT_ERROR";
+            return handleStreamException(request, intent, facts, accumulated.toString(), anyDeltaSent, reason, sink);
+        }
+    }
+
+    /**
+     * 仅在尚未发出任何 delta 时才回退到确定性规则模板；
+     * 若已发送过 delta 后断流/异常，则保留已发送片段并如实发出中断错误态（fallback=false）。
+     */
+    private GenerationOutcome handleStreamException(AiExplainRequestDTO request,
+                                                    String intent,
+                                                    List<AiFactDTO> facts,
+                                                    String partialText,
+                                                    boolean anyDeltaSent,
+                                                    String reason,
+                                                    EventSink sink) throws IOException {
+        if (!anyDeltaSent) {
             return emitFallback(request, intent, facts, reason, sink);
         }
+        Map<String, Object> errPayload = new LinkedHashMap<>();
+        errPayload.put("code", reason);
+        errPayload.put("reason", reason);
+        errPayload.put("fallback", false);
+        errPayload.put("interrupted", true);
+        sink.emit("error", errPayload);
+        return new GenerationOutcome("llm", partialText, reason, true, true);
     }
 
     private GenerationOutcome emitFallback(AiExplainRequestDTO request,
@@ -291,7 +320,7 @@ public class AiChatStreamService {
         sink.emit("error", errPayload);
 
         String fallbackText = buildFallbackText(request, intent, facts);
-        return new GenerationOutcome("fallback", fallbackText, reason, false);
+        return new GenerationOutcome("fallback", fallbackText, reason, false, false);
     }
 
     private String buildFallbackText(AiExplainRequestDTO request, String intent, List<AiFactDTO> facts) {
@@ -312,7 +341,7 @@ public class AiChatStreamService {
         return sb.toString();
     }
 
-    private Map<String, Object> buildStreamPayload(AiExplainRequestDTO request, String intent, List<AiFactDTO> facts) {
+    Map<String, Object> buildStreamPayload(AiExplainRequestDTO request, String intent, List<AiFactDTO> facts) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", properties.getModel());
         payload.put("max_tokens", Math.max(64, Math.min(properties.getMaxTokens(), 600)));
@@ -328,6 +357,21 @@ public class AiChatStreamService {
         StringBuilder userContent = new StringBuilder();
         userContent.append("意图分类：").append(intent).append("\n");
         userContent.append("用户问题：").append(request.getQuestion()).append("\n");
+
+        if (request.getContextData() != null && !request.getContextData().isEmpty()) {
+            try {
+                String contextJson = objectMapper.writeValueAsString(request.getContextData());
+                if (contextJson.length() > MAX_CONTEXT_JSON_CHARS) {
+                    contextJson = contextJson.substring(0, MAX_CONTEXT_JSON_CHARS);
+                }
+                userContent.append("给定结构化数据（仅可引用其中字段与数值）：\n").append(contextJson).append("\n");
+            } catch (Exception ignored) {
+                userContent.append("给定结构化数据：未查询\n");
+            }
+        } else {
+            userContent.append("给定结构化数据：未查询\n");
+        }
+
         try {
             String factsJson = objectMapper.writeValueAsString(facts);
             userContent.append("事实包（可用 {{fact:id}} 引用，只能引用其中数字）：\n").append(factsJson);
@@ -400,6 +444,7 @@ public class AiChatStreamService {
         void emit(String eventName, Map<String, Object> payload) throws IOException;
     }
 
-    private record GenerationOutcome(String mode, String fullText, String degradeReason, boolean truncated) {
+    private record GenerationOutcome(String mode, String fullText, String degradeReason,
+                                     boolean truncated, boolean interrupted) {
     }
 }
