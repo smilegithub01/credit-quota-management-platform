@@ -19,7 +19,7 @@ import java.util.Map;
 /**
  * JWT 认证过滤器。
  * app.auth.enabled=false 可临时关闭（前端接线完成前的过渡开关）。
- * 白名单：登录接口、健康检查、OPTIONS 预检、非 /api 路径。
+ * 白名单：登录接口、健康检查、OPTIONS 预检、非 /api 路径、以及由 HmacInboundAuthFilter 独立管控的 /api/v1/inbound/**。
  * 权限：/system/** 仅 ADMIN；写操作（POST/PUT/DELETE）不允许 VIEWER。
  */
 @Component
@@ -47,6 +47,8 @@ public class AuthFilter extends OncePerRequestFilter {
                 || "OPTIONS".equalsIgnoreCase(request.getMethod())
                 || !path.startsWith("/api/")
                 || path.equals("/api/v1/auth/login")
+                || path.equals("/api/v1/inbound")
+                || path.startsWith("/api/v1/inbound/")
                 || path.startsWith("/actuator")) {
             chain.doFilter(request, response);
             return;
