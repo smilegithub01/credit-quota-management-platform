@@ -59,6 +59,21 @@ public class DemoDataService {
     /** 全链路造数：申请号前缀，重置时据此清理 */
     private static final String DEMO_APP_PREFIX = "DEMOAPP_";
 
+    /** 5 类典型户原地映射定义（不改总额/已用，不破坏 generate/reset，不污染 SIM_ 隔离数据） */
+    public static final String ARCHETYPE_NORMAL_REVOLVING = "NORMAL_REVOLVING";
+    public static final String ARCHETYPE_NON_REVOLVING_PROJECT = "NON_REVOLVING_PROJECT";
+    public static final String ARCHETYPE_LOW_RISK_MITIGANT = "LOW_RISK_MITIGANT";
+    public static final String ARCHETYPE_LIMIT_REDUCTION_LOCKED = "LIMIT_REDUCTION_LOCKED";
+    public static final String ARCHETYPE_MULTI_SOURCE_LOCKED = "MULTI_SOURCE_LOCKED";
+
+    public static final List<String[]> ARCHETYPE_DEFS = List.of(
+            new String[]{ARCHETYPE_NORMAL_REVOLVING, "正常循环户", "循环授信、无超占与冻结锁死，用于验收常规预检放行与还款恢复额度", "TC-01"},
+            new String[]{ARCHETYPE_NON_REVOLVING_PROJECT, "非循环项目贷户", "NON_REVOLVING/项目贷，用于验收 REPAY 不恢复可用额 vs 放款前 RELEASE/EXPIRE_RELEASE 恢复", "TC-09"},
+            new String[]{ARCHETYPE_LOW_RISK_MITIGANT, "低风险缓释抵扣户", "含保证金/低风险缓释抵扣要素，用于验收缓释抵扣、总量守卫与最低保证金比例", "TC-02/TC-04/TC-05/TC-06"},
+            new String[]{ARCHETYPE_LIMIT_REDUCTION_LOCKED, "减额超占锁死户", "已占 >= 总额或存在超限缺口，用于验收 LIMIT_REDUCTION_LOCK 锁死与压降前禁止解锁", "TC-12"},
+            new String[]{ARCHETYPE_MULTI_SOURCE_LOCKED, "多源冻结锁桶户", "FROZEN 状态或存在冻结额，用于验收多源锁桶各解各的锁与全清零后恢复", "TC-13"}
+    );
+
     /** 全部可造数接口 */
     public static final List<String> ALL_ACTIONS = List.of(
             "OCCUPY", "RELEASE", "PRE_OCCUPY", "CANCEL_PRE_OCCUPY",
@@ -157,11 +172,21 @@ public class DemoDataService {
             item.put("usedQuota", used);
             item.put("availableQuota", quota.getAvailableQuota());
             item.put("frozenQuota", quota.getFrozenQuota());
+            boolean overLimit = ReportMetrics.isOverLimit(used, total);
             item.put("usageRate", ReportMetrics.usageRate(used, total));
-            item.put("overLimit", ReportMetrics.isOverLimit(used, total));
+            item.put("overLimit", overLimit);
+            String[] archetype = classifyArchetype(quota, total, used, overLimit);
+            item.put("archetypeCode", archetype[0]);
+            item.put("archetypeTag", archetype[1]);
+            item.put("archetypeDesc", archetype[2]);
+            item.put("archetypeScenario", archetype[3]);
+            item.put("revolvingType", blankToDefault(quota.getRevolvingType(), "REVOLVING"));
+            item.put("mitigantMode", blankToDefault(quota.getMitigantMode(), "PER_CONTRACT"));
+            item.put("riskCategory", blankToDefault(quota.getRiskCategory(), "EXPOSURE"));
             quotas.add(item);
         }
         result.put("quotas", quotas);
+        result.put("archetypes", buildArchetypeSummary(quotas));
 
         List<Map<String, Object>> systems = new ArrayList<>();
         ReportMetrics.BUSINESS_SYSTEM_LABELS.forEach((code, label) -> {
@@ -781,6 +806,73 @@ public class DemoDataService {
         } catch (Exception e) {
             log.warn("演示数据时间回填失败 refNo={} type={}：{}", refNo, transactionType, e.getMessage());
         }
+    }
+
+    /**
+     * 基于现有额度要素原地映射为 5 类典型户标签（纯只读分类，不改写数据库余额或 SIM_ 隔离数据）。
+     * 优先级：减额超占锁死户 > 多源冻结锁桶户 > 非循环项目贷户 > 低风险缓释抵扣户 > 正常循环户。
+     */
+    static String[] classifyArchetype(CreditQuota quota, BigDecimal total, BigDecimal used, boolean overLimit) {
+        if (quota != null) {
+            BigDecimal nominalOver = quota.getNominalOverLimitAmt() == null ? BigDecimal.ZERO : quota.getNominalOverLimitAmt();
+            BigDecimal exposureOver = quota.getOverLimitAmt() == null ? BigDecimal.ZERO : quota.getOverLimitAmt();
+            if (overLimit || nominalOver.signum() > 0 || exposureOver.signum() > 0
+                    || (total.signum() > 0 && used.compareTo(total) >= 0)) {
+                return ARCHETYPE_DEFS.get(3);
+            }
+            BigDecimal frozen = quota.getFrozenQuota() == null ? BigDecimal.ZERO : quota.getFrozenQuota();
+            if ("FROZEN".equalsIgnoreCase(quota.getQuotaStatus()) || frozen.signum() > 0) {
+                return ARCHETYPE_DEFS.get(4);
+            }
+            String qType = quota.getQuotaType() == null ? "" : quota.getQuotaType().toUpperCase();
+            String subtype = quota.getQuotaSubtype() == null ? "" : quota.getQuotaSubtype();
+            if ("NON_REVOLVING".equalsIgnoreCase(quota.getRevolvingType())
+                    || qType.contains("FIXED_ASSET") || qType.contains("PROJECT")
+                    || subtype.contains("固定资产") || subtype.contains("项目")) {
+                return ARCHETYPE_DEFS.get(1);
+            }
+            BigDecimal mitigantDeducted = quota.getMitigantDeducted() == null ? BigDecimal.ZERO : quota.getMitigantDeducted();
+            BigDecimal minMarginRatio = quota.getMinMarginRatio() == null ? BigDecimal.ZERO : quota.getMinMarginRatio();
+            String guarantee = quota.getGuaranteeInfo() == null ? "" : quota.getGuaranteeInfo();
+            if ("LOW_RISK".equalsIgnoreCase(quota.getRiskCategory())
+                    || "POOL_NETTING".equalsIgnoreCase(quota.getMitigantMode())
+                    || mitigantDeducted.signum() > 0 || minMarginRatio.signum() > 0
+                    || guarantee.contains("保证金") || guarantee.contains("存单")) {
+                return ARCHETYPE_DEFS.get(2);
+            }
+        }
+        return ARCHETYPE_DEFS.get(0);
+    }
+
+    private List<Map<String, Object>> buildArchetypeSummary(List<Map<String, Object>> quotas) {
+        List<Map<String, Object>> summary = new ArrayList<>();
+        for (String[] def : ARCHETYPE_DEFS) {
+            List<Object> matchedQuotaIds = new ArrayList<>();
+            List<Object> matchedCustomerIds = new ArrayList<>();
+            for (Map<String, Object> q : quotas) {
+                if (def[0].equals(q.get("archetypeCode"))) {
+                    matchedQuotaIds.add(q.get("quotaId"));
+                    Object cid = q.get("customerId");
+                    if (cid != null && !matchedCustomerIds.contains(cid)) {
+                        matchedCustomerIds.add(cid);
+                    }
+                }
+            }
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("code", def[0]);
+            entry.put("tag", def[1]);
+            entry.put("description", def[2]);
+            entry.put("scenario", def[3]);
+            entry.put("matchedCount", matchedQuotaIds.size());
+            entry.put("matchedQuotaIds", matchedQuotaIds);
+            entry.put("matchedCustomerIds", matchedCustomerIds);
+            summary.add(entry);
+        }
+        return summary;
+    }
+
+    private static String blankToDefault(String value, String fallback) {
+        return (value == null || value.isBlank()) ? fallback : value;
     }
 
     private Map<String, String> customerNameMap() {
