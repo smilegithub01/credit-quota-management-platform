@@ -1,5 +1,7 @@
 package com.bank.creditquota.service.impl;
 
+import com.bank.creditquota.common.BusinessException;
+import com.bank.creditquota.common.UqmsErrorCode;
 import com.bank.creditquota.dto.GroupMemberQuotaDTO;
 import com.bank.creditquota.dto.QuotaHierarchyDTO;
 import com.bank.creditquota.dto.ProductQuotaConfigDTO;
@@ -7,7 +9,10 @@ import com.bank.creditquota.dto.QuotaHierarchyNodeDTO;
 import com.bank.creditquota.dto.QuotaRequestDTO;
 import com.bank.creditquota.dto.QuotaResponseDTO;
 import com.bank.creditquota.entity.*;
+import com.bank.creditquota.enums.LedgerTxnType;
 import com.bank.creditquota.mapper.*;
+import com.bank.creditquota.service.LedgerSupport;
+import com.bank.creditquota.service.LockBucketService;
 import com.bank.creditquota.service.ProductQuotaConfigService;
 import com.bank.creditquota.service.UnifiedCreditService;
 import org.redisson.api.RLock;
@@ -16,18 +21,22 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 @Service
-@Transactional
 public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
     private static final Logger log = LoggerFactory.getLogger(UnifiedCreditServiceImpl.class);
@@ -73,6 +82,21 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
     @Autowired
     private RedissonClient redissonClient;
+
+    @Autowired(required = false)
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired(required = false)
+    private CreditLedgerTxnMapper creditLedgerTxnMapper;
+
+    @Autowired(required = false)
+    private CreditOccupancyMapper creditOccupancyMapper;
+
+    @Autowired(required = false)
+    private CreditNodeLockMapper creditNodeLockMapper;
+
+    @Autowired(required = false)
+    private LockBucketService lockBucketService;
 
     // 客户信息管理
     @Override
@@ -363,21 +387,18 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
     @Override
     public QuotaResponseDTO occupyQuota(QuotaRequestDTO request) {
-        RLock lock = null;
-        List<RLock> ancestorLocks = new java.util.ArrayList<>();
         QuotaResponseDTO response = new QuotaResponseDTO();
-        try {
-            String lockKey = buildLockKey("quota_occupy", request);
-            lock = redissonClient.getLock(lockKey);
-            lock.lock(30, TimeUnit.SECONDS);
+        Set<Long> lockQuotaIds = collectLockQuotaIds(request, true);
+        String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_occupy", request) : null;
 
+        return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
             CreditQuota creditQuota = resolveTargetQuota(request);
-
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
                 return response;
             }
+            LedgerSupport.ensureLedgerInitialized(creditQuota);
 
             // 幂等控制：同一业务参考号已占用过则直接返回首次结果，不重复扣减
             if (request.getReferenceId() != null && !request.getReferenceId().isBlank()) {
@@ -389,6 +410,13 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                     response.setMessage("重复请求，已返回首次占用结果");
                     return response;
                 }
+            }
+
+            // 锁桶阻断检查
+            if (hasActiveBucketLock(creditQuota.getQuotaId())) {
+                response.setSuccess(false);
+                response.setMessage(UqmsErrorCode.B007.getCode() + ": " + UqmsErrorCode.B007.getMessage());
+                return response;
             }
 
             // 检查额度状态
@@ -406,56 +434,62 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                 return response;
             }
 
+            BigDecimal amount = request.getAmount();
             // 检查可用额度
-            if (creditQuota.getAvailableQuota().compareTo(request.getAmount()) < 0) {
+            if (creditQuota.getAvailableQuota().compareTo(amount) < 0) {
                 response.setSuccess(false);
                 response.setMessage("额度不足");
                 return response;
             }
 
             // 产品额度配置化规则校验（产品启用状态 & 单笔上限比例）
-            String productOccError = validateProductQuotaRule(creditQuota, request.getAmount(), false);
+            String productOccError = validateProductQuotaRule(creditQuota, amount, false);
             if (productOccError != null) {
                 response.setSuccess(false);
                 response.setMessage(productOccError);
                 return response;
             }
 
-            // 多层管控：校验祖先链状态/有效期及共享上限可用额度
-            List<CreditQuota> sharedAncestors = java.util.Collections.emptyList();
+            // 多层管控：校验祖先链状态/有效期及共享上限可用额度（锁已在开启事务前按升序获取）
+            List<CreditQuota> sharedAncestors = Collections.emptyList();
             if (creditQuota.getParentQuotaId() != null) {
-                String ancestorError = validateAncestors(creditQuota, request.getAmount(), true);
+                String ancestorError = validateAncestors(creditQuota, amount, true);
                 if (ancestorError != null) {
                     response.setSuccess(false);
                     response.setMessage(ancestorError);
                     return response;
                 }
-                sharedAncestors = getSharedCeilingAncestorsToCascade(creditQuota);
-                for (CreditQuota ancestor : sortByQuotaId(sharedAncestors)) {
-                    RLock aLock = redissonClient.getLock(buildQuotaIdLockKey(ancestor.getQuotaId()));
-                    aLock.lock(30, TimeUnit.SECONDS);
-                    ancestorLocks.add(aLock);
-                }
+                sharedAncestors = sortByQuotaId(getSharedCeilingAncestorsToCascade(creditQuota));
             }
 
-            // 更新当前额度
-            BigDecimal newUsedQuota = creditQuota.getUsedQuota().add(request.getAmount());
-            BigDecimal newAvailableQuota = creditQuota.getAvailableQuota().subtract(request.getAmount());
+            // 更新当前额度四元账本与兼容投影
+            String beforeSnap = LedgerSupport.snapshotJson(creditQuota);
+            BigDecimal beforeAvail = creditQuota.getAvailableQuota();
+            BigDecimal newUsedQuota = LedgerSupport.nz(creditQuota.getUsedQuota()).add(amount);
+            BigDecimal newAvailableQuota = beforeAvail.subtract(amount);
 
+            creditQuota.setConfirmedNominal(LedgerSupport.nz(creditQuota.getConfirmedNominal()).add(amount));
+            creditQuota.setConfirmedExposure(LedgerSupport.nz(creditQuota.getConfirmedExposure()).add(amount));
+            creditQuota.setCumulativeDrawnNominal(LedgerSupport.nz(creditQuota.getCumulativeDrawnNominal()).add(amount));
+            creditQuota.setCumulativeDrawnExposure(LedgerSupport.nz(creditQuota.getCumulativeDrawnExposure()).add(amount));
+            LedgerSupport.refreshDerivedFields(creditQuota);
             creditQuota.setUsedQuota(newUsedQuota);
             creditQuota.setAvailableQuota(newAvailableQuota);
             creditQuota.setUpdatedTime(LocalDateTime.now());
 
-            creditQuotaMapper.updateById(creditQuota);
+            saveQuotaWithVersion(creditQuota);
+            appendLedgerTxn(creditQuota, request, LedgerTxnType.DIRECT_CONFIRM,
+                    amount, BigDecimal.ZERO, amount, beforeSnap, LedgerSupport.snapshotJson(creditQuota),
+                    resolveRemark(request, "额度实占"));
 
-            // 记录额度使用明细
+            // 记录兼容明细
             QuotaUsageDetail quotaUsageDetail = new QuotaUsageDetail();
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
             quotaUsageDetail.setTransactionType("OCCUPY");
             quotaUsageDetail.setBusinessRefNo(request.getReferenceId());
-            quotaUsageDetail.setTransactionAmount(request.getAmount());
-            quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().add(request.getAmount()));
+            quotaUsageDetail.setTransactionAmount(amount);
+            quotaUsageDetail.setBeforeBalance(beforeAvail);
             quotaUsageDetail.setAfterBalance(newAvailableQuota);
             quotaUsageDetail.setBusinessType(resolveBusinessType(request));
             quotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
@@ -466,21 +500,31 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
             // 级联扣减共享上限祖先额度
             for (CreditQuota ancestor : sharedAncestors) {
-                BigDecimal beforeAvail = ancestor.getAvailableQuota();
-                BigDecimal afterAvail = beforeAvail.subtract(request.getAmount());
-                ancestor.setUsedQuota(ancestor.getUsedQuota().add(request.getAmount()));
-                ancestor.setAvailableQuota(afterAvail);
+                LedgerSupport.ensureLedgerInitialized(ancestor);
+                String ancBeforeSnap = LedgerSupport.snapshotJson(ancestor);
+                BigDecimal ancBeforeAvail = ancestor.getAvailableQuota();
+                BigDecimal ancAfterAvail = ancBeforeAvail.subtract(amount);
+                ancestor.setConfirmedNominal(LedgerSupport.nz(ancestor.getConfirmedNominal()).add(amount));
+                ancestor.setConfirmedExposure(LedgerSupport.nz(ancestor.getConfirmedExposure()).add(amount));
+                ancestor.setCumulativeDrawnNominal(LedgerSupport.nz(ancestor.getCumulativeDrawnNominal()).add(amount));
+                ancestor.setCumulativeDrawnExposure(LedgerSupport.nz(ancestor.getCumulativeDrawnExposure()).add(amount));
+                LedgerSupport.refreshDerivedFields(ancestor);
+                ancestor.setUsedQuota(LedgerSupport.nz(ancestor.getUsedQuota()).add(amount));
+                ancestor.setAvailableQuota(ancAfterAvail);
                 ancestor.setUpdatedTime(LocalDateTime.now());
-                creditQuotaMapper.updateById(ancestor);
+                saveQuotaWithVersion(ancestor);
+                appendLedgerTxn(ancestor, request, LedgerTxnType.DIRECT_CONFIRM,
+                        amount, BigDecimal.ZERO, amount, ancBeforeSnap, LedgerSupport.snapshotJson(ancestor),
+                        "下级额度占用联动: 额度#" + creditQuota.getQuotaId());
 
                 QuotaUsageDetail ancestorDetail = new QuotaUsageDetail();
                 ancestorDetail.setQuotaId(ancestor.getQuotaId());
                 ancestorDetail.setCustomerId(ancestor.getCustomerId());
                 ancestorDetail.setTransactionType("OCCUPY");
                 ancestorDetail.setBusinessRefNo(request.getReferenceId());
-                ancestorDetail.setTransactionAmount(request.getAmount());
-                ancestorDetail.setBeforeBalance(beforeAvail);
-                ancestorDetail.setAfterBalance(afterAvail);
+                ancestorDetail.setTransactionAmount(amount);
+                ancestorDetail.setBeforeBalance(ancBeforeAvail);
+                ancestorDetail.setAfterBalance(ancAfterAvail);
                 ancestorDetail.setBusinessType(resolveBusinessType(request));
                 ancestorDetail.setBusinessSystem(resolveBusinessSystem(request));
                 ancestorDetail.setOperator(request.getReferenceId());
@@ -492,86 +536,128 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             fillQuotaSnapshot(response, creditQuota);
             response.setSuccess(true);
             response.setMessage("额度占用成功");
-
-        } catch (Exception e) {
-            response.setSuccess(false);
-            markRollbackOnly();
-            response.setMessage("额度占用失败: " + e.getMessage());
-        } finally {
-            for (int i = ancestorLocks.size() - 1; i >= 0; i--) {
-                RLock aLock = ancestorLocks.get(i);
-                if (aLock != null && aLock.isHeldByCurrentThread()) {
-                    aLock.unlock();
-                }
-            }
-            if (lock != null && lock.isHeldByCurrentThread()) {
-                lock.unlock();
-            }
-        }
-        return response;
+            return response;
+        }, "额度占用失败");
     }
 
     @Override
     public QuotaResponseDTO releaseQuota(QuotaRequestDTO request) {
-        RLock lock = null;
+        return doRepayOrReleaseConfirmed(request, false);
+    }
+
+    /**
+     * 正常实占还款（TC-09）：
+     * - REVOLVING：扣减实占并恢复可用额度；
+     * - NON_REVOLVING：扣减实占（未结清余额），但保留 cumulative_drawn_nominal / cumulative_drawn_exposure，严禁恢复可用额度。
+     */
+    public QuotaResponseDTO repayQuota(QuotaRequestDTO request) {
+        return doRepayOrReleaseConfirmed(request, true);
+    }
+
+    private QuotaResponseDTO doRepayOrReleaseConfirmed(QuotaRequestDTO request, boolean forceRepay) {
         QuotaResponseDTO response = new QuotaResponseDTO();
-        try {
-            String lockKey = buildLockKey("quota_release", request);
-            lock = redissonClient.getLock(lockKey);
-            lock.lock(30, TimeUnit.SECONDS);
+        Set<Long> lockQuotaIds = collectLockQuotaIds(request, true);
+        String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_release", request) : null;
 
+        return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
             CreditQuota creditQuota = resolveTargetQuota(request);
-
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
                 return response;
             }
+            LedgerSupport.ensureLedgerInitialized(creditQuota);
+            BigDecimal amount = request.getAmount();
 
-            // 更新额度
-            BigDecimal newUsedQuota = creditQuota.getUsedQuota().subtract(request.getAmount());
-            BigDecimal newAvailableQuota = creditQuota.getAvailableQuota().add(request.getAmount());
-
+            BigDecimal newUsedQuota = LedgerSupport.nz(creditQuota.getUsedQuota()).subtract(amount);
             if (newUsedQuota.compareTo(BigDecimal.ZERO) < 0) {
                 response.setSuccess(false);
                 response.setMessage("释放额度超过已用额度");
                 return response;
             }
 
+            boolean nonRevolving = LedgerSupport.isNonRevolving(creditQuota);
+            boolean isRepaySemantic = forceRepay || nonRevolving || "REPAY".equalsIgnoreCase(request.getBusinessType());
+            LedgerTxnType txnType = isRepaySemantic ? LedgerTxnType.REPAY : LedgerTxnType.RELEASE;
+
+            String beforeSnap = LedgerSupport.snapshotJson(creditQuota);
+            BigDecimal beforeAvail = LedgerSupport.nz(creditQuota.getAvailableQuota());
+
+            BigDecimal newConfirmedNom = LedgerSupport.nz(creditQuota.getConfirmedNominal()).subtract(amount);
+            if (newConfirmedNom.compareTo(BigDecimal.ZERO) < 0) {
+                newConfirmedNom = BigDecimal.ZERO;
+            }
+            BigDecimal newConfirmedExp = LedgerSupport.nz(creditQuota.getConfirmedExposure()).subtract(amount);
+            if (newConfirmedExp.compareTo(BigDecimal.ZERO) < 0) {
+                newConfirmedExp = BigDecimal.ZERO;
+            }
+
+            creditQuota.setConfirmedNominal(newConfirmedNom);
+            creditQuota.setConfirmedExposure(newConfirmedExp);
             creditQuota.setUsedQuota(newUsedQuota);
-            creditQuota.setAvailableQuota(newAvailableQuota);
+            // TC-09 核心规则：NON_REVOLVING 还款保留 cumulative_drawn_*，不恢复可用额度
+            if (!nonRevolving) {
+                BigDecimal newAvail = beforeAvail.add(amount);
+                creditQuota.setAvailableQuota(newAvail);
+            } else {
+                creditQuota.setAvailableQuota(LedgerSupport.computeAvailableNominal(creditQuota));
+            }
+            LedgerSupport.refreshDerivedFields(creditQuota);
             creditQuota.setUpdatedTime(LocalDateTime.now());
 
-            creditQuotaMapper.updateById(creditQuota);
+            saveQuotaWithVersion(creditQuota);
+            appendLedgerTxn(creditQuota, request, txnType,
+                    amount.negate(), BigDecimal.ZERO, amount.negate(),
+                    beforeSnap, LedgerSupport.snapshotJson(creditQuota),
+                    resolveRemark(request, nonRevolving ? "非循环额度还款（不恢复可用额）" : "额度释放"));
 
-            // 记录额度使用明细
+            // 记录兼容明细
             QuotaUsageDetail quotaUsageDetail = new QuotaUsageDetail();
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
-            quotaUsageDetail.setTransactionType("RELEASE");
+            quotaUsageDetail.setTransactionType(isRepaySemantic ? "REPAY" : "RELEASE");
             quotaUsageDetail.setBusinessRefNo(request.getReferenceId());
-            quotaUsageDetail.setTransactionAmount(request.getAmount());
-            quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().subtract(request.getAmount()));
-            quotaUsageDetail.setAfterBalance(newAvailableQuota);
+            quotaUsageDetail.setTransactionAmount(amount);
+            quotaUsageDetail.setBeforeBalance(beforeAvail);
+            quotaUsageDetail.setAfterBalance(creditQuota.getAvailableQuota());
             quotaUsageDetail.setBusinessType(resolveBusinessType(request));
             quotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
             quotaUsageDetail.setOperator(request.getReferenceId());
-            quotaUsageDetail.setRemark(resolveRemark(request, "额度释放"));
+            quotaUsageDetail.setRemark(resolveRemark(request, nonRevolving ? "非循环额度还款（不恢复可用额）" : "额度释放"));
             quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
             // 级联释放共享上限祖先额度
             if (creditQuota.getParentQuotaId() != null) {
-                for (CreditQuota ancestor : getSharedCeilingAncestorsToCascade(creditQuota)) {
-                    BigDecimal releaseAmt = ancestor.getUsedQuota().compareTo(request.getAmount()) >= 0
-                        ? request.getAmount() : ancestor.getUsedQuota();
+                for (CreditQuota ancestor : sortByQuotaId(getSharedCeilingAncestorsToCascade(creditQuota))) {
+                    BigDecimal releaseAmt = LedgerSupport.nz(ancestor.getUsedQuota()).compareTo(amount) >= 0
+                        ? amount : LedgerSupport.nz(ancestor.getUsedQuota());
                     if (releaseAmt.compareTo(BigDecimal.ZERO) > 0) {
-                        BigDecimal beforeAvail = ancestor.getAvailableQuota();
-                        BigDecimal afterAvail = beforeAvail.add(releaseAmt);
-                        ancestor.setUsedQuota(ancestor.getUsedQuota().subtract(releaseAmt));
-                        ancestor.setAvailableQuota(afterAvail);
+                        LedgerSupport.ensureLedgerInitialized(ancestor);
+                        String ancBeforeSnap = LedgerSupport.snapshotJson(ancestor);
+                        BigDecimal ancBeforeAvail = LedgerSupport.nz(ancestor.getAvailableQuota());
+                        boolean ancNonRev = LedgerSupport.isNonRevolving(ancestor);
+
+                        BigDecimal ancNewConfNom = LedgerSupport.nz(ancestor.getConfirmedNominal()).subtract(releaseAmt);
+                        if (ancNewConfNom.compareTo(BigDecimal.ZERO) < 0) ancNewConfNom = BigDecimal.ZERO;
+                        BigDecimal ancNewConfExp = LedgerSupport.nz(ancestor.getConfirmedExposure()).subtract(releaseAmt);
+                        if (ancNewConfExp.compareTo(BigDecimal.ZERO) < 0) ancNewConfExp = BigDecimal.ZERO;
+
+                        ancestor.setConfirmedNominal(ancNewConfNom);
+                        ancestor.setConfirmedExposure(ancNewConfExp);
+                        ancestor.setUsedQuota(LedgerSupport.nz(ancestor.getUsedQuota()).subtract(releaseAmt));
+                        if (!ancNonRev) {
+                            ancestor.setAvailableQuota(ancBeforeAvail.add(releaseAmt));
+                        } else {
+                            ancestor.setAvailableQuota(LedgerSupport.computeAvailableNominal(ancestor));
+                        }
+                        LedgerSupport.refreshDerivedFields(ancestor);
                         ancestor.setUpdatedTime(LocalDateTime.now());
-                        creditQuotaMapper.updateById(ancestor);
+                        saveQuotaWithVersion(ancestor);
+                        appendLedgerTxn(ancestor, request, ancNonRev ? LedgerTxnType.REPAY : LedgerTxnType.RELEASE,
+                                releaseAmt.negate(), BigDecimal.ZERO, releaseAmt.negate(),
+                                ancBeforeSnap, LedgerSupport.snapshotJson(ancestor),
+                                "下级额度释放联动: 额度#" + creditQuota.getQuotaId());
 
                         QuotaUsageDetail ancestorDetail = new QuotaUsageDetail();
                         ancestorDetail.setQuotaId(ancestor.getQuotaId());
@@ -579,8 +665,8 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                         ancestorDetail.setTransactionType("RELEASE");
                         ancestorDetail.setBusinessRefNo(request.getReferenceId());
                         ancestorDetail.setTransactionAmount(releaseAmt);
-                        ancestorDetail.setBeforeBalance(beforeAvail);
-                        ancestorDetail.setAfterBalance(afterAvail);
+                        ancestorDetail.setBeforeBalance(ancBeforeAvail);
+                        ancestorDetail.setAfterBalance(ancestor.getAvailableQuota());
                         ancestorDetail.setBusinessType(resolveBusinessType(request));
                         ancestorDetail.setBusinessSystem(resolveBusinessSystem(request));
                         ancestorDetail.setOperator(request.getReferenceId());
@@ -593,36 +679,25 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
             fillQuotaSnapshot(response, creditQuota);
             response.setSuccess(true);
-            response.setMessage("额度释放成功");
-
-        } catch (Exception e) {
-            response.setSuccess(false);
-            markRollbackOnly();
-            response.setMessage("额度释放失败: " + e.getMessage());
-        } finally {
-            if (lock != null && lock.isHeldByCurrentThread()) {
-                lock.unlock();
-            }
-        }
-        return response;
+            response.setMessage(nonRevolving ? "非循环额度还款成功（已保留累计提用，不恢复可用额）" : "额度释放成功");
+            return response;
+        }, "额度释放失败");
     }
 
     @Override
     public QuotaResponseDTO preOccupyQuota(QuotaRequestDTO request) {
-        RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
-        try {
-            String lockKey = buildLockKey("quota_preoccupy", request);
-            lock = redissonClient.getLock(lockKey);
-            lock.lock(30, TimeUnit.SECONDS);
+        Set<Long> lockQuotaIds = collectLockQuotaIds(request, true);
+        String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_preoccupy", request) : null;
 
+        return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
             CreditQuota creditQuota = resolveTargetQuota(request);
-
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
                 return response;
             }
+            LedgerSupport.ensureLedgerInitialized(creditQuota);
 
             // 幂等控制：同一业务参考号已预占过则直接返回首次结果
             if (request.getReferenceId() != null && !request.getReferenceId().isBlank()) {
@@ -634,6 +709,13 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                     response.setMessage("重复请求，已返回首次预占结果");
                     return response;
                 }
+            }
+
+            // 锁桶阻断检查
+            if (hasActiveBucketLock(creditQuota.getQuotaId())) {
+                response.setSuccess(false);
+                response.setMessage(UqmsErrorCode.B007.getCode() + ": " + UqmsErrorCode.B007.getMessage());
+                return response;
             }
 
             // 检查额度状态
@@ -651,15 +733,16 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                 return response;
             }
 
+            BigDecimal amount = request.getAmount();
             // 检查可用额度
-            if (creditQuota.getAvailableQuota().compareTo(request.getAmount()) < 0) {
+            if (creditQuota.getAvailableQuota().compareTo(amount) < 0) {
                 response.setSuccess(false);
                 response.setMessage("额度不足");
                 return response;
             }
 
             // 产品额度配置化规则校验（是否允许预占 & 单笔上限比例）
-            String productPreError = validateProductQuotaRule(creditQuota, request.getAmount(), true);
+            String productPreError = validateProductQuotaRule(creditQuota, amount, true);
             if (productPreError != null) {
                 response.setSuccess(false);
                 response.setMessage(productPreError);
@@ -667,35 +750,43 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             }
 
             // 多层管控：校验祖先链
-            List<CreditQuota> sharedAncestors = java.util.Collections.emptyList();
+            List<CreditQuota> sharedAncestors = Collections.emptyList();
             if (creditQuota.getParentQuotaId() != null) {
-                String ancestorError = validateAncestors(creditQuota, request.getAmount(), true);
+                String ancestorError = validateAncestors(creditQuota, amount, true);
                 if (ancestorError != null) {
                     response.setSuccess(false);
                     response.setMessage(ancestorError);
                     return response;
                 }
-                sharedAncestors = getSharedCeilingAncestorsToCascade(creditQuota);
+                sharedAncestors = sortByQuotaId(getSharedCeilingAncestorsToCascade(creditQuota));
             }
 
-            // 更新额度（仅更新可用额度与冻结额度，不更新已用额度）
-            BigDecimal newAvailableQuota = creditQuota.getAvailableQuota().subtract(request.getAmount());
-            BigDecimal newFrozenQuota = creditQuota.getFrozenQuota().add(request.getAmount());
+            // 更新额度（仅增加预占与冻结，严禁计入 cumulative_drawn_*）
+            String beforeSnap = LedgerSupport.snapshotJson(creditQuota);
+            BigDecimal beforeAvail = creditQuota.getAvailableQuota();
+            BigDecimal newAvailableQuota = beforeAvail.subtract(amount);
+            BigDecimal newFrozenQuota = LedgerSupport.nz(creditQuota.getFrozenQuota()).add(amount);
 
+            creditQuota.setPreOccupiedNominal(LedgerSupport.nz(creditQuota.getPreOccupiedNominal()).add(amount));
+            creditQuota.setPreOccupiedExposure(LedgerSupport.nz(creditQuota.getPreOccupiedExposure()).add(amount));
+            LedgerSupport.refreshDerivedFields(creditQuota);
             creditQuota.setAvailableQuota(newAvailableQuota);
             creditQuota.setFrozenQuota(newFrozenQuota);
             creditQuota.setUpdatedTime(LocalDateTime.now());
 
-            creditQuotaMapper.updateById(creditQuota);
+            saveQuotaWithVersion(creditQuota);
+            appendLedgerTxn(creditQuota, request, LedgerTxnType.PRE_OCCUPY,
+                    amount, BigDecimal.ZERO, amount, beforeSnap, LedgerSupport.snapshotJson(creditQuota),
+                    resolveRemark(request, "额度预占"));
 
-            // 记录额度使用明细
+            // 记录兼容明细
             QuotaUsageDetail quotaUsageDetail = new QuotaUsageDetail();
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
             quotaUsageDetail.setTransactionType("PRE_OCCUPY");
             quotaUsageDetail.setBusinessRefNo(request.getReferenceId());
-            quotaUsageDetail.setTransactionAmount(request.getAmount());
-            quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().add(request.getAmount()));
+            quotaUsageDetail.setTransactionAmount(amount);
+            quotaUsageDetail.setBeforeBalance(beforeAvail);
             quotaUsageDetail.setAfterBalance(newAvailableQuota);
             quotaUsageDetail.setBusinessType(resolveBusinessType(request));
             quotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
@@ -706,21 +797,29 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
             // 级联预占共享上限祖先额度
             for (CreditQuota ancestor : sharedAncestors) {
-                BigDecimal beforeAvail = ancestor.getAvailableQuota();
-                BigDecimal afterAvail = beforeAvail.subtract(request.getAmount());
-                ancestor.setAvailableQuota(afterAvail);
-                ancestor.setFrozenQuota(ancestor.getFrozenQuota().add(request.getAmount()));
+                LedgerSupport.ensureLedgerInitialized(ancestor);
+                String ancBeforeSnap = LedgerSupport.snapshotJson(ancestor);
+                BigDecimal ancBeforeAvail = ancestor.getAvailableQuota();
+                BigDecimal ancAfterAvail = ancBeforeAvail.subtract(amount);
+                ancestor.setPreOccupiedNominal(LedgerSupport.nz(ancestor.getPreOccupiedNominal()).add(amount));
+                ancestor.setPreOccupiedExposure(LedgerSupport.nz(ancestor.getPreOccupiedExposure()).add(amount));
+                LedgerSupport.refreshDerivedFields(ancestor);
+                ancestor.setAvailableQuota(ancAfterAvail);
+                ancestor.setFrozenQuota(LedgerSupport.nz(ancestor.getFrozenQuota()).add(amount));
                 ancestor.setUpdatedTime(LocalDateTime.now());
-                creditQuotaMapper.updateById(ancestor);
+                saveQuotaWithVersion(ancestor);
+                appendLedgerTxn(ancestor, request, LedgerTxnType.PRE_OCCUPY,
+                        amount, BigDecimal.ZERO, amount, ancBeforeSnap, LedgerSupport.snapshotJson(ancestor),
+                        "下级额度预占联动: 额度#" + creditQuota.getQuotaId());
 
                 QuotaUsageDetail ancestorDetail = new QuotaUsageDetail();
                 ancestorDetail.setQuotaId(ancestor.getQuotaId());
                 ancestorDetail.setCustomerId(ancestor.getCustomerId());
                 ancestorDetail.setTransactionType("PRE_OCCUPY");
                 ancestorDetail.setBusinessRefNo(request.getReferenceId());
-                ancestorDetail.setTransactionAmount(request.getAmount());
-                ancestorDetail.setBeforeBalance(beforeAvail);
-                ancestorDetail.setAfterBalance(afterAvail);
+                ancestorDetail.setTransactionAmount(amount);
+                ancestorDetail.setBeforeBalance(ancBeforeAvail);
+                ancestorDetail.setAfterBalance(ancAfterAvail);
                 ancestorDetail.setBusinessType(resolveBusinessType(request));
                 ancestorDetail.setBusinessSystem(resolveBusinessSystem(request));
                 ancestorDetail.setOperator(request.getReferenceId());
@@ -732,90 +831,123 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             fillQuotaSnapshot(response, creditQuota);
             response.setSuccess(true);
             response.setMessage("额度预占成功");
-
-        } catch (Exception e) {
-            response.setSuccess(false);
-            markRollbackOnly();
-            response.setMessage("额度预占失败: " + e.getMessage());
-        } finally {
-            if (lock != null && lock.isHeldByCurrentThread()) {
-                lock.unlock();
-            }
-        }
-        return response;
+            return response;
+        }, "额度预占失败");
     }
 
     @Override
     public QuotaResponseDTO cancelPreOccupiedQuota(QuotaRequestDTO request) {
-        RLock lock = null;
+        return releasePreOccupiedInternal(request, LedgerTxnType.RELEASE, "CANCEL_PRE_OCCUPY", "取消额度预占");
+    }
+
+    /**
+     * 预占超时释放（TC-09）：无论是 REVOLVING 还是 NON_REVOLVING，
+     * 放款前预占超时释放都必须恢复可用额度，且严禁计入或扣死 cumulative_drawn_*。
+     */
+    public QuotaResponseDTO expirePreOccupiedQuota(QuotaRequestDTO request) {
+        return releasePreOccupiedInternal(request, LedgerTxnType.EXPIRE_RELEASE, "PRE_OCCUPY_EXPIRE", "预占超时自动释放");
+    }
+
+    private QuotaResponseDTO releasePreOccupiedInternal(QuotaRequestDTO request,
+                                                        LedgerTxnType ledgerTxnType,
+                                                        String usageType,
+                                                        String defaultRemark) {
         QuotaResponseDTO response = new QuotaResponseDTO();
-        try {
-            String lockKey = buildLockKey("quota_cancel_preoccupy", request);
-            lock = redissonClient.getLock(lockKey);
-            lock.lock(30, TimeUnit.SECONDS);
+        Set<Long> lockQuotaIds = collectLockQuotaIds(request, true);
+        String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_cancel_preoccupy", request) : null;
 
+        return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
             CreditQuota creditQuota = resolveTargetQuota(request);
-
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
                 return response;
             }
+            LedgerSupport.ensureLedgerInitialized(creditQuota);
+            BigDecimal amount = request.getAmount();
 
-            // 检查冻结额度是否足够解冻
-            if (creditQuota.getFrozenQuota().compareTo(request.getAmount()) < 0) {
+            if (LedgerSupport.nz(creditQuota.getFrozenQuota()).compareTo(amount) < 0) {
                 response.setSuccess(false);
                 response.setMessage("冻结额度不足，无法取消预占");
                 return response;
             }
 
-            // 更新额度（将冻结额度转回可用额度）
-            BigDecimal newAvailableQuota = creditQuota.getAvailableQuota().add(request.getAmount());
-            BigDecimal newFrozenQuota = creditQuota.getFrozenQuota().subtract(request.getAmount());
+            // TC-09 核心规则：无论 REVOLVING 还是 NON_REVOLVING，放款前预占撤单/超时释放必须恢复可用额度，
+            // 且不得计入或扣死 cumulative_drawn_nominal / cumulative_drawn_exposure
+            String beforeSnap = LedgerSupport.snapshotJson(creditQuota);
+            BigDecimal beforeAvail = LedgerSupport.nz(creditQuota.getAvailableQuota());
+            BigDecimal newAvailableQuota = beforeAvail.add(amount);
+            BigDecimal newFrozenQuota = LedgerSupport.nz(creditQuota.getFrozenQuota()).subtract(amount);
 
+            BigDecimal newPreNom = LedgerSupport.nz(creditQuota.getPreOccupiedNominal()).subtract(amount);
+            if (newPreNom.compareTo(BigDecimal.ZERO) < 0) newPreNom = BigDecimal.ZERO;
+            BigDecimal newPreExp = LedgerSupport.nz(creditQuota.getPreOccupiedExposure()).subtract(amount);
+            if (newPreExp.compareTo(BigDecimal.ZERO) < 0) newPreExp = BigDecimal.ZERO;
+
+            creditQuota.setPreOccupiedNominal(newPreNom);
+            creditQuota.setPreOccupiedExposure(newPreExp);
+            LedgerSupport.refreshDerivedFields(creditQuota);
             creditQuota.setAvailableQuota(newAvailableQuota);
             creditQuota.setFrozenQuota(newFrozenQuota);
             creditQuota.setUpdatedTime(LocalDateTime.now());
 
-            creditQuotaMapper.updateById(creditQuota);
+            saveQuotaWithVersion(creditQuota);
+            appendLedgerTxn(creditQuota, request, ledgerTxnType,
+                    amount.negate(), BigDecimal.ZERO, amount.negate(),
+                    beforeSnap, LedgerSupport.snapshotJson(creditQuota),
+                    resolveRemark(request, defaultRemark));
 
-            // 记录额度使用明细
             QuotaUsageDetail quotaUsageDetail = new QuotaUsageDetail();
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
-            quotaUsageDetail.setTransactionType("CANCEL_PRE_OCCUPY");
+            quotaUsageDetail.setTransactionType(usageType);
             quotaUsageDetail.setBusinessRefNo(request.getReferenceId());
-            quotaUsageDetail.setTransactionAmount(request.getAmount());
-            quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().subtract(request.getAmount()));
+            quotaUsageDetail.setTransactionAmount(amount);
+            quotaUsageDetail.setBeforeBalance(beforeAvail);
             quotaUsageDetail.setAfterBalance(newAvailableQuota);
             quotaUsageDetail.setBusinessType(resolveBusinessType(request));
             quotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
             quotaUsageDetail.setOperator(request.getReferenceId());
-            quotaUsageDetail.setRemark(resolveRemark(request, "取消额度预占"));
+            quotaUsageDetail.setRemark(resolveRemark(request, defaultRemark));
             quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
             // 级联取消共享上限祖先预占
             if (creditQuota.getParentQuotaId() != null) {
-                for (CreditQuota ancestor : getSharedCeilingAncestorsToCascade(creditQuota)) {
-                    BigDecimal cancelAmt = ancestor.getFrozenQuota().compareTo(request.getAmount()) >= 0
-                        ? request.getAmount() : ancestor.getFrozenQuota();
+                for (CreditQuota ancestor : sortByQuotaId(getSharedCeilingAncestorsToCascade(creditQuota))) {
+                    BigDecimal cancelAmt = LedgerSupport.nz(ancestor.getFrozenQuota()).compareTo(amount) >= 0
+                        ? amount : LedgerSupport.nz(ancestor.getFrozenQuota());
                     if (cancelAmt.compareTo(BigDecimal.ZERO) > 0) {
-                        BigDecimal beforeAvail = ancestor.getAvailableQuota();
-                        BigDecimal afterAvail = beforeAvail.add(cancelAmt);
-                        ancestor.setAvailableQuota(afterAvail);
-                        ancestor.setFrozenQuota(ancestor.getFrozenQuota().subtract(cancelAmt));
+                        LedgerSupport.ensureLedgerInitialized(ancestor);
+                        String ancBeforeSnap = LedgerSupport.snapshotJson(ancestor);
+                        BigDecimal ancBeforeAvail = LedgerSupport.nz(ancestor.getAvailableQuota());
+                        BigDecimal ancAfterAvail = ancBeforeAvail.add(cancelAmt);
+
+                        BigDecimal ancNewPreNom = LedgerSupport.nz(ancestor.getPreOccupiedNominal()).subtract(cancelAmt);
+                        if (ancNewPreNom.compareTo(BigDecimal.ZERO) < 0) ancNewPreNom = BigDecimal.ZERO;
+                        BigDecimal ancNewPreExp = LedgerSupport.nz(ancestor.getPreOccupiedExposure()).subtract(cancelAmt);
+                        if (ancNewPreExp.compareTo(BigDecimal.ZERO) < 0) ancNewPreExp = BigDecimal.ZERO;
+
+                        ancestor.setPreOccupiedNominal(ancNewPreNom);
+                        ancestor.setPreOccupiedExposure(ancNewPreExp);
+                        LedgerSupport.refreshDerivedFields(ancestor);
+                        ancestor.setAvailableQuota(ancAfterAvail);
+                        ancestor.setFrozenQuota(LedgerSupport.nz(ancestor.getFrozenQuota()).subtract(cancelAmt));
                         ancestor.setUpdatedTime(LocalDateTime.now());
-                        creditQuotaMapper.updateById(ancestor);
+                        saveQuotaWithVersion(ancestor);
+                        appendLedgerTxn(ancestor, request, ledgerTxnType,
+                                cancelAmt.negate(), BigDecimal.ZERO, cancelAmt.negate(),
+                                ancBeforeSnap, LedgerSupport.snapshotJson(ancestor),
+                                "下级取消预占联动: 额度#" + creditQuota.getQuotaId());
 
                         QuotaUsageDetail ancestorDetail = new QuotaUsageDetail();
                         ancestorDetail.setQuotaId(ancestor.getQuotaId());
                         ancestorDetail.setCustomerId(ancestor.getCustomerId());
-                        ancestorDetail.setTransactionType("CANCEL_PRE_OCCUPY");
+                        ancestorDetail.setTransactionType(usageType);
                         ancestorDetail.setBusinessRefNo(request.getReferenceId());
                         ancestorDetail.setTransactionAmount(cancelAmt);
-                        ancestorDetail.setBeforeBalance(beforeAvail);
-                        ancestorDetail.setAfterBalance(afterAvail);
+                        ancestorDetail.setBeforeBalance(ancBeforeAvail);
+                        ancestorDetail.setAfterBalance(ancAfterAvail);
                         ancestorDetail.setBusinessType(resolveBusinessType(request));
                         ancestorDetail.setBusinessSystem(resolveBusinessSystem(request));
                         ancestorDetail.setOperator(request.getReferenceId());
@@ -829,61 +961,55 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             fillQuotaSnapshot(response, creditQuota);
             response.setSuccess(true);
             response.setMessage("取消额度预占成功");
-
-        } catch (Exception e) {
-            response.setSuccess(false);
-            markRollbackOnly();
-            response.setMessage("取消额度预占失败: " + e.getMessage());
-        } finally {
-            if (lock != null && lock.isHeldByCurrentThread()) {
-                lock.unlock();
-            }
-        }
-        return response;
+            return response;
+        }, "取消额度预占失败");
     }
 
     @Override
     public QuotaResponseDTO freezeQuota(QuotaRequestDTO request) {
-        RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
-        try {
-            String lockKey = buildLockKey("quota_freeze", request);
-            lock = redissonClient.getLock(lockKey);
-            lock.lock(30, TimeUnit.SECONDS);
+        Set<Long> lockQuotaIds = collectLockQuotaIds(request, false);
+        String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_freeze", request) : null;
 
+        return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
             CreditQuota creditQuota = resolveTargetQuota(request);
-
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
                 return response;
             }
-
-            // 检查可用额度是否足够冻结
+            LedgerSupport.ensureLedgerInitialized(creditQuota);
             if (creditQuota.getAvailableQuota().compareTo(request.getAmount()) < 0) {
                 response.setSuccess(false);
                 response.setMessage("可用额度不足，无法冻结");
                 return response;
             }
 
-            // 更新额度
-            BigDecimal newAvailableQuota = creditQuota.getAvailableQuota().subtract(request.getAmount());
-            BigDecimal newFrozenQuota = creditQuota.getFrozenQuota().add(request.getAmount());
+            String beforeSnap = LedgerSupport.snapshotJson(creditQuota);
+            BigDecimal beforeAvail = creditQuota.getAvailableQuota();
+            BigDecimal newAvailableQuota = beforeAvail.subtract(request.getAmount());
+            BigDecimal newFrozenQuota = LedgerSupport.nz(creditQuota.getFrozenQuota()).add(request.getAmount());
 
+            creditQuota.setPreOccupiedNominal(LedgerSupport.nz(creditQuota.getPreOccupiedNominal()).add(request.getAmount()));
+            creditQuota.setPreOccupiedExposure(LedgerSupport.nz(creditQuota.getPreOccupiedExposure()).add(request.getAmount()));
+            LedgerSupport.refreshDerivedFields(creditQuota);
             creditQuota.setAvailableQuota(newAvailableQuota);
             creditQuota.setFrozenQuota(newFrozenQuota);
             creditQuota.setUpdatedTime(LocalDateTime.now());
 
-            creditQuotaMapper.updateById(creditQuota);
+            saveQuotaWithVersion(creditQuota);
+            appendLedgerTxn(creditQuota, request, LedgerTxnType.LOCK,
+                    request.getAmount(), BigDecimal.ZERO, request.getAmount(),
+                    beforeSnap, LedgerSupport.snapshotJson(creditQuota),
+                    resolveRemark(request, "额度冻结"));
 
-            // 记录额度使用明细
             QuotaUsageDetail quotaUsageDetail = new QuotaUsageDetail();
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
             quotaUsageDetail.setTransactionType("FREEZE");
             quotaUsageDetail.setBusinessRefNo(request.getReferenceId());
             quotaUsageDetail.setTransactionAmount(request.getAmount());
-            quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().add(request.getAmount())); // 冻结前的可用额度
+            quotaUsageDetail.setBeforeBalance(beforeAvail);
             quotaUsageDetail.setAfterBalance(newAvailableQuota);
             quotaUsageDetail.setBusinessType(resolveBusinessType(request));
             quotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
@@ -892,70 +1018,63 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
-            response.setCustomerId(creditQuota.getCustomerId());
-            response.setQuotaType(creditQuota.getQuotaType());
-            response.setTotalAmount(creditQuota.getTotalQuota());
-            response.setUsedAmount(creditQuota.getUsedQuota());
-            response.setAvailableAmount(creditQuota.getAvailableQuota());
-            response.setFrozenAmount(creditQuota.getFrozenQuota());
-            response.setStatus(creditQuota.getQuotaStatus());
+            fillQuotaSnapshot(response, creditQuota);
             response.setSuccess(true);
             response.setMessage("额度冻结成功");
-
-        } catch (Exception e) {
-            response.setSuccess(false);
-            markRollbackOnly();
-            response.setMessage("额度冻结失败: " + e.getMessage());
-        } finally {
-            if (lock != null && lock.isHeldByCurrentThread()) {
-                lock.unlock();
-            }
-        }
-        return response;
+            return response;
+        }, "额度冻结失败");
     }
 
     @Override
     public QuotaResponseDTO unfreezeQuota(QuotaRequestDTO request) {
-        RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
-        try {
-            String lockKey = buildLockKey("quota_unfreeze", request);
-            lock = redissonClient.getLock(lockKey);
-            lock.lock(30, TimeUnit.SECONDS);
+        Set<Long> lockQuotaIds = collectLockQuotaIds(request, false);
+        String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_unfreeze", request) : null;
 
+        return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
             CreditQuota creditQuota = resolveTargetQuota(request);
-
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
                 return response;
             }
-
-            // 检查冻结额度是否足够解冻
-            if (creditQuota.getFrozenQuota().compareTo(request.getAmount()) < 0) {
+            LedgerSupport.ensureLedgerInitialized(creditQuota);
+            if (LedgerSupport.nz(creditQuota.getFrozenQuota()).compareTo(request.getAmount()) < 0) {
                 response.setSuccess(false);
                 response.setMessage("冻结额度不足，无法解冻");
                 return response;
             }
 
-            // 更新额度
-            BigDecimal newAvailableQuota = creditQuota.getAvailableQuota().add(request.getAmount());
-            BigDecimal newFrozenQuota = creditQuota.getFrozenQuota().subtract(request.getAmount());
+            String beforeSnap = LedgerSupport.snapshotJson(creditQuota);
+            BigDecimal beforeAvail = creditQuota.getAvailableQuota();
+            BigDecimal newAvailableQuota = beforeAvail.add(request.getAmount());
+            BigDecimal newFrozenQuota = LedgerSupport.nz(creditQuota.getFrozenQuota()).subtract(request.getAmount());
 
+            BigDecimal newPreNom = LedgerSupport.nz(creditQuota.getPreOccupiedNominal()).subtract(request.getAmount());
+            if (newPreNom.compareTo(BigDecimal.ZERO) < 0) newPreNom = BigDecimal.ZERO;
+            BigDecimal newPreExp = LedgerSupport.nz(creditQuota.getPreOccupiedExposure()).subtract(request.getAmount());
+            if (newPreExp.compareTo(BigDecimal.ZERO) < 0) newPreExp = BigDecimal.ZERO;
+
+            creditQuota.setPreOccupiedNominal(newPreNom);
+            creditQuota.setPreOccupiedExposure(newPreExp);
+            LedgerSupport.refreshDerivedFields(creditQuota);
             creditQuota.setAvailableQuota(newAvailableQuota);
             creditQuota.setFrozenQuota(newFrozenQuota);
             creditQuota.setUpdatedTime(LocalDateTime.now());
 
-            creditQuotaMapper.updateById(creditQuota);
+            saveQuotaWithVersion(creditQuota);
+            appendLedgerTxn(creditQuota, request, LedgerTxnType.UNLOCK,
+                    request.getAmount().negate(), BigDecimal.ZERO, request.getAmount().negate(),
+                    beforeSnap, LedgerSupport.snapshotJson(creditQuota),
+                    resolveRemark(request, "额度解冻"));
 
-            // 记录额度使用明细
             QuotaUsageDetail quotaUsageDetail = new QuotaUsageDetail();
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
             quotaUsageDetail.setTransactionType("UNFREEZE");
             quotaUsageDetail.setBusinessRefNo(request.getReferenceId());
             quotaUsageDetail.setTransactionAmount(request.getAmount());
-            quotaUsageDetail.setBeforeBalance(creditQuota.getAvailableQuota().subtract(request.getAmount())); // 解冻前的可用额度
+            quotaUsageDetail.setBeforeBalance(beforeAvail);
             quotaUsageDetail.setAfterBalance(newAvailableQuota);
             quotaUsageDetail.setBusinessType(resolveBusinessType(request));
             quotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
@@ -964,145 +1083,98 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
-            response.setCustomerId(creditQuota.getCustomerId());
-            response.setQuotaType(creditQuota.getQuotaType());
-            response.setTotalAmount(creditQuota.getTotalQuota());
-            response.setUsedAmount(creditQuota.getUsedQuota());
-            response.setAvailableAmount(creditQuota.getAvailableQuota());
-            response.setFrozenAmount(creditQuota.getFrozenQuota());
-            response.setStatus(creditQuota.getQuotaStatus());
+            fillQuotaSnapshot(response, creditQuota);
             response.setSuccess(true);
             response.setMessage("额度解冻成功");
-
-        } catch (Exception e) {
-            response.setSuccess(false);
-            markRollbackOnly();
-            response.setMessage("额度解冻失败: " + e.getMessage());
-        } finally {
-            if (lock != null && lock.isHeldByCurrentThread()) {
-                lock.unlock();
-            }
-        }
-        return response;
+            return response;
+        }, "额度解冻失败");
     }
 
     @Override
     public QuotaResponseDTO enableQuota(QuotaRequestDTO request) {
-        RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
-        try {
-            String lockKey = buildLockKey("quota_enable", request);
-            lock = redissonClient.getLock(lockKey);
-            lock.lock(30, TimeUnit.SECONDS);
+        Set<Long> lockQuotaIds = collectLockQuotaIds(request, false);
+        String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_enable", request) : null;
 
+        return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
             CreditQuota creditQuota = resolveTargetQuota(request);
-
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
                 return response;
             }
-
-            // 启用额度
+            LedgerSupport.ensureLedgerInitialized(creditQuota);
+            if (hasActiveBucketLock(creditQuota.getQuotaId())) {
+                response.setSuccess(false);
+                response.setMessage(UqmsErrorCode.B007.getCode() + ": 存在未解除锁桶，禁止直接启用");
+                return response;
+            }
+            String beforeSnap = LedgerSupport.snapshotJson(creditQuota);
             creditQuota.setQuotaStatus("ACTIVE");
             creditQuota.setUpdatedTime(LocalDateTime.now());
+            saveQuotaWithVersion(creditQuota);
+            appendLedgerTxn(creditQuota, request, LedgerTxnType.UNLOCK,
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                    beforeSnap, LedgerSupport.snapshotJson(creditQuota),
+                    resolveRemark(request, "额度启用"));
 
-            creditQuotaMapper.updateById(creditQuota);
-
-            // 记录启用流水，确保启停操作在业务明细中可追溯
             recordQuotaUsageDetail(buildStatusDetail(request, creditQuota, "ENABLE", "额度启用"));
 
-            response.setCustomerId(creditQuota.getCustomerId());
-            response.setQuotaType(creditQuota.getQuotaType());
-            response.setTotalAmount(creditQuota.getTotalQuota());
-            response.setUsedAmount(creditQuota.getUsedQuota());
-            response.setAvailableAmount(creditQuota.getAvailableQuota());
-            response.setFrozenAmount(creditQuota.getFrozenQuota());
-            response.setStatus(creditQuota.getQuotaStatus());
+            fillQuotaSnapshot(response, creditQuota);
             response.setSuccess(true);
             response.setMessage("额度启用成功");
-
-        } catch (Exception e) {
-            response.setSuccess(false);
-            markRollbackOnly();
-            response.setMessage("额度启用失败: " + e.getMessage());
-        } finally {
-            if (lock != null && lock.isHeldByCurrentThread()) {
-                lock.unlock();
-            }
-        }
-        return response;
+            return response;
+        }, "额度启用失败");
     }
 
     @Override
     public QuotaResponseDTO disableQuota(QuotaRequestDTO request) {
-        RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
-        try {
-            String lockKey = buildLockKey("quota_disable", request);
-            lock = redissonClient.getLock(lockKey);
-            lock.lock(30, TimeUnit.SECONDS);
+        Set<Long> lockQuotaIds = collectLockQuotaIds(request, false);
+        String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_disable", request) : null;
 
+        return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
             CreditQuota creditQuota = resolveTargetQuota(request);
-
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
                 return response;
             }
-
-            // 停用额度
+            LedgerSupport.ensureLedgerInitialized(creditQuota);
+            String beforeSnap = LedgerSupport.snapshotJson(creditQuota);
             creditQuota.setQuotaStatus("INACTIVE");
             creditQuota.setUpdatedTime(LocalDateTime.now());
+            saveQuotaWithVersion(creditQuota);
+            appendLedgerTxn(creditQuota, request, LedgerTxnType.LOCK,
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                    beforeSnap, LedgerSupport.snapshotJson(creditQuota),
+                    resolveRemark(request, "额度停用"));
 
-            creditQuotaMapper.updateById(creditQuota);
-
-            // 记录停用流水，确保启停操作在业务明细中可追溯
             recordQuotaUsageDetail(buildStatusDetail(request, creditQuota, "DISABLE", "额度停用"));
-
-            // 级联停用下级子额度
             cascadeDisableChildren(creditQuota.getQuotaId(), request, new java.util.HashSet<>());
 
-            response.setCustomerId(creditQuota.getCustomerId());
-            response.setQuotaType(creditQuota.getQuotaType());
-            response.setTotalAmount(creditQuota.getTotalQuota());
-            response.setUsedAmount(creditQuota.getUsedQuota());
-            response.setAvailableAmount(creditQuota.getAvailableQuota());
-            response.setFrozenAmount(creditQuota.getFrozenQuota());
-            response.setStatus(creditQuota.getQuotaStatus());
+            fillQuotaSnapshot(response, creditQuota);
             response.setSuccess(true);
             response.setMessage("额度停用成功");
-
-        } catch (Exception e) {
-            response.setSuccess(false);
-            markRollbackOnly();
-            response.setMessage("额度停用失败: " + e.getMessage());
-        } finally {
-            if (lock != null && lock.isHeldByCurrentThread()) {
-                lock.unlock();
-            }
-        }
-        return response;
+            return response;
+        }, "额度停用失败");
     }
 
     @Override
     public QuotaResponseDTO adjustQuota(QuotaRequestDTO request) {
-        RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
-        try {
-            String lockKey = buildLockKey("quota_adjust", request);
-            lock = redissonClient.getLock(lockKey);
-            lock.lock(30, TimeUnit.SECONDS);
+        Set<Long> lockQuotaIds = collectLockQuotaIds(request, true);
+        String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_adjust", request) : null;
 
+        return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
             CreditQuota creditQuota = resolveTargetQuota(request);
-
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
                 return response;
             }
+            LedgerSupport.ensureLedgerInitialized(creditQuota);
 
-            // 调整额度
             BigDecimal oldTotal = creditQuota.getTotalQuota();
             BigDecimal newTotal = oldTotal.add(request.getAmount());
             BigDecimal oldAvailable = creditQuota.getAvailableQuota();
@@ -1114,15 +1186,14 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                 return response;
             }
 
-            BigDecimal used = creditQuota.getUsedQuota() != null ? creditQuota.getUsedQuota() : BigDecimal.ZERO;
-            BigDecimal frozen = creditQuota.getFrozenQuota() != null ? creditQuota.getFrozenQuota() : BigDecimal.ZERO;
+            BigDecimal used = LedgerSupport.nz(creditQuota.getUsedQuota());
+            BigDecimal frozen = LedgerSupport.nz(creditQuota.getFrozenQuota());
             if (newTotal.compareTo(used.add(frozen)) < 0) {
                 response.setSuccess(false);
                 response.setMessage("调整后总额度不能小于已用与冻结额度之和");
                 return response;
             }
 
-            // 父子额度边界校验
             CreditQuota parentQuota = null;
             boolean preAllocated = false;
             if (creditQuota.getParentQuotaId() != null) {
@@ -1144,20 +1215,28 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                 }
             }
 
+            String beforeSnap = LedgerSupport.snapshotJson(creditQuota);
             creditQuota.setTotalQuota(newTotal);
+            LedgerSupport.refreshDerivedFields(creditQuota);
             creditQuota.setAvailableQuota(newAvailable);
             creditQuota.setUpdatedTime(LocalDateTime.now());
-
-            creditQuotaMapper.updateById(creditQuota);
+            saveQuotaWithVersion(creditQuota);
+            appendLedgerTxn(creditQuota, request, LedgerTxnType.LIMIT_REDUCE,
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                    beforeSnap, LedgerSupport.snapshotJson(creditQuota),
+                    resolveRemark(request, "额度调整"));
 
             if (preAllocated && parentQuota != null && request.getAmount().compareTo(BigDecimal.ZERO) != 0) {
-                parentQuota.setUsedQuota(parentQuota.getUsedQuota().add(request.getAmount()));
+                LedgerSupport.ensureLedgerInitialized(parentQuota);
+                parentQuota.setUsedQuota(LedgerSupport.nz(parentQuota.getUsedQuota()).add(request.getAmount()));
+                parentQuota.setConfirmedNominal(LedgerSupport.nz(parentQuota.getConfirmedNominal()).add(request.getAmount()));
+                parentQuota.setConfirmedExposure(LedgerSupport.nz(parentQuota.getConfirmedExposure()).add(request.getAmount()));
+                LedgerSupport.refreshDerivedFields(parentQuota);
                 parentQuota.setAvailableQuota(parentQuota.getAvailableQuota().subtract(request.getAmount()));
                 parentQuota.setUpdatedTime(LocalDateTime.now());
-                creditQuotaMapper.updateById(parentQuota);
+                saveQuotaWithVersion(parentQuota);
             }
 
-            // 记录额度使用明细
             QuotaUsageDetail quotaUsageDetail = new QuotaUsageDetail();
             quotaUsageDetail.setQuotaId(creditQuota.getQuotaId());
             quotaUsageDetail.setCustomerId(creditQuota.getCustomerId());
@@ -1173,45 +1252,27 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             quotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(quotaUsageDetail);
 
-            response.setCustomerId(creditQuota.getCustomerId());
-            response.setQuotaType(creditQuota.getQuotaType());
-            response.setTotalAmount(creditQuota.getTotalQuota());
-            response.setUsedAmount(creditQuota.getUsedQuota());
-            response.setAvailableAmount(creditQuota.getAvailableQuota());
-            response.setFrozenAmount(creditQuota.getFrozenQuota());
-            response.setStatus(creditQuota.getQuotaStatus());
+            fillQuotaSnapshot(response, creditQuota);
             response.setSuccess(true);
             response.setMessage("额度调整成功");
-
-        } catch (Exception e) {
-            response.setSuccess(false);
-            markRollbackOnly();
-            response.setMessage("额度调整失败: " + e.getMessage());
-        } finally {
-            if (lock != null && lock.isHeldByCurrentThread()) {
-                lock.unlock();
-            }
-        }
-        return response;
+            return response;
+        }, "额度调整失败");
     }
 
     @Override
     public QuotaResponseDTO distributeGroupQuota(QuotaRequestDTO request) {
-        RLock lock = null;
         QuotaResponseDTO response = new QuotaResponseDTO();
-        try {
-            String lockKey = buildLockKey("quota_distribute_group", request);
-            lock = redissonClient.getLock(lockKey);
-            lock.lock(30, TimeUnit.SECONDS);
+        Set<Long> lockQuotaIds = collectLockQuotaIds(request, false);
+        String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_distribute_group", request) : null;
 
-            // 查找集团额度（优先按 quotaId 定位）
+        return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
             CreditQuota groupQuota = resolveTargetQuota(request);
-
             if (groupQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("集团额度记录不存在");
                 return response;
             }
+            LedgerSupport.ensureLedgerInitialized(groupQuota);
 
             if (!"ACTIVE".equals(groupQuota.getQuotaStatus())) {
                 response.setSuccess(false);
@@ -1244,7 +1305,6 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                 return response;
             }
 
-            // 校验集团成员关系（若已配置集团关系则强制校验成员有效性）
             List<GroupRelationship> relationships = groupRelationshipMapper.selectByParentCustomerId(groupQuota.getCustomerId());
             if (relationships != null && !relationships.isEmpty()) {
                 boolean activeMember = relationships.stream().anyMatch(r ->
@@ -1256,7 +1316,6 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                 }
             }
 
-            // 校验单户分配比例上限 (GROUP_QUOTA_RATIO_LIMIT，默认 0.8)
             BigDecimal ratioLimit = resolveGroupQuotaRatioLimit();
             if (ratioLimit.compareTo(BigDecimal.ZERO) > 0 && groupQuota.getTotalQuota() != null) {
                 BigDecimal existingForTarget = BigDecimal.ZERO;
@@ -1264,7 +1323,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                 if (existingChildren != null) {
                     for (CreditQuota child : existingChildren) {
                         if (targetCustomerId.equals(child.getCustomerId()) && !"INACTIVE".equals(child.getQuotaStatus())) {
-                            existingForTarget = existingForTarget.add(child.getTotalQuota() != null ? child.getTotalQuota() : BigDecimal.ZERO);
+                            existingForTarget = existingForTarget.add(LedgerSupport.nz(child.getTotalQuota()));
                         }
                     }
                 }
@@ -1277,31 +1336,38 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
                 }
             }
 
-            // 检查集团是否有足够的额度可供分配
             if (groupQuota.getAvailableQuota().compareTo(request.getAmount()) < 0) {
                 response.setSuccess(false);
                 response.setMessage("集团可用额度不足，无法分配");
                 return response;
             }
 
-            // 更新集团额度
-            BigDecimal newGroupUsedQuota = groupQuota.getUsedQuota().add(request.getAmount());
-            BigDecimal newGroupAvailableQuota = groupQuota.getAvailableQuota().subtract(request.getAmount());
+            String beforeSnap = LedgerSupport.snapshotJson(groupQuota);
+            BigDecimal beforeAvail = groupQuota.getAvailableQuota();
+            BigDecimal newGroupUsedQuota = LedgerSupport.nz(groupQuota.getUsedQuota()).add(request.getAmount());
+            BigDecimal newGroupAvailableQuota = beforeAvail.subtract(request.getAmount());
 
+            groupQuota.setConfirmedNominal(LedgerSupport.nz(groupQuota.getConfirmedNominal()).add(request.getAmount()));
+            groupQuota.setConfirmedExposure(LedgerSupport.nz(groupQuota.getConfirmedExposure()).add(request.getAmount()));
+            groupQuota.setCumulativeDrawnNominal(LedgerSupport.nz(groupQuota.getCumulativeDrawnNominal()).add(request.getAmount()));
+            groupQuota.setCumulativeDrawnExposure(LedgerSupport.nz(groupQuota.getCumulativeDrawnExposure()).add(request.getAmount()));
+            LedgerSupport.refreshDerivedFields(groupQuota);
             groupQuota.setUsedQuota(newGroupUsedQuota);
             groupQuota.setAvailableQuota(newGroupAvailableQuota);
             groupQuota.setUpdatedTime(LocalDateTime.now());
+            saveQuotaWithVersion(groupQuota);
+            appendLedgerTxn(groupQuota, request, LedgerTxnType.DIRECT_CONFIRM,
+                    request.getAmount(), BigDecimal.ZERO, request.getAmount(),
+                    beforeSnap, LedgerSupport.snapshotJson(groupQuota),
+                    "集团额度分配-占用集团额度");
 
-            creditQuotaMapper.updateById(groupQuota);
-
-            // 记录集团额度使用明细
             QuotaUsageDetail groupQuotaUsageDetail = new QuotaUsageDetail();
             groupQuotaUsageDetail.setQuotaId(groupQuota.getQuotaId());
             groupQuotaUsageDetail.setCustomerId(groupQuota.getCustomerId());
             groupQuotaUsageDetail.setTransactionType("OCCUPY");
             groupQuotaUsageDetail.setBusinessRefNo(request.getReferenceId());
             groupQuotaUsageDetail.setTransactionAmount(request.getAmount());
-            groupQuotaUsageDetail.setBeforeBalance(groupQuota.getAvailableQuota().add(request.getAmount()));
+            groupQuotaUsageDetail.setBeforeBalance(beforeAvail);
             groupQuotaUsageDetail.setAfterBalance(newGroupAvailableQuota);
             groupQuotaUsageDetail.setBusinessType("GROUP_QUOTA_DISTRIBUTE");
             groupQuotaUsageDetail.setBusinessSystem(resolveBusinessSystem(request));
@@ -1310,34 +1376,31 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             groupQuotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(groupQuotaUsageDetail);
 
-            // 创建子客户额度记录
             CreditQuota subQuota = new CreditQuota();
-            subQuota.setCustomerId(request.getReferenceId()); // 分配的目标客户ID
+            subQuota.setCustomerId(request.getReferenceId());
             subQuota.setQuotaType(request.getQuotaType());
             subQuota.setTotalQuota(request.getAmount());
             subQuota.setUsedQuota(BigDecimal.ZERO);
-            subQuota.setAvailableQuota(request.getAmount()); // 新分配的额度全部可用
+            subQuota.setAvailableQuota(request.getAmount());
             subQuota.setFrozenQuota(BigDecimal.ZERO);
             subQuota.setCurrency(groupQuota.getCurrency());
-            subQuota.setQuotaLevel("PRODUCT"); // 子额度层级
-            subQuota.setParentQuotaId(groupQuota.getQuotaId()); // 关联父额度
+            subQuota.setQuotaLevel("PRODUCT");
+            subQuota.setParentQuotaId(groupQuota.getQuotaId());
             subQuota.setEffectiveDate(LocalDateTime.now());
-            subQuota.setExpireDate(groupQuota.getExpireDate()); // 继承父额度有效期
-            subQuota.setQuotaStatus("ACTIVE"); // 启用状态
-            subQuota.setGuaranteeInfo(groupQuota.getGuaranteeInfo()); // 继承担保信息
+            subQuota.setExpireDate(groupQuota.getExpireDate());
+            subQuota.setQuotaStatus("ACTIVE");
+            subQuota.setGuaranteeInfo(groupQuota.getGuaranteeInfo());
             subQuota.setCreatedBy(request.getReferenceId());
             subQuota.setCreatedTime(LocalDateTime.now());
             subQuota.setUpdatedTime(LocalDateTime.now());
-
             creditQuotaMapper.insert(subQuota);
 
-            // 记录子客户额度使用明细
             QuotaUsageDetail subQuotaUsageDetail = new QuotaUsageDetail();
             subQuotaUsageDetail.setQuotaId(subQuota.getQuotaId());
             subQuotaUsageDetail.setCustomerId(subQuota.getCustomerId());
             subQuotaUsageDetail.setTransactionType("OCCUPY");
             subQuotaUsageDetail.setBusinessRefNo(request.getReferenceId() + "-SUB");
-            subQuotaUsageDetail.setTransactionAmount(BigDecimal.ZERO); // 初始分配不占用额度
+            subQuotaUsageDetail.setTransactionAmount(BigDecimal.ZERO);
             subQuotaUsageDetail.setBeforeBalance(subQuota.getAvailableQuota());
             subQuotaUsageDetail.setAfterBalance(subQuota.getAvailableQuota());
             subQuotaUsageDetail.setBusinessType("GROUP_QUOTA_DISTRIBUTE");
@@ -1347,27 +1410,136 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
             subQuotaUsageDetail.setCreatedBy(resolveCreatedBy(request));
             recordQuotaUsageDetail(subQuotaUsageDetail);
 
-            response.setQuotaId(groupQuota.getQuotaId());
-            response.setCustomerId(groupQuota.getCustomerId());
-            response.setQuotaType(groupQuota.getQuotaType());
-            response.setTotalAmount(groupQuota.getTotalQuota());
-            response.setUsedAmount(groupQuota.getUsedQuota());
-            response.setAvailableAmount(groupQuota.getAvailableQuota());
-            response.setFrozenAmount(groupQuota.getFrozenQuota());
-            response.setStatus(groupQuota.getQuotaStatus());
+            fillQuotaSnapshot(response, groupQuota);
             response.setSuccess(true);
             response.setMessage("集团额度成功分配给子客户");
+            return response;
+        }, "集团额度分配失败");
+    }
 
+    /**
+     * 预收集需要加锁的全部去重 quotaId（升序 TreeSet，防死锁）。
+     */
+    private Set<Long> collectLockQuotaIds(QuotaRequestDTO request, boolean includeAncestors) {
+        TreeSet<Long> ids = new TreeSet<>();
+        CreditQuota target = resolveTargetQuota(request);
+        if (target != null && target.getQuotaId() != null) {
+            ids.add(target.getQuotaId());
+            if (includeAncestors && target.getParentQuotaId() != null) {
+                for (CreditQuota anc : collectAncestors(target)) {
+                    if (anc.getQuotaId() != null) {
+                        ids.add(anc.getQuotaId());
+                    }
+                }
+            }
+        } else if (request.getQuotaId() != null) {
+            ids.add(request.getQuotaId());
+        }
+        return ids;
+    }
+
+    /**
+     * 核心红线执行器：「先升序获取全部 Redisson RLock（启用 watchdog，不写死 30s 租约）
+     * → 再开启 DB 短事务 → 校验不变量并提交事务 → finally 逆序释放锁」。
+     */
+    private QuotaResponseDTO executeWithOrderedLocksAndTx(Collection<Long> quotaIds,
+                                                         String fallbackLockKey,
+                                                         QuotaResponseDTO fallbackResponse,
+                                                         Supplier<QuotaResponseDTO> action,
+                                                         String errorPrefix) {
+        List<RLock> acquiredLocks = new ArrayList<>();
+        try {
+            if (quotaIds != null && !quotaIds.isEmpty()) {
+                for (Long quotaId : new TreeSet<>(quotaIds)) {
+                    RLock lock = redissonClient.getLock(buildQuotaIdLockKey(quotaId));
+                    lock.lock(); // 启用 Redisson watchdog 自动续期（严禁固定 30s leaseTime）
+                    acquiredLocks.add(lock);
+                }
+            } else if (fallbackLockKey != null) {
+                RLock lock = redissonClient.getLock(fallbackLockKey);
+                lock.lock(); // 启用 Redisson watchdog
+                acquiredLocks.add(lock);
+            }
+
+            if (transactionTemplate != null) {
+                return transactionTemplate.execute(status -> {
+                    QuotaResponseDTO result = action.get();
+                    if (result != null && !result.isSuccess()) {
+                        status.setRollbackOnly();
+                    }
+                    return result;
+                });
+            }
+            return action.get();
         } catch (Exception e) {
-            response.setSuccess(false);
+            log.error("{}: {}", errorPrefix, e.getMessage(), e);
             markRollbackOnly();
-            response.setMessage("集团额度分配失败: " + e.getMessage());
+            fallbackResponse.setSuccess(false);
+            fallbackResponse.setMessage(errorPrefix + ": " + e.getMessage());
+            return fallbackResponse;
         } finally {
-            if (lock != null && lock.isHeldByCurrentThread()) {
-                lock.unlock();
+            for (int i = acquiredLocks.size() - 1; i >= 0; i--) {
+                RLock lock = acquiredLocks.get(i);
+                if (lock != null && lock.isHeldByCurrentThread()) {
+                    lock.unlock();
+                }
             }
         }
-        return response;
+    }
+
+    private boolean hasActiveBucketLock(Long quotaId) {
+        if (quotaId == null) {
+            return false;
+        }
+        if (lockBucketService != null) {
+            return lockBucketService.hasActiveLocks(quotaId);
+        }
+        if (creditNodeLockMapper != null) {
+            return creditNodeLockMapper.countActiveByQuotaId(quotaId) > 0;
+        }
+        return false;
+    }
+
+    /**
+     * 校验四元账本六大不变量后，附带 version 乐观锁更新 t_credit_quota。
+     */
+    private void saveQuotaWithVersion(CreditQuota quota) {
+        LedgerSupport.verifyInvariants(quota);
+        if (quota.getVersion() == null) {
+            quota.setVersion(0);
+        }
+        int updated = creditQuotaMapper.updateByIdWithVersion(quota);
+        if (updated == 0) {
+            throw new BusinessException(UqmsErrorCode.B024.getCode() + ": " + UqmsErrorCode.B024.getMessage());
+        }
+        quota.setVersion(quota.getVersion() + 1);
+    }
+
+    /**
+     * 向严格只追加不可变账本流水表 t_credit_ledger_txn 写入一条完整流水。
+     */
+    private void appendLedgerTxn(CreditQuota quota,
+                                 QuotaRequestDTO request,
+                                 LedgerTxnType txnType,
+                                 BigDecimal deltaNominal,
+                                 BigDecimal deltaMitigant,
+                                 BigDecimal deltaExposure,
+                                 String beforeSnap,
+                                 String afterSnap,
+                                 String remark) {
+        if (creditLedgerTxnMapper == null) {
+            return;
+        }
+        String sourceSystem = request != null ? resolveBusinessSystem(request) : "MANUAL";
+        String refNo = request != null ? request.getReferenceId() : null;
+        String operator = request != null ? resolveCreatedBy(request) : "SYSTEM";
+        String idemKey = (refNo != null && !refNo.isBlank())
+                ? refNo + ":" + txnType.name() + ":" + quota.getQuotaId() + ":" + UUID.randomUUID().toString().substring(0, 8)
+                : LedgerSupport.newTxnNo();
+        creditLedgerTxnMapper.insert(LedgerSupport.buildLedgerTxn(
+                quota, null, sourceSystem, idemKey, refNo, txnType,
+                deltaNominal, deltaMitigant, deltaExposure,
+                beforeSnap, afterSnap, operator, remark));
     }
 
     @Override
