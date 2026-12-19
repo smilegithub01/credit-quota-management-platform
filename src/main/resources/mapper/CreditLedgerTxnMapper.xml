@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.bank.creditquota.mapper.CreditLedgerTxnMapper">
+    <resultMap id="CreditLedgerTxnResultMap" type="com.bank.creditquota.entity.CreditLedgerTxn">
+        <id property="txnId" column="txn_id"/>
+        <result property="txnNo" column="txn_no"/>
+        <result property="quotaId" column="quota_id"/>
+        <result property="occupancyId" column="occupancy_id"/>
+        <result property="customerId" column="customer_id"/>
+        <result property="sourceSystem" column="source_system"/>
+        <result property="idempotencyKey" column="idempotency_key"/>
+        <result property="businessRefNo" column="business_ref_no"/>
+        <result property="txnType" column="txn_type"/>
+        <result property="origCurrency" column="orig_currency"/>
+        <result property="deltaNominal" column="delta_nominal"/>
+        <result property="deltaMitigant" column="delta_mitigant"/>
+        <result property="deltaExposure" column="delta_exposure"/>
+        <result property="oldFxRate" column="old_fx_rate"/>
+        <result property="newFxRate" column="new_fx_rate"/>
+        <result property="beforeSnapshotJson" column="before_snapshot_json"/>
+        <result property="afterSnapshotJson" column="after_snapshot_json"/>
+        <result property="eventVersion" column="event_version"/>
+        <result property="operator" column="operator"/>
+        <result property="remark" column="remark"/>
+        <result property="createdTime" column="created_time"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        txn_id, txn_no, quota_id, occupancy_id, customer_id, source_system, idempotency_key,
+        business_ref_no, txn_type, orig_currency, delta_nominal, delta_mitigant, delta_exposure,
+        old_fx_rate, new_fx_rate, before_snapshot_json, after_snapshot_json,
+        event_version, operator, remark, created_time
+    </sql>
+
+    <!-- 严格只追加：禁止在此 Mapper 定义 UPDATE 或 DELETE -->
+    <insert id="insert" parameterType="com.bank.creditquota.entity.CreditLedgerTxn"
+            useGeneratedKeys="true" keyProperty="txnId">
+        INSERT INTO t_credit_ledger_txn (
+            txn_no, quota_id, occupancy_id, customer_id, source_system, idempotency_key,
+            business_ref_no, txn_type, orig_currency, delta_nominal, delta_mitigant, delta_exposure,
+            old_fx_rate, new_fx_rate, before_snapshot_json, after_snapshot_json,
+            event_version, operator, remark
+        ) VALUES (
+            #{txnNo}, #{quotaId}, #{occupancyId}, #{customerId}, #{sourceSystem}, #{idempotencyKey},
+            #{businessRefNo}, #{txnType}, COALESCE(#{origCurrency}, 'CNY'),
+            COALESCE(#{deltaNominal}, 0.00), COALESCE(#{deltaMitigant}, 0.00), COALESCE(#{deltaExposure}, 0.00),
+            #{oldFxRate}, #{newFxRate}, #{beforeSnapshotJson}, #{afterSnapshotJson},
+            COALESCE(#{eventVersion}, 0), #{operator}, #{remark}
+        )
+    </insert>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="CreditLedgerTxnResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_ledger_txn
+        WHERE txn_id = #{txnId}
+    </select>
+
+    <select id="selectByTxnNo" resultMap="CreditLedgerTxnResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_ledger_txn
+        WHERE txn_no = #{txnNo}
+    </select>
+
+    <select id="selectBySourceAndIdempotencyKey" resultMap="CreditLedgerTxnResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_ledger_txn
+        WHERE source_system = #{sourceSystem} AND idempotency_key = #{idempotencyKey}
+    </select>
+
+    <select id="selectByQuotaId" parameterType="java.lang.Long" resultMap="CreditLedgerTxnResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_ledger_txn
+        WHERE quota_id = #{quotaId}
+        ORDER BY txn_id ASC
+    </select>
+
+    <select id="selectByOccupancyId" parameterType="java.lang.Long" resultMap="CreditLedgerTxnResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_ledger_txn
+        WHERE occupancy_id = #{occupancyId}
+        ORDER BY txn_id ASC
+    </select>
+
+    <select id="selectByBusinessRefNoAndType" resultMap="CreditLedgerTxnResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_ledger_txn
+        WHERE business_ref_no = #{businessRefNo} AND txn_type = #{txnType}
+        ORDER BY txn_id ASC
+    </select>
+</mapper>

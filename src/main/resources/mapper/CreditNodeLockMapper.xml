@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.bank.creditquota.mapper.CreditNodeLockMapper">
+    <resultMap id="CreditNodeLockResultMap" type="com.bank.creditquota.entity.CreditNodeLock">
+        <id property="lockId" column="lock_id"/>
+        <result property="quotaId" column="quota_id"/>
+        <result property="lockSource" column="lock_source"/>
+        <result property="lockScope" column="lock_scope"/>
+        <result property="lockStatus" column="lock_status"/>
+        <result property="sourceRefNo" column="source_ref_no"/>
+        <result property="lockReason" column="lock_reason"/>
+        <result property="lockedBy" column="locked_by"/>
+        <result property="lockedTime" column="locked_time"/>
+        <result property="unlockedBy" column="unlocked_by"/>
+        <result property="unlockedTime" column="unlocked_time"/>
+        <result property="unlockReason" column="unlock_reason"/>
+        <result property="createdTime" column="created_time"/>
+        <result property="updatedTime" column="updated_time"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        lock_id, quota_id, lock_source, lock_scope, lock_status, source_ref_no, lock_reason,
+        locked_by, locked_time, unlocked_by, unlocked_time, unlock_reason, created_time, updated_time
+    </sql>
+
+    <insert id="insert" parameterType="com.bank.creditquota.entity.CreditNodeLock"
+            useGeneratedKeys="true" keyProperty="lockId">
+        INSERT INTO t_credit_node_lock (
+            quota_id, lock_source, lock_scope, lock_status, source_ref_no, lock_reason, locked_by
+        ) VALUES (
+            #{quotaId}, #{lockSource}, COALESCE(#{lockScope}, 'NEW_OCCUPY'),
+            COALESCE(#{lockStatus}, 'ACTIVE'), #{sourceRefNo}, #{lockReason}, #{lockedBy}
+        )
+    </insert>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="CreditNodeLockResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_node_lock
+        WHERE lock_id = #{lockId}
+    </select>
+
+    <select id="selectActiveByQuotaId" parameterType="java.lang.Long" resultMap="CreditNodeLockResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_node_lock
+        WHERE quota_id = #{quotaId} AND lock_status = 'ACTIVE'
+        ORDER BY lock_id ASC
+    </select>
+
+    <select id="selectActiveByQuotaIdSourceAndRef" resultMap="CreditNodeLockResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_node_lock
+        WHERE quota_id = #{quotaId}
+          AND lock_source = #{lockSource}
+          AND lock_status = 'ACTIVE'
+        <choose>
+            <when test="sourceRefNo != null and sourceRefNo != ''">
+                AND source_ref_no = #{sourceRefNo}
+            </when>
+            <otherwise>
+                AND (source_ref_no IS NULL OR source_ref_no = '')
+            </otherwise>
+        </choose>
+        ORDER BY lock_id ASC
+    </select>
+
+    <update id="releaseLock">
+        UPDATE t_credit_node_lock
+        SET lock_status = 'RELEASED',
+            unlocked_by = #{unlockedBy},
+            unlocked_time = NOW(),
+            unlock_reason = #{unlockReason},
+            updated_time = NOW()
+        WHERE lock_id = #{lockId} AND lock_status = 'ACTIVE'
+    </update>
+
+    <select id="countActiveByQuotaId" parameterType="java.lang.Long" resultType="int">
+        SELECT COUNT(*)
+        FROM t_credit_node_lock
+        WHERE quota_id = #{quotaId} AND lock_status = 'ACTIVE'
+    </select>
+</mapper>

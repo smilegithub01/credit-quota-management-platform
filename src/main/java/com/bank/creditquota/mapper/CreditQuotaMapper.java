@@ -11,6 +11,13 @@ public interface CreditQuotaMapper {
     int insert(CreditQuota creditQuota);
     
     int updateById(CreditQuota creditQuota);
+
+    /**
+     * 附带乐观锁 version 条件更新（防分布式锁极端失效时的并发覆盖）。
+     * 更新成功时 SQL 层将 version 自增 1；返回 0 表示版本冲突。
+     * 注意：available_quota 为 MySQL 生成列，禁止直接 SET。
+     */
+    int updateByIdWithVersion(CreditQuota creditQuota);
     
     int deleteById(Long quotaId);
     
