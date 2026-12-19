@@ -9,6 +9,7 @@
         <p class="pf-subtitle">Pre-flight Credit Quota Check &amp; Rule-Data Traceability Workbench</p>
       </div>
       <div class="pf-header-right">
+        <el-button size="small" type="primary" plain @click="simulatorOpen = true">沙箱推演</el-button>
         <span class="pf-meta-pill">只读校验 · 不锁库</span>
       </div>
     </header>
@@ -367,6 +368,15 @@
         </div>
       </aside>
     </div>
+
+    <el-drawer
+      v-model="simulatorOpen"
+      title="情景沙箱推演与临界反推"
+      size="min(860px, 92vw)"
+      append-to-body
+    >
+      <ScenarioSimulator />
+    </el-drawer>
   </div>
 </template>
 
@@ -378,12 +388,15 @@ import { getAllCustomers } from '@/api/customer'
 import { getProductQuotas } from '@/api/productQuota'
 import { preflightCheck } from '@/api/quota'
 import { aiContext, setLastPreflightSnapshot } from '@/utils/aiContext'
+import ScenarioSimulator from '@/components/ai/ScenarioSimulator.vue'
 
 export default {
   name: 'PreflightCheck',
+  components: { ScenarioSimulator },
   setup() {
     const router = useRouter()
     const loading = ref(false)
+    const simulatorOpen = ref(false)
     const customerOptions = ref([])
     const productOptions = ref([])
     const result = ref(null)
@@ -554,6 +567,7 @@ export default {
 
     return {
       loading,
+      simulatorOpen,
       todayStr,
       customerOptions,
       productOptions,
@@ -623,6 +637,13 @@ export default {
   margin: 4px 0 0;
   font-size: 12.5px;
   color: #64748b;
+}
+
+.pf-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .pf-meta-pill {
