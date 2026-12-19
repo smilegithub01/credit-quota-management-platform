@@ -165,6 +165,13 @@
         >
           {{ chip }}
         </button>
+        <button
+          type="button"
+          class="cp-chip cp-chip-draft"
+          @click="draftModalOpen = true"
+        >
+          生成审查意见草稿
+        </button>
       </div>
       <form class="cp-input-box" @submit.prevent="handleSubmit">
         <input
@@ -193,6 +200,13 @@
         </span>
       </div>
     </div>
+
+    <ReviewDraftModal
+      v-model="draftModalOpen"
+      :default-template="draftDefaultTemplate"
+      :analysis-context="latestAiContent"
+      @apply="onDraftApplied"
+    />
   </aside>
 </template>
 
@@ -205,6 +219,7 @@ import { aiContext, requestFillAmount } from '@/utils/aiContext'
 import SourceBadge from './ai/SourceBadge.vue'
 import StepTracePanel from './ai/StepTracePanel.vue'
 import RichAiText from './ai/RichAiText.vue'
+import ReviewDraftModal from './ai/ReviewDraftModal.vue'
 
 const MAX_INPUT_LEN = 500
 
@@ -225,7 +240,7 @@ function formatMoney(val) {
 
 export default {
   name: 'AiCopilotDrawer',
-  components: { SourceBadge, StepTracePanel, RichAiText },
+  components: { SourceBadge, StepTracePanel, RichAiText, ReviewDraftModal },
   props: {
     modelValue: { type: Boolean, default: false },
     activeRoleView: { type: String, default: 'handler' },
@@ -240,6 +255,7 @@ export default {
     const loading = ref(false)
     const isExpanded = ref(false)
     const contextChangedNotice = ref(false)
+    const draftModalOpen = ref(false)
     const sessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     let activeController = null
     let activeAiMsg = null
@@ -584,6 +600,27 @@ export default {
       }
     }
 
+    const draftDefaultTemplate = computed(() => {
+      if (route.path && route.path.includes('/risk/warning')) return 'warning'
+      return 'monitoring'
+    })
+
+    const latestAiContent = computed(() => {
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        const m = messages[i]
+        if (m && m.sender === 'ai' && m.content && !String(m.id || '').startsWith('greet_')) {
+          return String(m.content).slice(0, 600)
+        }
+      }
+      return ''
+    })
+
+    const onDraftApplied = (payload) => {
+      if (payload && payload.text) {
+        draft.value = payload.text.slice(0, MAX_INPUT_LEN)
+      }
+    }
+
     const retryMessage = (msg) => {
       if (msg && msg.question) {
         sendMessage(msg.question)
@@ -615,6 +652,10 @@ export default {
       loading,
       isExpanded,
       contextChangedNotice,
+      draftModalOpen,
+      draftDefaultTemplate,
+      latestAiContent,
+      onDraftApplied,
       messages,
       contextLabel,
       dynamicContextText,
@@ -1076,4 +1117,10 @@ export default {
 }
 
 .tabular { font-variant-numeric: tabular-nums; }
+.cp-chip-draft {
+  color: var(--ft-primary, #2563eb);
+  border-color: var(--ft-primary-border, #bfdbfe);
+  background: var(--ft-primary-soft, #eff6ff);
+  font-weight: 600;
+}
 </style>
