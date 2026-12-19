@@ -1,10 +1,13 @@
 package com.bank.creditquota.controller;
 
 import com.bank.creditquota.common.ApiResponse;
+import com.bank.creditquota.dto.AiDraftReviewRequestDTO;
+import com.bank.creditquota.dto.AiDraftReviewResponseDTO;
 import com.bank.creditquota.dto.AiExplainRequestDTO;
 import com.bank.creditquota.dto.AiExplainResponseDTO;
 import com.bank.creditquota.dto.AiInsightsResponseDTO;
 import com.bank.creditquota.service.AiChatStreamService;
+import com.bank.creditquota.service.AiDraftReviewService;
 import com.bank.creditquota.service.AiExplainService;
 import com.bank.creditquota.service.AiInsightService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,13 +32,16 @@ public class AiExplainController {
     private final AiExplainService aiExplainService;
     private final AiInsightService aiInsightService;
     private final AiChatStreamService aiChatStreamService;
+    private final AiDraftReviewService aiDraftReviewService;
 
     public AiExplainController(AiExplainService aiExplainService,
                                AiInsightService aiInsightService,
-                               AiChatStreamService aiChatStreamService) {
+                               AiChatStreamService aiChatStreamService,
+                               AiDraftReviewService aiDraftReviewService) {
         this.aiExplainService = aiExplainService;
         this.aiInsightService = aiInsightService;
         this.aiChatStreamService = aiChatStreamService;
+        this.aiDraftReviewService = aiDraftReviewService;
     }
 
     @PostMapping("/explain")
@@ -72,5 +78,16 @@ public class AiExplainController {
         Object authUser = httpRequest.getAttribute("authUsername");
         String userId = authUser != null ? authUser.toString() : "anonymous";
         return aiChatStreamService.startStream(userId, request);
+    }
+
+    @PostMapping("/draft-review")
+    public ApiResponse<AiDraftReviewResponseDTO> draftReview(
+            @RequestBody(required = false) AiDraftReviewRequestDTO request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        httpResponse.setHeader("X-AI-Side-Effect", "false");
+        Object authUser = httpRequest.getAttribute("authUsername");
+        String userId = authUser != null ? authUser.toString() : "anonymous";
+        return ApiResponse.ok(aiDraftReviewService.generateDraft(userId, request));
     }
 }

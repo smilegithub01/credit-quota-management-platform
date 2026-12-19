@@ -169,3 +169,13 @@ export async function streamAiChat({
     }
   }
 }
+
+// P2-2 只读审查意见草稿生成接口（严格 sideEffect=false，不写入审批表）
+export function generateDraftReview(data = {}) {
+  return request({
+    url: '/ai/draft-review',
+    method: 'post',
+    data,
+    timeout: 25000
+  })
+}
