@@ -3,20 +3,23 @@
     class="quota-composite-bar"
     :class="{
       'is-compact': compact,
-      'is-overlimit': isOverLimit
+      'is-overlimit': isEffectiveOverLimit
     }"
   >
     <div class="qcb-header">
       <div class="qcb-title">
-        <span class="qcb-rate num">{{ displayRate }}</span>
+        <span class="qcb-rate tabular-nums">{{ displayRate }}</span>
+        <span v-if="ghostVal > 0" class="qcb-ghost-rate tabular-nums" :class="{ 'is-danger': isGhostOverLimit }">
+          → {{ projectedRate }}
+        </span>
         <span class="qcb-badge" :class="`qcb-badge--${waterlineLevel}`">
           {{ waterlineLabel }}
         </span>
       </div>
-      <div v-if="!compact" class="qcb-summary num">
+      <div v-if="!compact" class="qcb-summary tabular-nums">
         <span>限额 {{ formatCompact(nominalAmount) }}</span>
       </div>
-      <div v-else-if="mitigantAmount > 0" class="qcb-mini-mitigant num">
+      <div v-else-if="mitigantAmount > 0" class="qcb-mini-mitigant tabular-nums">
         缓释 {{ formatCompact(mitigantAmount) }}
       </div>
     </div>
@@ -24,18 +27,12 @@
     <div
       class="qcb-track"
       role="progressbar"
-      :aria-valuenow="Math.min(100, Math.round(exposurePct))"
+      :aria-valuenow="Math.min(100, Math.round(projectedExposurePct))"
       aria-valuemin="0"
       aria-valuemax="100"
       :aria-label="tooltipSummary"
       :title="tooltipSummary"
     >
-      <!-- 低风险缓释抵扣段 -->
-      <div
-        v-if="mitigantBarWidth > 0"
-        class="qcb-seg qcb-seg--mitigant"
-        :style="{ width: mitigantBarWidth + '%' }"
-      />
       <!-- 敞口占用段（超占态全红高亮） -->
       <div
         v-if="exposureBarWidth > 0"
@@ -43,16 +40,33 @@
         :class="exposureSegClass"
         :style="{ width: exposureBarWidth + '%' }"
       />
+      <!-- 幽灵增量预演段（拟投放斜纹半透明段，触红线/超限时转 danger 红） -->
+      <div
+        v-if="ghostBarWidth > 0"
+        class="qcb-seg qcb-seg--ghost"
+        :class="{ 'qcb-seg--ghost-danger': isGhostOverLimit }"
+        :style="{ width: ghostBarWidth + '%' }"
+      />
+      <!-- 低风险缓释抵扣段 -->
+      <div
+        v-if="mitigantBarWidth > 0"
+        class="qcb-seg qcb-seg--mitigant"
+        :style="{ width: mitigantBarWidth + '%' }"
+      />
 
       <!-- 60% 关注线 / 80% 预警线刻度 -->
       <span class="qcb-tick qcb-tick--watch" style="left: 60%" title="60% 关注线" />
       <span class="qcb-tick qcb-tick--alert" style="left: 80%" title="80% 预警线" />
     </div>
 
-    <div v-if="showLegend" class="qcb-legend num">
+    <div v-if="showLegend" class="qcb-legend tabular-nums">
       <span class="qcb-legend-item">
         <i class="qcb-dot qcb-dot--exposure" :class="`is-${waterlineLevel}`" />
         敞口 {{ formatCompact(exposureAmount) }}
+      </span>
+      <span v-if="ghostVal > 0" class="qcb-legend-item" :class="{ 'qcb-legend-item--danger': isGhostOverLimit }">
+        <i class="qcb-dot qcb-dot--ghost" :class="{ 'is-danger': isGhostOverLimit }" />
+        拟投放 {{ formatCompact(ghostVal) }}
       </span>
       <span class="qcb-legend-item">
         <i class="qcb-dot qcb-dot--mitigant" />
@@ -91,6 +105,8 @@ export default {
     nominalLimit: { type: [Number, String], default: null },
     mitigantDeducted: { type: [Number, String], default: 0 },
     exposureUsed: { type: [Number, String], default: null },
+    // 拟投放金额：渲染幽灵增量预演段（斜纹半透明，触红线/超限时转 danger 红）
+    ghostAmount: { type: [Number, String], default: 0 },
     // 展示控制
     compact: { type: Boolean, default: false },
     showLegend: { type: Boolean, default: false }
@@ -112,6 +128,8 @@ export default {
       return Math.max(0, toSafeNumber(raw, 0))
     })
 
+    const ghostVal = computed(() => Math.max(0, toSafeNumber(props.ghostAmount, 0)))
+
     const frozenAmount = computed(() => Math.max(0, toSafeNumber(props.frozenQuota, 0)))
 
     const effectiveAvailable = computed(() => {
@@ -128,6 +146,8 @@ export default {
       return exposureAmount.value > nominalAmount.value
     })
 
+    const projectedExposure = computed(() => exposureAmount.value + ghostVal.value)
+
     const exposurePct = computed(() => {
       if (nominalAmount.value <= 0) {
         return exposureAmount.value > 0 ? 100 : 0
@@ -135,15 +155,43 @@ export default {
       return (exposureAmount.value / nominalAmount.value) * 100
     })
 
+    const projectedExposurePct = computed(() => {
+      if (nominalAmount.value <= 0) {
+        return projectedExposure.value > 0 ? 100 : 0
+      }
+      return (projectedExposure.value / nominalAmount.value) * 100
+    })
+
+    // 幽灵段触红线（>= 80% 预警红线）或超限（> 100%）时转 --danger 红
+    const isGhostOverLimit = computed(() => {
+      if (ghostVal.value <= 0) return false
+      if (nominalAmount.value <= 0) return projectedExposure.value > 0
+      return projectedExposure.value > nominalAmount.value || projectedExposurePct.value >= WATERLINE_THRESHOLDS.WARN_MAX
+    })
+
+    const isEffectiveOverLimit = computed(() => {
+      if (isOverLimit.value) return true
+      if (ghostVal.value <= 0) return false
+      if (nominalAmount.value <= 0) return projectedExposure.value > 0
+      return projectedExposure.value > nominalAmount.value
+    })
+
     const mitigantPct = computed(() => {
       if (nominalAmount.value <= 0 || mitigantAmount.value <= 0) return 0
       return (mitigantAmount.value / nominalAmount.value) * 100
     })
 
+    const ghostPct = computed(() => {
+      if (ghostVal.value <= 0) return 0
+      if (nominalAmount.value <= 0) return 100
+      return (ghostVal.value / nominalAmount.value) * 100
+    })
+
     const waterlineLevel = computed(() => {
-      if (isOverLimit.value) return 'overlimit'
-      if (exposurePct.value >= WATERLINE_THRESHOLDS.WARN_MAX) return 'alert'
-      if (exposurePct.value >= WATERLINE_THRESHOLDS.NORMAL_MAX) return 'watch'
+      if (isEffectiveOverLimit.value) return 'overlimit'
+      const pct = ghostVal.value > 0 ? projectedExposurePct.value : exposurePct.value
+      if (pct >= WATERLINE_THRESHOLDS.WARN_MAX) return 'alert'
+      if (pct >= WATERLINE_THRESHOLDS.NORMAL_MAX) return 'watch'
       return 'normal'
     })
 
@@ -156,22 +204,28 @@ export default {
       }
     })
 
-    // 三段条宽度：超占态全红高亮铺满整条轨道
+    // 三段条宽度：既有超占态全红高亮铺满整条轨道；有幽灵预演段时截断于 100% 轨道内
     const exposureBarWidth = computed(() => {
       if (isOverLimit.value) return 100
       return Math.min(100, Math.max(0, exposurePct.value))
     })
 
+    const ghostBarWidth = computed(() => {
+      if (isOverLimit.value || ghostVal.value <= 0) return 0
+      const remain = Math.max(0, 100 - exposureBarWidth.value)
+      return Math.min(remain, Math.max(0, ghostPct.value))
+    })
+
     const mitigantBarWidth = computed(() => {
       if (isOverLimit.value) return 0
-      const remain = Math.max(0, 100 - exposureBarWidth.value)
+      const remain = Math.max(0, 100 - exposureBarWidth.value - ghostBarWidth.value)
       return Math.min(remain, Math.max(0, mitigantPct.value))
     })
 
     const exposureSegClass = computed(() => {
       if (isOverLimit.value) return 'qcb-seg--overlimit'
-      if (waterlineLevel.value === 'alert') return 'qcb-seg--alert'
-      if (waterlineLevel.value === 'watch') return 'qcb-seg--watch'
+      if (exposurePct.value >= WATERLINE_THRESHOLDS.WARN_MAX) return 'qcb-seg--alert'
+      if (exposurePct.value >= WATERLINE_THRESHOLDS.NORMAL_MAX) return 'qcb-seg--watch'
       return 'qcb-seg--normal'
     })
 
@@ -182,6 +236,13 @@ export default {
       return `${exposurePct.value.toFixed(1)}%`
     })
 
+    const projectedRate = computed(() => {
+      if (nominalAmount.value <= 0) {
+        return projectedExposure.value > 0 ? '>100%' : '0.0%'
+      }
+      return `${projectedExposurePct.value.toFixed(1)}%`
+    })
+
     const formatCompact = (val) => formatCompactRmb(val)
 
     const tooltipSummary = computed(() => {
@@ -190,6 +251,10 @@ export default {
         `低风险缓释抵扣 ${formatCompact(mitigantAmount.value)}`,
         `敞口占用 ${formatCompact(exposureAmount.value)} (${displayRate.value})`
       ]
+      if (ghostVal.value > 0) {
+        const tag = projectedExposure.value > nominalAmount.value ? '超限' : (isGhostOverLimit.value ? '触预警线' : '预演')
+        parts.push(`拟投放 ${formatCompact(ghostVal.value)} → ${projectedRate.value}(${tag})`)
+      }
       if (frozenAmount.value > 0) {
         parts.push(`冻结 ${formatCompact(frozenAmount.value)}`)
       }
@@ -201,16 +266,22 @@ export default {
       nominalAmount,
       mitigantAmount,
       exposureAmount,
+      ghostVal,
       frozenAmount,
       effectiveAvailable,
       isOverLimit,
+      isGhostOverLimit,
+      isEffectiveOverLimit,
       exposurePct,
+      projectedExposurePct,
       waterlineLevel,
       waterlineLabel,
       exposureBarWidth,
+      ghostBarWidth,
       mitigantBarWidth,
       exposureSegClass,
       displayRate,
+      projectedRate,
       tooltipSummary,
       formatCompact
     }
@@ -249,11 +320,21 @@ export default {
 .qcb-rate {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--ld-ink-900);
+  color: var(--text);
 }
 
 .is-overlimit .qcb-rate {
-  color: var(--ft-coral);
+  color: var(--danger);
+}
+
+.qcb-ghost-rate {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--exposure-solid);
+}
+
+.qcb-ghost-rate.is-danger {
+  color: var(--danger);
 }
 
 .qcb-badge {
@@ -268,33 +349,33 @@ export default {
 }
 
 .qcb-badge--normal {
-  background: var(--ft-emerald-bg);
-  color: var(--ft-emerald);
-  border-color: var(--ft-emerald-border);
+  background: var(--mitigation-bg);
+  color: var(--mitigation-solid);
+  border-color: var(--mitigation-border);
 }
 
 .qcb-badge--watch {
-  background: var(--ft-amber-bg);
-  color: var(--ft-amber);
-  border-color: var(--ft-amber-border);
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-color: var(--warn-border);
 }
 
 .qcb-badge--alert,
 .qcb-badge--overlimit {
-  background: var(--ft-coral-bg);
-  color: var(--ft-coral);
-  border-color: var(--ft-coral-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: var(--danger-border);
 }
 
 .qcb-summary,
 .qcb-mini-mitigant {
   font-size: 11px;
-  color: var(--ld-ink-500);
+  color: var(--muted);
   white-space: nowrap;
 }
 
 .qcb-mini-mitigant {
-  color: var(--ft-emerald);
+  color: var(--mitigation-solid);
 }
 
 .qcb-track {
@@ -304,8 +385,8 @@ export default {
   width: 100%;
   height: 10px;
   border-radius: 999px;
-  background: #f1f5f9;
-  border: 1px solid var(--ft-border);
+  background: var(--track);
+  border: 1px solid var(--border);
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -315,9 +396,9 @@ export default {
 }
 
 .is-overlimit .qcb-track {
-  background: var(--ft-coral-bg);
-  border-color: var(--ft-coral);
-  box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.16);
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger-border);
 }
 
 .qcb-seg {
@@ -325,31 +406,53 @@ export default {
   transition: width 0.25s ease;
 }
 
-.qcb-seg--mitigant {
-  background: linear-gradient(90deg, #10b981 0%, #059669 100%);
-  order: 2;
-  flex-shrink: 0;
-  min-width: 2px;
-}
-
 .qcb-seg--normal {
-  background: var(--ft-primary);
+  background: var(--exposure);
   order: 1;
 }
 
 .qcb-seg--watch {
-  background: var(--ft-amber);
+  background: var(--warn);
   order: 1;
 }
 
-.qcb-seg--alert {
-  background: #ea580c;
-  order: 1;
-}
-
+.qcb-seg--alert,
 .qcb-seg--overlimit {
-  background: var(--ft-coral);
+  background: var(--danger);
   order: 1;
+}
+
+.qcb-seg--ghost {
+  order: 2;
+  flex-shrink: 0;
+  background-color: var(--ghost-stripe-bg);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--ghost-stripe) 0,
+    var(--ghost-stripe) 3px,
+    transparent 3px,
+    transparent 6px
+  );
+  border-left: 1px dashed var(--exposure-solid);
+}
+
+.qcb-seg--ghost-danger {
+  background-color: var(--ghost-danger-bg);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--ghost-danger-stripe) 0,
+    var(--ghost-danger-stripe) 3px,
+    transparent 3px,
+    transparent 6px
+  );
+  border-left-color: var(--danger);
+}
+
+.qcb-seg--mitigant {
+  background: var(--mitigation);
+  order: 3;
+  flex-shrink: 0;
+  min-width: 2px;
 }
 
 .qcb-tick {
@@ -362,11 +465,13 @@ export default {
 }
 
 .qcb-tick--watch {
-  background: rgba(217, 119, 6, 0.72);
+  background: var(--warn);
+  opacity: 0.72;
 }
 
 .qcb-tick--alert {
-  background: rgba(220, 38, 38, 0.8);
+  background: var(--danger);
+  opacity: 0.85;
 }
 
 .qcb-legend {
@@ -375,7 +480,7 @@ export default {
   align-items: center;
   gap: 6px 12px;
   font-size: 11.5px;
-  color: var(--ld-ink-700);
+  color: var(--muted);
 }
 
 .qcb-legend-item {
@@ -386,7 +491,13 @@ export default {
 }
 
 .qcb-legend-item--muted {
-  color: var(--ld-ink-500);
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+.qcb-legend-item--danger {
+  color: var(--danger);
+  font-weight: 600;
 }
 
 .qcb-dot {
@@ -397,27 +508,48 @@ export default {
 }
 
 .qcb-dot--exposure {
-  background: var(--ft-primary);
+  background: var(--exposure);
 }
 
 .qcb-dot--exposure.is-watch {
-  background: var(--ft-amber);
+  background: var(--warn);
 }
 
-.qcb-dot--exposure.is-alert {
-  background: #ea580c;
-}
-
+.qcb-dot--exposure.is-alert,
 .qcb-dot--exposure.is-overlimit {
-  background: var(--ft-coral);
+  background: var(--danger);
+}
+
+.qcb-dot--ghost {
+  background-color: var(--ghost-stripe-bg);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--ghost-stripe) 0,
+    var(--ghost-stripe) 2px,
+    transparent 2px,
+    transparent 4px
+  );
+  border: 1px solid var(--exposure-solid);
+}
+
+.qcb-dot--ghost.is-danger {
+  background-color: var(--ghost-danger-bg);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--ghost-danger-stripe) 0,
+    var(--ghost-danger-stripe) 2px,
+    transparent 2px,
+    transparent 4px
+  );
+  border-color: var(--danger);
 }
 
 .qcb-dot--mitigant {
-  background: #10b981;
+  background: var(--mitigation);
 }
 
 .qcb-dot--track {
-  background: #e2e8f0;
-  border: 1px solid var(--ft-border-strong);
+  background: var(--track);
+  border: 1px solid var(--border-strong);
 }
 </style>
