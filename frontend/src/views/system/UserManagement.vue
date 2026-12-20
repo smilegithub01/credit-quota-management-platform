@@ -435,7 +435,7 @@ export default {
 <style lang="scss" scoped>
 .user-management-container {
   .search-area {
-    background: #fff;
+    background: var(--surface, #FFFFFF);
     padding: 20px;
     border-radius: 6px;
     border: 1px solid #e5e6eb;
@@ -451,7 +451,7 @@ export default {
   }
 
   .table-area {
-    background: #fff;
+    background: var(--surface, #FFFFFF);
     padding: 20px;
     border-radius: 6px;
     border: 1px solid #e5e6eb;
