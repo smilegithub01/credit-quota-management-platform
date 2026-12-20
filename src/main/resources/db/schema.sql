@@ -697,6 +697,8 @@ CREATE TABLE IF NOT EXISTS t_credit_approval_cp (
     UNIQUE KEY uk_approval_cp_code (approval_id, cp_code),
     INDEX idx_cp_quota_id (quota_id),
     INDEX idx_cp_status (cp_status),
+    INDEX idx_cp_approval_cat_status (approval_id, cp_category, cp_status),
+    INDEX idx_cp_quota_cat_status (quota_id, cp_category, cp_status),
     CONSTRAINT fk_approval_cp_approval FOREIGN KEY (approval_id) REFERENCES t_credit_approval (approval_id),
     CONSTRAINT fk_approval_cp_quota FOREIGN KEY (quota_id) REFERENCES t_credit_quota (quota_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='授信批复前置条件表';
@@ -966,3 +968,28 @@ CREATE TABLE IF NOT EXISTS t_precheck_snapshot (
     INDEX idx_precheck_quota (quota_id),
     CONSTRAINT fk_precheck_quota FOREIGN KEY (quota_id) REFERENCES t_credit_quota (quota_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='预检试算快照表';
+
+-- 13. Maker-Checker 双人复核动作表（Stage B1-1 / V006）
+CREATE TABLE IF NOT EXISTS t_approval_action (
+    action_id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '复核动作ID',
+    target_type VARCHAR(32) NOT NULL COMMENT '目标类型(CP/LOCK/QUOTA/TEMP_LIMIT/RECON/APPROVAL)',
+    target_id VARCHAR(64) NOT NULL COMMENT '目标对象ID',
+    action VARCHAR(32) NOT NULL COMMENT '动作类型(WAIVE/SATISFY/UNLOCK/TEMP_LIMIT_ADD/RECON_CLEAR/CUTOVER等)',
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '状态(PENDING/APPROVED/REJECTED/CANCELLED/EXPIRED)',
+    expected_version INT NOT NULL DEFAULT 0 COMMENT '提交时目标对象乐观锁版本号',
+    before_state TEXT NULL COMMENT '变更前状态快照(TEXT兼容MySQL5.7/8.0)',
+    after_state TEXT NULL COMMENT '变更后状态快照(TEXT兼容MySQL5.7/8.0)',
+    payload_json TEXT NULL COMMENT '动作参数载荷JSON(TEXT兼容MySQL5.7/8.0)',
+    evidence_ref VARCHAR(255) NULL COMMENT '佐证材料引用/附件索引',
+    reason VARCHAR(1000) NOT NULL COMMENT '申请/复核原因说明',
+    requested_by VARCHAR(64) NOT NULL COMMENT '经办人(Maker)账号',
+    confirmed_by VARCHAR(64) NULL COMMENT '复核人(Checker)账号(非空时严禁等于requested_by)',
+    requested_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '提交时间',
+    confirmed_time TIMESTAMP NULL COMMENT '复核完成时间',
+    INDEX idx_aa_target_status (target_type, target_id, status),
+    INDEX idx_aa_status_req_time (status, requested_time),
+    INDEX idx_aa_requested_by (requested_by),
+    INDEX idx_aa_confirmed_by (confirmed_by),
+    -- 防自审数据库约束：MySQL >= 8.0.16 强制生效；confirmed_by IS NULL 时判定为 UNKNOWN 允许落库
+    CONSTRAINT chk_approval_action_maker_checker CHECK (requested_by <> confirmed_by)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Maker-Checker双人复核动作表';
