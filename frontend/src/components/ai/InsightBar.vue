@@ -1,5 +1,5 @@
 <template>
-  <section class="ai-insight-bar" :class="{ 'is-collapsed': collapsed }" aria-label="主动风险洞察">
+  <section class="ai-insight-bar" :class="{ 'is-collapsed': collapsed }" aria-label="AI 主动风险洞察">
     <!-- 失败/超时静默降级单行 -->
     <div v-if="loadFailed && !items.length" class="ib-fallback-line">
       <span class="ib-fallback-dot" aria-hidden="true"></span>
@@ -7,11 +7,12 @@
       <button type="button" class="ib-link-btn" @click="fetchInsights(true)">重试</button>
     </div>
 
-    <!-- 正常 / 加载态 -->
+    <!-- 正常 / 加载 / 真实空态 -->
     <template v-else>
       <div class="ib-head">
         <div class="ib-head-left">
-          <span class="ib-title">智能监测摘要</span>
+          <span class="ib-ai-dot" aria-hidden="true"></span>
+          <span class="ib-title">智能监测洞察</span>
           <SourceBadge
             :source-meta="sourceMeta"
             @refresh="fetchInsights(true)"
@@ -37,30 +38,62 @@
 
       <div v-show="!collapsed" class="ib-body">
         <div v-if="loading && !items.length" class="ib-loading">正在汇总实时事实快照…</div>
-        <div v-else class="ib-list">
-          <div
+        <div v-else-if="!visibleItems.length" class="ib-empty">
+          暂无实时异常洞察，当前快照未检出需干预项。
+        </div>
+        <div v-else class="ib-grid">
+          <article
             v-for="item in visibleItems"
             :key="item.id"
-            class="ib-item"
+            class="ib-card"
             :class="`sev--${(item.severity || 'INFO').toLowerCase()}`"
           >
-            <span class="ib-sev-pill">{{ severityLabel(item.severity) }}</span>
-            <div class="ib-item-text">
-              <RichAiText
-                :content="item.summary"
-                :facts="facts"
-                :snapshot-at="snapshotAt"
-              />
+            <div class="ib-card-top">
+              <span class="ib-sev-pill">{{ severityLabel(item.severity) }}</span>
+              <span v-if="item.ruleCode" class="ib-rule-code mono">{{ item.ruleCode }}</span>
             </div>
-            <button
-              v-if="item.suggestedPrompt"
-              type="button"
-              class="ib-ask-chip"
-              @click="askPrompt(item.suggestedPrompt)"
-            >
-              追问
-            </button>
-          </div>
+
+            <dl class="ib-four-stage">
+              <div class="ib-stage">
+                <dt>异常</dt>
+                <dd>{{ item.anomaly || item.title || '—' }}</dd>
+              </div>
+              <div class="ib-stage">
+                <dt>归因</dt>
+                <dd>
+                  <RichAiText
+                    :content="item.attribution || item.cause || item.summary || '—'"
+                    :facts="facts"
+                    :snapshot-at="snapshotAt"
+                  />
+                </dd>
+              </div>
+              <div class="ib-stage">
+                <dt>量化影响</dt>
+                <dd class="tabular">
+                  {{ item.impact || item.quantifiedImpact || '未返回量化值' }}
+                </dd>
+              </div>
+            </dl>
+
+            <div class="ib-card-actions">
+              <button
+                type="button"
+                class="ib-action-btn is-primary"
+                @click="triggerPrimaryAction(item)"
+              >
+                {{ item.actionLabel || (item.suggestedPrompt ? 'AI 深入追问' : '定位预警') }}
+              </button>
+              <button
+                v-if="item.actionPath || propsHasCustomer"
+                type="button"
+                class="ib-action-btn"
+                @click="navigateAction(item)"
+              >
+                查看明细
+              </button>
+            </div>
+          </article>
         </div>
       </div>
     </template>
@@ -106,6 +139,7 @@ export default {
 
     const visibleItems = computed(() => items.value.slice(0, 3))
     const snapshotAt = computed(() => (sourceMeta.value && sourceMeta.value.snapshotAt) || '')
+    const propsHasCustomer = computed(() => Boolean(props.customerId))
 
     const severityLabel = (sev) => ({
       CRITICAL: '高危',
@@ -134,7 +168,6 @@ export default {
           filterHash: currentHash || undefined,
           refresh
         })
-        // 丢弃过期响应（防 filterHash 竞态）
         if (reqSeq !== activeReqSeq || currentHash !== props.filterHash) {
           return
         }
@@ -159,8 +192,24 @@ export default {
       router.push(path).catch(() => {})
     }
 
-    const askPrompt = (promptText) => {
-      openCopilotWithPrompt(promptText)
+    const navigateAction = (item) => {
+      if (item && item.actionPath) {
+        router.push(item.actionPath).catch(() => {})
+        return
+      }
+      locateWarning()
+    }
+
+    const triggerPrimaryAction = (item) => {
+      if (item && item.actionPath && !item.suggestedPrompt) {
+        router.push(item.actionPath).catch(() => {})
+        return
+      }
+      if (item && item.suggestedPrompt) {
+        openCopilotWithPrompt(item.suggestedPrompt)
+        return
+      }
+      locateWarning()
     }
 
     const askAi = () => {
@@ -188,11 +237,13 @@ export default {
       sourceMeta,
       snapshotAt,
       collapsed,
+      propsHasCustomer,
       severityLabel,
       toggleCollapsed,
       fetchInsights,
       locateWarning,
-      askPrompt,
+      navigateAction,
+      triggerPrimaryAction,
       askAi
     }
   }
@@ -202,11 +253,12 @@ export default {
 <style scoped>
 .ai-insight-bar {
   margin-bottom: 16px;
-  border: 1px solid var(--ft-border);
+  border: 1px solid var(--border, var(--ft-border, #e5e8ee));
   border-radius: 12px;
-  background: var(--ft-surface);
-  box-shadow: var(--ld-shadow-1);
+  background: var(--surface, var(--ft-surface, #ffffff));
+  box-shadow: var(--ld-shadow-1, 0 1px 2px rgba(11, 18, 33, 0.04));
   padding: 10px 14px;
+  color: var(--text, var(--ld-ink-900, #0b1221));
 }
 
 .ib-fallback-line {
@@ -214,20 +266,20 @@ export default {
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: var(--ld-ink-500);
+  color: var(--muted, var(--ld-ink-500, #5a6577));
 }
 
 .ib-fallback-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--ft-amber);
+  background: var(--warn, var(--ft-amber, #d97706));
 }
 
 .ib-link-btn {
   border: none;
   background: transparent;
-  color: var(--ft-primary);
+  color: var(--exposure, var(--ft-primary, #1d4ed8));
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -250,16 +302,24 @@ export default {
   flex: 1;
 }
 
+.ib-ai-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ai, #5b4ce6);
+  flex-shrink: 0;
+}
+
 .ib-title {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--ld-ink-900);
+  color: var(--text, var(--ld-ink-900, #0b1221));
   white-space: nowrap;
 }
 
 .ib-collapsed-preview {
   font-size: 12px;
-  color: var(--ld-ink-500);
+  color: var(--muted, var(--ld-ink-500, #5a6577));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -273,9 +333,9 @@ export default {
 }
 
 .ib-toggle-btn {
-  border: 1px solid var(--ft-border);
-  background: var(--ft-surface-subtle);
-  color: var(--ld-ink-500);
+  border: 1px solid var(--border, var(--ft-border, #e5e8ee));
+  background: var(--track, var(--ft-surface-subtle, #e9edf2));
+  color: var(--muted, var(--ld-ink-500, #5a6577));
   font-size: 11px;
   padding: 2px 8px;
   border-radius: 999px;
@@ -283,83 +343,149 @@ export default {
 }
 
 .ib-toggle-btn:hover {
-  color: var(--ld-ink-900);
-  border-color: var(--ft-border-strong);
+  color: var(--text, var(--ld-ink-900, #0b1221));
 }
 
 .ib-body {
-  margin-top: 9px;
-  padding-top: 9px;
-  border-top: 1px solid #f1f5f9;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border, var(--ft-border, #e5e8ee));
 }
 
-.ib-loading {
+.ib-loading,
+.ib-empty {
   font-size: 12px;
-  color: var(--ld-ink-400);
+  color: var(--muted, var(--ld-ink-400, #5a6577));
+  padding: 6px 2px;
 }
 
-.ib-list {
+.ib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.ib-card {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-}
-
-.ib-item {
-  display: flex;
-  align-items: flex-start;
   gap: 8px;
-  padding: 6px 8px;
-  border-radius: 8px;
-  background: var(--ft-surface-subtle);
-  border: 1px solid #f1f5f9;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg, var(--ft-surface-subtle, #f7f8fa));
+  border: 1px solid var(--border, var(--ft-border, #e5e8ee));
+  border-left-width: 3px;
 }
 
-.ib-item.sev--critical {
-  background: var(--ft-coral-bg);
-  border-color: var(--ft-coral-border);
+.ib-card.sev--critical {
+  border-left-color: var(--danger, var(--ft-coral, #dc2626));
 }
-.ib-item.sev--warn {
-  background: var(--ft-amber-bg);
-  border-color: var(--ft-amber-border);
+
+.ib-card.sev--warn {
+  border-left-color: var(--warn, var(--ft-amber, #d97706));
+}
+
+.ib-card.sev--info {
+  border-left-color: var(--ai, #5b4ce6);
+}
+
+.ib-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 
 .ib-sev-pill {
   flex-shrink: 0;
   font-size: 10.5px;
   font-weight: 700;
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 999px;
-  margin-top: 2px;
-  background: #e2e8f0;
-  color: var(--ld-ink-700);
+  background: var(--track, #e9edf2);
+  color: var(--text, #0b1221);
 }
 
-.ib-item.sev--critical .ib-sev-pill {
-  background: #fee2e2;
-  color: var(--ft-coral);
-}
-.ib-item.sev--warn .ib-sev-pill {
-  background: #fef3c7;
-  color: var(--ft-amber);
+.ib-card.sev--critical .ib-sev-pill {
+  color: var(--danger, #dc2626);
+  border: 1px solid var(--danger, #dc2626);
+  background: transparent;
 }
 
-.ib-item-text {
-  flex: 1;
-  min-width: 0;
+.ib-card.sev--warn .ib-sev-pill {
+  color: var(--warn, #d97706);
+  border: 1px solid var(--warn, #d97706);
+  background: transparent;
 }
 
-.ib-ask-chip {
-  flex-shrink: 0;
-  border: 1px solid var(--ft-primary-border);
-  background: var(--ft-surface);
-  color: var(--ft-primary);
+.ib-rule-code {
+  font-size: 10.5px;
+  color: var(--muted, #5a6577);
+  border: 1px solid var(--border, #e5e8ee);
+  padding: 0 5px;
+  border-radius: 4px;
+}
+
+.ib-four-stage {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ib-stage {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ib-stage dt {
+  color: var(--muted, var(--ld-ink-500, #5a6577));
   font-size: 11px;
-  padding: 2px 8px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.ib-stage dd {
+  margin: 0;
+  color: var(--text, var(--ld-ink-900, #0b1221));
+  min-width: 0;
+  word-break: break-word;
+}
+
+.ib-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border, var(--ft-border, #e5e8ee));
+  margin-top: auto;
+}
+
+.ib-action-btn {
+  border: 1px solid var(--border, var(--ft-border, #e5e8ee));
+  background: var(--surface, var(--ft-surface, #ffffff));
+  color: var(--text, var(--ld-ink-900, #0b1221));
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 9px;
   border-radius: 999px;
   cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease;
 }
 
-.ib-ask-chip:hover {
-  background: var(--ft-primary-soft);
+.ib-action-btn:hover {
+  border-color: var(--exposure, var(--ft-primary, #1d4ed8));
+  color: var(--exposure, var(--ft-primary, #1d4ed8));
 }
+
+.ib-action-btn.is-primary {
+  border-color: var(--ai, #5b4ce6);
+  color: var(--ai, #5b4ce6);
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+.mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
 </style>

@@ -8,7 +8,8 @@
     >
       <span class="ai-trace-status-dot" aria-hidden="true"></span>
       <span class="ai-trace-summary-text">{{ summaryText }}</span>
-      <span v-if="hitSummary" class="ai-trace-hit">{{ hitSummary }}</span>
+      <span v-if="hitSummary" class="ai-trace-hit mono">{{ hitSummary }}</span>
+      <span v-if="totalDurationPill" class="ai-trace-total-ms tabular">{{ totalDurationPill }}</span>
       <span class="ai-trace-caret" :class="{ 'is-open': expanded }" aria-hidden="true">▾</span>
     </button>
 
@@ -19,9 +20,10 @@
         class="ai-trace-row"
         :class="`step--${item.status || 'done'}`"
       >
+        <span class="ai-step-idx tabular">{{ idx + 1 }}</span>
         <span class="ai-step-icon" aria-hidden="true">{{ iconFor(item.status) }}</span>
         <span class="ai-step-label">{{ item.label || item.step }}</span>
-        <span v-if="item.reason" class="ai-step-reason">{{ item.reason }}</span>
+        <span v-if="ruleCodeFor(item)" class="ai-step-rule-chip mono">{{ ruleCodeFor(item) }}</span>
         <span v-if="item.latencyMs !== null && item.latencyMs !== undefined" class="ai-step-ms tabular">
           {{ item.latencyMs }}ms
         </span>
@@ -78,23 +80,27 @@ export default {
       return 'done'
     })
 
-    const durationLabel = computed(() => {
+    const totalMsValue = computed(() => {
       if (props.totalMs !== null && props.totalMs !== undefined) {
-        return `${(props.totalMs / 1000).toFixed(2)}s`
+        return Number(props.totalMs)
       }
       const sum = props.steps.reduce((acc, s) => acc + (Number(s.latencyMs) || 0), 0)
-      return sum > 0 ? `${(sum / 1000).toFixed(2)}s` : ''
+      return sum > 0 ? sum : null
+    })
+
+    const totalDurationPill = computed(() => {
+      if (totalMsValue.value === null) return ''
+      return totalMsValue.value >= 1000
+        ? `${(totalMsValue.value / 1000).toFixed(2)}s`
+        : `${totalMsValue.value}ms`
     })
 
     const summaryText = computed(() => {
       const count = props.steps.length
       if (props.status === 'running') {
-        return `正在执行核查（第 ${count} 步）…`
+        return `正在执行推理核查（第 ${count} 步）…`
       }
-      if (durationLabel.value) {
-        return `已完成 ${count} 步核查 · 耗时 ${durationLabel.value}`
-      }
-      return `已完成 ${count} 步核查`
+      return `已完成 ${count} 步推理核查`
     })
 
     const iconFor = (status) => {
@@ -104,11 +110,15 @@ export default {
       return '✓'
     }
 
+    const ruleCodeFor = (item) => item && (item.ruleCode || item.code || item.reason || '')
+
     return {
       expanded,
       panelStatus,
       summaryText,
-      iconFor
+      totalDurationPill,
+      iconFor,
+      ruleCodeFor
     }
   }
 }
@@ -116,30 +126,32 @@ export default {
 
 <style scoped>
 .ai-trace-panel {
-  border: 1px solid var(--ft-border);
-  border-radius: 8px;
-  background: var(--ft-surface-subtle);
+  border: 1px solid var(--border, var(--ft-border, #e5e8ee));
+  border-radius: 10px;
+  background: var(--bg, var(--ft-surface-subtle, #f7f8fa));
   overflow: hidden;
   font-size: 11.5px;
+  color: var(--text, var(--ld-ink-900, #0b1221));
 }
 
 .ai-trace-summary {
   width: 100%;
   border: none;
   background: transparent;
-  padding: 6px 10px;
+  padding: 7px 10px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  color: var(--ld-ink-700);
+  gap: 7px;
+  color: var(--text, var(--ld-ink-700, #0b1221));
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
   text-align: left;
+  transition: background 120ms ease;
 }
 
 .ai-trace-summary:hover {
-  background: #f1f5f9;
+  background: var(--track, #e9edf2);
 }
 
 .ai-trace-status-dot {
@@ -147,17 +159,17 @@ export default {
   height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: var(--ft-emerald);
+  background: var(--mitigation, var(--ft-emerald, #0f766e));
 }
 
 .ai-trace-panel.is-running .ai-trace-status-dot {
-  background: var(--ft-primary);
+  background: var(--ai, #5b4ce6);
 }
 .ai-trace-panel.is-degraded .ai-trace-status-dot {
-  background: var(--ft-amber);
+  background: var(--warn, var(--ft-amber, #d97706));
 }
 .ai-trace-panel.is-error .ai-trace-status-dot {
-  background: var(--ft-coral);
+  background: var(--danger, var(--ft-coral, #dc2626));
 }
 
 .ai-trace-summary-text {
@@ -169,13 +181,25 @@ export default {
 }
 
 .ai-trace-hit {
-  color: var(--ld-ink-500);
+  color: var(--muted, var(--ld-ink-500, #5a6577));
   font-size: 10.5px;
   white-space: nowrap;
 }
 
+.ai-trace-total-ms {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted, #5a6577);
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #e5e8ee);
+  border-radius: 999px;
+  padding: 0 7px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
 .ai-trace-caret {
-  color: var(--ld-ink-400);
+  color: var(--muted, var(--ld-ink-400, #5a6577));
   font-size: 11px;
   transition: transform 140ms ease;
 }
@@ -185,20 +209,34 @@ export default {
 }
 
 .ai-trace-list {
-  border-top: 1px solid var(--ft-border);
-  background: var(--ft-surface);
-  padding: 6px 10px;
+  border-top: 1px solid var(--border, var(--ft-border, #e5e8ee));
+  background: var(--surface, var(--ft-surface, #ffffff));
+  padding: 7px 10px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .ai-trace-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  color: var(--ld-ink-700);
+  gap: 7px;
+  color: var(--text, var(--ld-ink-700, #0b1221));
   line-height: 1.4;
+}
+
+.ai-step-idx {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--track, #e9edf2);
+  color: var(--muted, #5a6577);
+  font-size: 10px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .ai-step-icon {
@@ -206,18 +244,18 @@ export default {
   text-align: center;
   font-weight: 700;
   flex-shrink: 0;
-  color: var(--ft-emerald);
+  color: var(--mitigation, var(--ft-emerald, #0f766e));
 }
 
 .ai-trace-row.step--running .ai-step-icon {
-  color: var(--ft-primary);
+  color: var(--ai, #5b4ce6);
 }
 .ai-trace-row.step--degraded .ai-step-icon,
 .ai-trace-row.step--skipped .ai-step-icon {
-  color: var(--ft-amber);
+  color: var(--warn, var(--ft-amber, #d97706));
 }
 .ai-trace-row.step--error .ai-step-icon {
-  color: var(--ft-coral);
+  color: var(--danger, var(--ft-coral, #dc2626));
 }
 
 .ai-step-label {
@@ -228,18 +266,39 @@ export default {
   white-space: nowrap;
 }
 
-.ai-step-reason {
-  font-size: 10.5px;
-  color: var(--ft-amber);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+.ai-step-rule-chip {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ai, #5b4ce6);
+  background: transparent;
+  border: 1px solid var(--border, #e5e8ee);
+  padding: 0 6px;
+  border-radius: 4px;
   white-space: nowrap;
 }
 
+.ai-trace-row.step--error .ai-step-rule-chip {
+  color: var(--danger, #dc2626);
+  border-color: var(--danger, #dc2626);
+}
+
+.ai-trace-row.step--degraded .ai-step-rule-chip {
+  color: var(--warn, #d97706);
+  border-color: var(--warn, #d97706);
+}
+
 .ai-step-ms {
-  font-size: 10.5px;
-  color: var(--ld-ink-400);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted, var(--ld-ink-400, #5a6577));
+  background: var(--bg, #f7f8fa);
+  border: 1px solid var(--border, #e5e8ee);
+  border-radius: 999px;
+  padding: 0 6px;
+  line-height: 1.5;
   white-space: nowrap;
 }
 
 .tabular { font-variant-numeric: tabular-nums; }
+.mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 </style>
