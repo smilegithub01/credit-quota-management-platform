@@ -1,0 +1,263 @@
+/* ============================================================================
+ * UQMS 双主题设计令牌 (Theme Tokens)
+ * - data-theme="light": Precision Light 账本模式（首次默认）
+ * - data-theme="dark":  深色 AI 指挥舱
+ * 两套主题使用完全同名 CSS 变量，组件与页面严禁写死色值。
+ * ============================================================================ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* ── 核心双主题令牌 ──────────────────────────────────────── */
+  --bg: #F7F8FA;
+  --surface: #FFFFFF;
+  --border: #E5E8EE;
+  --text: #0B1221;
+  --muted: #5A6577;
+
+  --exposure: #1D4ED8;
+  --exposure-solid: #1D4ED8;
+  --mitigation: #0F766E;
+  --mitigation-solid: #0F766E;
+  --track: #E9EDF2;
+  --ai: #5B4CE6;
+  --warn: #D97706;
+  --danger: #DC2626;
+
+  /* ── 派生语义表面与边框（保持与核心令牌一致） ──────────────── */
+  --surface-hover: #F1F4F8;
+  --surface-elevated: #FFFFFF;
+  --surface-sunken: #F2F4F7;
+  --border-strong: #CBD5E1;
+  --text-regular: #334155;
+  --text-subtle: #64748B;
+
+  --active-bg: rgba(29, 78, 216, 0.08);
+  --active-border: rgba(29, 78, 216, 0.24);
+  --mitigation-bg: rgba(15, 118, 110, 0.09);
+  --mitigation-border: rgba(15, 118, 110, 0.24);
+  --ai-bg: rgba(91, 76, 230, 0.09);
+  --ai-border: rgba(91, 76, 230, 0.24);
+  --warn-bg: rgba(217, 119, 6, 0.10);
+  --warn-border: rgba(217, 119, 6, 0.28);
+  --danger-bg: rgba(220, 38, 38, 0.09);
+  --danger-border: rgba(220, 38, 38, 0.28);
+
+  --status-ok: #0F766E;
+  --status-ok-ring: rgba(15, 118, 110, 0.16);
+  --ghost-stripe: rgba(29, 78, 216, 0.34);
+  --ghost-stripe-bg: rgba(29, 78, 216, 0.14);
+  --ghost-danger-stripe: rgba(220, 38, 38, 0.45);
+  --ghost-danger-bg: rgba(220, 38, 38, 0.16);
+  --on-solid: #FFFFFF;
+  --shadow-sm: 0 1px 2px rgba(11, 18, 33, 0.06);
+
+  /* ── 字体栈 ──────────────────────────────────────────────── */
+  --font-sans: 'PingFang SC', 'HarmonyOS Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* ── Element Plus 全局变量映射 ───────────────────────────── */
+  --el-font-family: var(--font-sans);
+  --el-bg-color: var(--surface);
+  --el-bg-color-page: var(--bg);
+  --el-bg-color-overlay: var(--surface-elevated);
+  --el-text-color-primary: var(--text);
+  --el-text-color-regular: var(--text-regular);
+  --el-text-color-secondary: var(--muted);
+  --el-text-color-placeholder: var(--text-subtle);
+  --el-text-color-disabled: #94A3B8;
+  --el-border-color: var(--border);
+  --el-border-color-light: var(--border);
+  --el-border-color-lighter: #EDF0F5;
+  --el-border-color-dark: var(--border-strong);
+  --el-fill-color-blank: var(--surface);
+  --el-fill-color-light: var(--surface-hover);
+  --el-fill-color-lighter: var(--surface-sunken);
+  --el-fill-color: var(--track);
+  --el-color-primary: var(--exposure-solid);
+  --el-color-primary-light-9: var(--active-bg);
+  --el-color-success: var(--mitigation-solid);
+  --el-color-warning: var(--warn);
+  --el-color-danger: var(--danger);
+  --el-mask-color: rgba(11, 18, 33, 0.45);
+
+  /* Element Plus 表格变量 */
+  --el-table-bg-color: var(--surface);
+  --el-table-tr-bg-color: var(--surface);
+  --el-table-header-bg-color: var(--surface-sunken);
+  --el-table-header-text-color: var(--muted);
+  --el-table-text-color: var(--text);
+  --el-table-row-hover-bg-color: var(--surface-hover);
+  --el-table-current-row-bg-color: var(--active-bg);
+  --el-table-border-color: var(--border);
+  --el-table-fixed-box-shadow: 0 0 10px rgba(11, 18, 33, 0.08);
+  --el-table-expanded-cell-bg-color: var(--surface-sunken);
+
+  /* 卡片 / 输入框 / 菜单 */
+  --el-card-bg-color: var(--surface);
+  --el-card-border-color: var(--border);
+  --el-input-bg-color: var(--surface);
+  --el-input-text-color: var(--text);
+  --el-input-border-color: var(--border);
+  --el-menu-bg-color: transparent;
+  --el-menu-text-color: var(--muted);
+  --el-menu-hover-bg-color: var(--surface-hover);
+  --el-menu-active-color: var(--exposure-solid);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* ── 核心双主题令牌（深色 AI 指挥舱） ────────────────────── */
+  --bg: #070B14;
+  --surface: #0E1729;
+  --border: #1E2C47;
+  --text: #E8EDF7;
+  --muted: #7D8AA5;
+
+  --exposure: linear-gradient(90deg, #38BDF8, #2563EB);
+  --exposure-solid: #38BDF8;
+  --mitigation: linear-gradient(90deg, #2DD4BF, #0F766E);
+  --mitigation-solid: #2DD4BF;
+  --track: #1A2740;
+  --ai: #A78BFA;
+  --warn: #FBBF24;
+  --danger: #F87171;
+
+  /* ── 派生语义表面与边框（深色高对比度 ≥ 4.5:1） ──────────── */
+  --surface-hover: #142038;
+  --surface-elevated: #111D33;
+  --surface-sunken: #0A1120;
+  --border-strong: #2C3F63;
+  --text-regular: #CBD5E8;
+  --text-subtle: #94A3BF;
+
+  --active-bg: rgba(56, 189, 248, 0.14);
+  --active-border: rgba(56, 189, 248, 0.36);
+  --mitigation-bg: rgba(45, 212, 191, 0.14);
+  --mitigation-border: rgba(45, 212, 191, 0.36);
+  --ai-bg: rgba(167, 139, 250, 0.14);
+  --ai-border: rgba(167, 139, 250, 0.38);
+  --warn-bg: rgba(251, 191, 36, 0.14);
+  --warn-border: rgba(251, 191, 36, 0.36);
+  --danger-bg: rgba(248, 113, 113, 0.15);
+  --danger-border: rgba(248, 113, 113, 0.38);
+
+  --status-ok: #2DD4BF;
+  --status-ok-ring: rgba(45, 212, 191, 0.22);
+  --ghost-stripe: rgba(56, 189, 248, 0.45);
+  --ghost-stripe-bg: rgba(56, 189, 248, 0.14);
+  --ghost-danger-stripe: rgba(248, 113, 113, 0.55);
+  --ghost-danger-bg: rgba(248, 113, 113, 0.18);
+  --on-solid: #070B14;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.36);
+
+  /* ── Element Plus 全局变量映射 ───────────────────────────── */
+  --el-bg-color: var(--surface);
+  --el-bg-color-page: var(--bg);
+  --el-bg-color-overlay: var(--surface-elevated);
+  --el-text-color-primary: var(--text);
+  --el-text-color-regular: var(--text-regular);
+  --el-text-color-secondary: var(--text-subtle);
+  --el-text-color-placeholder: var(--muted);
+  --el-text-color-disabled: #51607A;
+  --el-border-color: var(--border);
+  --el-border-color-light: var(--border);
+  --el-border-color-lighter: #162238;
+  --el-border-color-dark: var(--border-strong);
+  --el-fill-color-blank: var(--surface);
+  --el-fill-color-light: var(--surface-hover);
+  --el-fill-color-lighter: var(--surface-sunken);
+  --el-fill-color: var(--track);
+  --el-color-primary: var(--exposure-solid);
+  --el-color-primary-light-9: var(--active-bg);
+  --el-color-success: var(--mitigation-solid);
+  --el-color-warning: var(--warn);
+  --el-color-danger: var(--danger);
+  --el-mask-color: rgba(4, 7, 13, 0.68);
+
+  /* Element Plus 表格变量（文字对比度 ≥ 4.5:1） */
+  --el-table-bg-color: var(--surface);
+  --el-table-tr-bg-color: var(--surface);
+  --el-table-header-bg-color: var(--surface-sunken);
+  --el-table-header-text-color: var(--text-subtle);
+  --el-table-text-color: var(--text);
+  --el-table-row-hover-bg-color: var(--surface-hover);
+  --el-table-current-row-bg-color: var(--active-bg);
+  --el-table-border-color: var(--border);
+  --el-table-fixed-box-shadow: 0 0 12px rgba(0, 0, 0, 0.52);
+  --el-table-expanded-cell-bg-color: var(--surface-sunken);
+
+  /* 卡片 / 输入框 / 菜单 */
+  --el-card-bg-color: var(--surface);
+  --el-card-border-color: var(--border);
+  --el-input-bg-color: var(--surface-sunken);
+  --el-input-text-color: var(--text);
+  --el-input-border-color: var(--border);
+  --el-menu-bg-color: transparent;
+  --el-menu-text-color: var(--text-regular);
+  --el-menu-hover-bg-color: var(--surface-hover);
+  --el-menu-active-color: var(--exposure-solid);
+}
+
+/* ── 全局基础排版与工具类 ──────────────────────────────────── */
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono,
+.rule-code,
+.approval-no {
+  font-family: var(--font-mono);
+}
+
+/* 深色模式下保障 Element Plus 弹层、下拉、表格对比度 */
+[data-theme="dark"] .el-table {
+  --el-table-bg-color: var(--surface);
+  --el-table-tr-bg-color: var(--surface);
+  color: var(--text);
+}
+
+[data-theme="dark"] .el-table th.el-table__cell {
+  background-color: var(--surface-sunken);
+  color: var(--text-subtle);
+}
+
+[data-theme="dark"] .el-table td.el-table__cell {
+  color: var(--text);
+  border-bottom-color: var(--border);
+}
+
+[data-theme="dark"] .el-dropdown-menu,
+[data-theme="dark"] .el-popper.is-light,
+[data-theme="dark"] .el-dialog,
+[data-theme="dark"] .el-drawer {
+  background: var(--surface-elevated);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme="dark"] .el-dropdown-menu__item {
+  color: var(--text-regular);
+}
+
+[data-theme="dark"] .el-dropdown-menu__item:not(.is-disabled):hover,
+[data-theme="dark"] .el-dropdown-menu__item:not(.is-disabled):focus {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+[data-theme="dark"] .el-card {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
