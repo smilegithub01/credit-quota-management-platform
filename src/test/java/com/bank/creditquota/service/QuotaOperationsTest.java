@@ -76,7 +76,7 @@ class QuotaOperationsTest {
 
     @Test
     void checkDetailed_activeAndSufficient_success() {
-        when(creditQuotaMapper.selectByCustomerIdAndQuotaType("C1", "CREDIT_LINE")).thenReturn(activeQuota);
+        when(creditQuotaMapper.selectByCustomerId("C1")).thenReturn(java.util.List.of(activeQuota));
         QuotaResponseDTO resp = service.checkQuotaDetailed(request(new BigDecimal("500")));
         assertTrue(resp.isSuccess());
         assertEquals(new BigDecimal("800"), resp.getAvailableAmount());
@@ -84,7 +84,7 @@ class QuotaOperationsTest {
 
     @Test
     void checkDetailed_insufficient_failsWithReason() {
-        when(creditQuotaMapper.selectByCustomerIdAndQuotaType("C1", "CREDIT_LINE")).thenReturn(activeQuota);
+        when(creditQuotaMapper.selectByCustomerId("C1")).thenReturn(java.util.List.of(activeQuota));
         QuotaResponseDTO resp = service.checkQuotaDetailed(request(new BigDecimal("900")));
         assertFalse(resp.isSuccess());
         assertTrue(resp.getMessage().contains("额度不足"));
@@ -93,7 +93,7 @@ class QuotaOperationsTest {
     @Test
     void checkDetailed_expired_failsWithReason() {
         activeQuota.setExpireDate(LocalDateTime.now().minusDays(1));
-        when(creditQuotaMapper.selectByCustomerIdAndQuotaType("C1", "CREDIT_LINE")).thenReturn(activeQuota);
+        when(creditQuotaMapper.selectByCustomerId("C1")).thenReturn(java.util.List.of(activeQuota));
         QuotaResponseDTO resp = service.checkQuotaDetailed(request(new BigDecimal("100")));
         assertFalse(resp.isSuccess());
         assertTrue(resp.getMessage().contains("过期"));
@@ -102,7 +102,7 @@ class QuotaOperationsTest {
     @Test
     void checkDetailed_notEffectiveYet_failsWithReason() {
         activeQuota.setEffectiveDate(LocalDateTime.now().plusDays(1));
-        when(creditQuotaMapper.selectByCustomerIdAndQuotaType("C1", "CREDIT_LINE")).thenReturn(activeQuota);
+        when(creditQuotaMapper.selectByCustomerId("C1")).thenReturn(java.util.List.of(activeQuota));
         QuotaResponseDTO resp = service.checkQuotaDetailed(request(new BigDecimal("100")));
         assertFalse(resp.isSuccess());
         assertTrue(resp.getMessage().contains("生效"));
@@ -111,14 +111,14 @@ class QuotaOperationsTest {
     @Test
     void checkDetailed_frozen_failsWithReason() {
         activeQuota.setQuotaStatus("FROZEN");
-        when(creditQuotaMapper.selectByCustomerIdAndQuotaType("C1", "CREDIT_LINE")).thenReturn(activeQuota);
+        when(creditQuotaMapper.selectByCustomerId("C1")).thenReturn(java.util.List.of(activeQuota));
         QuotaResponseDTO resp = service.checkQuotaDetailed(request(new BigDecimal("100")));
         assertFalse(resp.isSuccess());
     }
 
     @Test
     void checkDetailed_quotaNotFound_failsWithReason() {
-        when(creditQuotaMapper.selectByCustomerIdAndQuotaType("C1", "CREDIT_LINE")).thenReturn(null);
+        when(creditQuotaMapper.selectByCustomerId("C1")).thenReturn(java.util.Collections.emptyList());
         QuotaResponseDTO resp = service.checkQuotaDetailed(request(new BigDecimal("100")));
         assertFalse(resp.isSuccess());
         assertTrue(resp.getMessage().contains("不存在"));
@@ -129,7 +129,7 @@ class QuotaOperationsTest {
     @Test
     void occupy_expiredQuota_rejected() {
         activeQuota.setExpireDate(LocalDateTime.now().minusDays(1));
-        when(creditQuotaMapper.selectByCustomerIdAndQuotaType("C1", "CREDIT_LINE")).thenReturn(activeQuota);
+        when(creditQuotaMapper.selectByCustomerId("C1")).thenReturn(java.util.List.of(activeQuota));
         QuotaResponseDTO resp = service.occupyQuota(request(new BigDecimal("100")));
         assertFalse(resp.isSuccess());
         assertTrue(resp.getMessage().contains("过期"));
@@ -139,7 +139,7 @@ class QuotaOperationsTest {
     @Test
     void occupy_notEffectiveYet_rejected() {
         activeQuota.setEffectiveDate(LocalDateTime.now().plusDays(1));
-        when(creditQuotaMapper.selectByCustomerIdAndQuotaType("C1", "CREDIT_LINE")).thenReturn(activeQuota);
+        when(creditQuotaMapper.selectByCustomerId("C1")).thenReturn(java.util.List.of(activeQuota));
         QuotaResponseDTO resp = service.occupyQuota(request(new BigDecimal("100")));
         assertFalse(resp.isSuccess());
         verify(creditQuotaMapper, never()).updateById(any());
@@ -155,7 +155,7 @@ class QuotaOperationsTest {
         existing.setBusinessRefNo("REF-001");
         existing.setTransactionType("OCCUPY");
         when(quotaUsageDetailMapper.selectByBusinessRefNoAndType("REF-001", "OCCUPY")).thenReturn(existing);
-        when(creditQuotaMapper.selectByCustomerIdAndQuotaType("C1", "CREDIT_LINE")).thenReturn(activeQuota);
+        when(creditQuotaMapper.selectByCustomerId("C1")).thenReturn(java.util.List.of(activeQuota));
 
         QuotaResponseDTO resp = service.occupyQuota(req);
 
@@ -170,7 +170,7 @@ class QuotaOperationsTest {
         QuotaRequestDTO req = request(new BigDecimal("100"));
         req.setReferenceId("REF-002");
         when(quotaUsageDetailMapper.selectByBusinessRefNoAndType("REF-002", "OCCUPY")).thenReturn(null);
-        when(creditQuotaMapper.selectByCustomerIdAndQuotaType("C1", "CREDIT_LINE")).thenReturn(activeQuota);
+        when(creditQuotaMapper.selectByCustomerId("C1")).thenReturn(java.util.List.of(activeQuota));
 
         QuotaResponseDTO resp = service.occupyQuota(req);
 

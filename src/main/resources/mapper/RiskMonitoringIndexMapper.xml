@@ -11,6 +11,7 @@
         <result property="indexValue" column="index_value"/>
         <result property="indexUnit" column="index_unit"/>
         <result property="thresholdValue" column="threshold_value"/>
+        <result property="compareOp" column="compare_op"/>
         <result property="riskLevel" column="risk_level"/>
         <result property="calcDate" column="calc_date"/>
         <result property="calcMethod" column="calc_method"/>
@@ -21,18 +22,18 @@
 
     <sql id="Base_Column_List">
         index_id, customer_id, index_type, index_code, index_name, index_value,
-        index_unit, threshold_value, risk_level, calc_date, calc_method, data_source,
+        index_unit, threshold_value, compare_op, risk_level, calc_date, calc_method, data_source,
         created_by, created_time
     </sql>
 
     <insert id="insert" parameterType="com.bank.creditquota.entity.RiskMonitoringIndex">
         INSERT INTO t_risk_monitoring_index (
             customer_id, index_type, index_code, index_name, index_value,
-            index_unit, threshold_value, risk_level, calc_date, calc_method,
+            index_unit, threshold_value, compare_op, risk_level, calc_date, calc_method,
             data_source, created_by
         ) VALUES (
             #{customerId}, #{indexType}, #{indexCode}, #{indexName}, #{indexValue},
-            #{indexUnit}, #{thresholdValue}, #{riskLevel}, #{calcDate}, #{calcMethod},
+            #{indexUnit}, #{thresholdValue}, COALESCE(#{compareOp}, 'GT'), #{riskLevel}, #{calcDate}, #{calcMethod},
             #{dataSource}, #{createdBy}
         )
     </insert>
@@ -60,6 +61,9 @@
             </if>
             <if test="thresholdValue != null">
                 threshold_value = #{thresholdValue},
+            </if>
+            <if test="compareOp != null">
+                compare_op = #{compareOp},
             </if>
             <if test="riskLevel != null">
                 risk_level = #{riskLevel},
