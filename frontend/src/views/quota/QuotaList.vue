@@ -6,6 +6,18 @@
         <p class="page-head__desc">核定、占用与释放全行授信额度，实时掌握可用余额</p>
       </div>
       <div class="page-head__actions">
+        <el-dropdown trigger="click" @command="handleFxRecalculate">
+          <el-button :loading="recalculatingFx">
+            <el-icon><Refresh /></el-icon>按最新牌价重算<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="APPROVAL">按批复</el-dropdown-item>
+              <el-dropdown-item command="CUSTOMER">按客户</el-dropdown-item>
+              <el-dropdown-item command="GROUP">按集团</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
         <el-button @click="handleExport"><el-icon><Download /></el-icon>导出</el-button>
         <el-button type="primary" @click="handleCreate"><el-icon><Plus /></el-icon>新建额度</el-button>
       </div>
@@ -66,9 +78,47 @@
         <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="122" align="right">
           <template #default="{ row }">¥{{ formatCurrency(row.availableQuota) }}</template>
         </el-table-column>
-        <el-table-column prop="quotaStatus" :label="$t('message.quota.quotaStatus')" width="84">
+        <el-table-column label="额度构成" min-width="208">
           <template #default="{ row }">
-            <span class="status-tag" :class="'status-' + getStatusTagType(row.quotaStatus)">{{ getStatusLabel(row.quotaStatus) }}</span>
+            <QuotaCompositeBar
+              :total-quota="row.totalQuota"
+              :nominal-limit="row.nominalLimit"
+              :used-quota="row.usedQuota"
+              :exposure-used="row.exposureUsed"
+              :mitigant-deducted="row.mitigantDeducted"
+              :frozen-quota="row.frozenQuota"
+              :available-quota="row.availableQuota"
+              compact
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="三时间轴" min-width="156">
+          <template #default="{ row }">
+            <div class="timeline-tags num">
+              <span class="timeline-tag">提 {{ formatTimelineDate(row.drawdownDeadline || row.withdrawalDeadline) }}</span>
+              <span class="timeline-tag">到 {{ formatTimelineDate(row.latestLoanMaturity || row.maxMaturityDate) }}</span>
+              <span class="timeline-tag">结 {{ formatTimelineDate(row.latestSettlementDate || row.finalSettlementDate || row.expireDate) }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="quotaStatus" :label="$t('message.quota.quotaStatus')" min-width="112">
+          <template #default="{ row }">
+            <div class="status-stack">
+              <span class="status-tag" :class="'status-' + getStatusTagType(row.quotaStatus)">{{ getStatusLabel(row.quotaStatus) }}</span>
+              <div v-if="getLockBuckets(row).length" class="lock-bucket-list">
+                <el-tag
+                  v-for="bucket in getLockBuckets(row)"
+                  :key="bucket"
+                  size="small"
+                  :type="getLockBucketTagType(bucket)"
+                  effect="light"
+                  class="lock-bucket-tag"
+                  :title="bucket"
+                >
+                  {{ getLockBucketLabel(bucket) }}
+                </el-tag>
+              </div>
+            </div>
           </template>
         </el-table-column>
         <el-table-column :label="$t('message.common.operate')" width="168" fixed="right">
@@ -235,6 +285,18 @@
     <!-- 额度详情 -->
     <el-drawer v-model="detailVisible" title="额度详情" size="420px">
       <div v-if="detailRow" class="detail-container">
+        <div class="detail-composite-wrap">
+          <QuotaCompositeBar
+            :total-quota="detailRow.totalQuota"
+            :nominal-limit="detailRow.nominalLimit"
+            :used-quota="detailRow.usedQuota"
+            :exposure-used="detailRow.exposureUsed"
+            :mitigant-deducted="detailRow.mitigantDeducted"
+            :frozen-quota="detailRow.frozenQuota"
+            :available-quota="detailRow.availableQuota"
+            show-legend
+          />
+        </div>
         <div class="detail-item"><span class="detail-label">额度ID</span><span class="detail-value">{{ detailRow.quotaId }}</span></div>
         <div class="detail-item"><span class="detail-label">客户</span><span class="detail-value">{{ detailRow.customerId }}</span></div>
         <div class="detail-item"><span class="detail-label">额度类型</span><span class="detail-value">{{ getQuotaTypeLabel(detailRow.quotaType) }}</span></div>
@@ -247,6 +309,28 @@
         <div class="detail-item"><span class="detail-label">状态</span><span class="detail-value">{{ getStatusLabel(detailRow.quotaStatus) }}</span></div>
         <div class="detail-item"><span class="detail-label">生效日期</span><span class="detail-value">{{ formatDateTime(detailRow.effectiveDate) }}</span></div>
         <div class="detail-item"><span class="detail-label">到期日期</span><span class="detail-value">{{ formatDateTime(detailRow.expireDate) }}</span></div>
+        <div v-if="detailRow.mitigantDeducted !== undefined && detailRow.mitigantDeducted !== null" class="detail-item">
+          <span class="detail-label">低风险缓释抵扣</span>
+          <span class="detail-value num">¥{{ formatCurrency(detailRow.mitigantDeducted) }}</span>
+        </div>
+        <div class="detail-item"><span class="detail-label">提款截止</span><span class="detail-value num">{{ formatTimelineDate(detailRow.drawdownDeadline || detailRow.withdrawalDeadline) }}</span></div>
+        <div class="detail-item"><span class="detail-label">单笔最晚到期</span><span class="detail-value num">{{ formatTimelineDate(detailRow.latestLoanMaturity || detailRow.maxMaturityDate) }}</span></div>
+        <div class="detail-item"><span class="detail-label">最晚结清</span><span class="detail-value num">{{ formatTimelineDate(detailRow.latestSettlementDate || detailRow.finalSettlementDate || detailRow.expireDate) }}</span></div>
+        <div v-if="getLockBuckets(detailRow).length" class="detail-item detail-item--locks">
+          <span class="detail-label">锁桶来源</span>
+          <div class="lock-bucket-list">
+            <el-tag
+              v-for="bucket in getLockBuckets(detailRow)"
+              :key="bucket"
+              size="small"
+              :type="getLockBucketTagType(bucket)"
+              effect="light"
+              class="lock-bucket-tag"
+            >
+              {{ getLockBucketLabel(bucket) }} ({{ bucket }})
+            </el-tag>
+          </div>
+        </div>
       </div>
     </el-drawer>
   </div>
@@ -268,10 +352,12 @@ import {
   enableQuota,
   disableQuota,
   distributeGroupQuota,
-  getQuotaHierarchy
+  getQuotaHierarchy,
+  recalculateFxQuotas
 } from '@/api/quota'
 import { getActiveProductQuotas } from '@/api/productQuota'
 import { exportCsv, formatDateTime } from '@/utils/export'
+import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
 
 const emptyQuotaForm = () => ({
   customerId: '',
@@ -303,8 +389,24 @@ const OPERATION_META = {
   distribute: { title: '集团额度分配', needsAmount: true, tip: '向集团成员子客户分配额度，受单户最高分配比例与成员关系校验管控。' }
 }
 
+const FX_DIMENSION_LABELS = {
+  APPROVAL: '按批复',
+  CUSTOMER: '按客户',
+  GROUP: '按集团'
+}
+
+const LOCK_BUCKET_META = {
+  FX_REVAL_BREACH: { label: '汇率重估突破', type: 'danger' },
+  COLLATERAL_BREACH: { label: '押品跌破阈值', type: 'warning' },
+  EWS_HARD: { label: 'EWS硬预警', type: 'danger' },
+  EWS_SOFT: { label: 'EWS软预警', type: 'warning' },
+  OVERDUE: { label: '逾期锁定', type: 'danger' },
+  MANUAL: { label: '人工锁定', type: 'info' }
+}
+
 export default {
   name: 'QuotaList',
+  components: { QuotaCompositeBar },
   setup() {
     const searchForm = reactive({
       customerId: '',
@@ -316,6 +418,7 @@ export default {
     const loading = ref(false)
     const saving = ref(false)
     const operating = ref(false)
+    const recalculatingFx = ref(false)
 
     const pagination = reactive({
       currentPage: 1,
@@ -609,6 +712,57 @@ export default {
       return option ? option.label : (status || '-')
     }
 
+    const handleFxRecalculate = async (dimension) => {
+      const label = FX_DIMENSION_LABELS[dimension] || dimension
+      recalculatingFx.value = true
+      try {
+        const res = await recalculateFxQuotas(dimension, {
+          customerId: searchForm.customerId || undefined
+        })
+        if (res.ok) {
+          ElMessage.success(`已完成「${label}」牌价重算`)
+          getQuotaListData()
+        } else if (!res.ready) {
+          ElMessage.info(`「${label}」重算入口已就绪，后端牌价重算服务暂未上线`)
+        } else {
+          ElMessage.warning(res.message || `「${label}」重算暂不可用`)
+        }
+      } catch (e) {
+        ElMessage.info(`「${label}」重算服务暂未就绪`)
+      } finally {
+        recalculatingFx.value = false
+      }
+    }
+
+    const formatTimelineDate = (value) => {
+      if (!value) return '—'
+      const str = String(value)
+      const matched = str.match(/^(\d{4}-\d{2}-\d{2})/)
+      return matched ? matched[1] : str
+    }
+
+    const getLockBuckets = (row) => {
+      if (!row) return []
+      const raw = row.lockBuckets || row.lockSources || row.lockReasons || []
+      if (Array.isArray(raw)) {
+        return raw.map(item => String(item || '').trim()).filter(Boolean)
+      }
+      if (typeof raw === 'string') {
+        return raw.split(/[,，;\s]+/).map(item => item.trim()).filter(Boolean)
+      }
+      return []
+    }
+
+    const getLockBucketLabel = (bucket) => {
+      const meta = LOCK_BUCKET_META[bucket]
+      return meta ? meta.label : bucket
+    }
+
+    const getLockBucketTagType = (bucket) => {
+      const meta = LOCK_BUCKET_META[bucket]
+      return meta ? meta.type : 'info'
+    }
+
     const formatCurrency = (value) => {
       const num = Number(value || 0)
       return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -625,6 +779,7 @@ export default {
       loading,
       saving,
       operating,
+      recalculatingFx,
       pagination,
       detailVisible,
       detailRow,
@@ -661,6 +816,11 @@ export default {
       getQuotaLevelLabel,
       getStatusTagType,
       getStatusLabel,
+      handleFxRecalculate,
+      formatTimelineDate,
+      getLockBuckets,
+      getLockBucketLabel,
+      getLockBucketTagType,
       formatCurrency,
       formatDateTime
     }
@@ -713,6 +873,54 @@ export default {
   .pagination-area {
     margin-top: 20px;
     text-align: right;
+  }
+
+  .timeline-tags {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .timeline-tag {
+    display: inline-block;
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--ld-ink-700);
+    white-space: nowrap;
+  }
+
+  .status-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .lock-bucket-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .lock-bucket-tag {
+    font-size: 10.5px;
+    height: 18px;
+    line-height: 16px;
+    padding: 0 6px;
+  }
+
+  .detail-composite-wrap {
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    border: 1px solid var(--ft-border);
+    background: var(--ft-surface-subtle);
+  }
+
+  .detail-item--locks {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
   }
 
   .detail-container {
