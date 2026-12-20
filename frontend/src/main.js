@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
+import { initTheme } from './utils/theme'
 import App from './App.vue'
 import router from './router'
 import store from './store'
@@ -7,7 +8,10 @@ import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
 import './styles/index.scss'
 import './styles/design-tokens.css'
+import './styles/theme.css'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
+
+initTheme()
 
 const app = createApp(App)
 for (const [key, component] of Object.entries(ElementPlusIconsVue)) {

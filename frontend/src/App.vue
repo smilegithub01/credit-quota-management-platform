@@ -4,7 +4,7 @@
       <!-- 登录页：裸页，不带导航 -->
       <router-view v-if="isLoginPage" />
 
-      <!-- 业务页：现代浅色顶栏 + 轻盈白底侧栏 + 内容区 -->
+      <!-- 业务页：双主题顶栏 + 侧栏 + 内容区 -->
       <el-container v-else class="layout">
         <!-- 桌面侧栏 -->
         <el-aside v-if="!isMobile" :width="collapsed ? '68px' : '228px'" class="sidebar">
@@ -23,8 +23,6 @@
             :collapse="collapsed"
             :collapse-transition="false"
             background-color="transparent"
-            text-color="#475569"
-            active-text-color="#2563EB"
             router
           >
             <div class="menu-section" v-if="!collapsed"><span>业务办理</span></div>
@@ -119,8 +117,7 @@
             <span class="logo-mark"><el-icon><DataLine /></el-icon></span>
             <span class="logo-text"><b>{{ isLedgerScope ? '额度管控' : '信贷额度 AI 工作台' }}</b><small>CREDIT QUOTA WORKBENCH</small></span>
           </div>
-          <el-menu :default-active="activeMenu" background-color="transparent" text-color="#475569"
-            active-text-color="#2563EB" router @select="drawerVisible = false">
+          <el-menu :default-active="activeMenu" background-color="transparent" router @select="drawerVisible = false">
             <el-menu-item index="/dashboard"><el-icon><Odometer /></el-icon><template #title>工作台</template></el-menu-item>
             <el-menu-item index="/preflight"><el-icon><Aim /></el-icon><template #title>业务前预检试算</template></el-menu-item>
             <el-menu-item index="/quota"><el-icon><Coin /></el-icon><template #title>额度管理</template></el-menu-item>
@@ -193,6 +190,23 @@
                 <span>快速指令</span>
                 <kbd class="kbd-hint">⌘K</kbd>
               </button>
+              <el-tooltip
+                :content="isDark ? '切换为浅色账本模式' : '切换为深色 AI 指挥舱'"
+                placement="bottom"
+              >
+                <button
+                  type="button"
+                  class="theme-toggle"
+                  :class="{ 'is-dark': isDark }"
+                  @click="onToggleTheme"
+                  :aria-label="isDark ? '切换为浅色账本' : '切换为深色指挥舱'"
+                >
+                  <el-icon><Sunny v-if="isDark" /><Moon v-else /></el-icon>
+                  <span v-if="!isMobile" class="theme-toggle-label">
+                    {{ isDark ? '深色指挥舱' : '浅色账本' }}
+                  </span>
+                </button>
+              </el-tooltip>
               <el-tooltip v-if="!isLedgerScope" content="UQMS 智能协驾" placement="bottom">
                 <button
                   type="button"
@@ -264,6 +278,7 @@ import CommandPalette from '@/components/CommandPalette.vue'
 import AiCopilotDrawer from '@/components/AiCopilotDrawer.vue'
 import { aiContext } from '@/utils/aiContext'
 import { isLedgerScope, isSimEnabled } from '@/utils/navScope'
+import { currentTheme, toggleTheme } from '@/utils/theme'
 
 const TITLES = {
   '/dashboard': '工作台',
@@ -329,6 +344,11 @@ export default {
     const activeRoleView = ref('handler')
     const cmdOpen = ref(false)
     let mediaQuery = null
+
+    const isDark = computed(() => currentTheme.value === 'dark')
+    const onToggleTheme = () => {
+      toggleTheme()
+    }
 
     const roleViews = computed(() => {
       const base = [
@@ -459,24 +479,26 @@ export default {
       cmdOpen,
       aiContext,
       isLedgerScope,
-      isSimEnabled
+      isSimEnabled,
+      isDark,
+      onToggleTheme
     }
   }
 }
 </script>
 
 <style lang="scss" scoped>
-#app { height: 100vh; color: #0f172a; }
-.layout { height: 100vh; background: #f5f7fa; }
+#app { height: 100vh; color: var(--text); background: var(--bg); }
+.layout { height: 100vh; background: var(--bg); }
 
-/* ── 轻盈白底侧栏 ─────────────────────────────────────────── */
+/* ── 侧栏（随双主题变量切换） ──────────────────────────────── */
 .sidebar {
-  background: #ffffff;
-  border-right: 1px solid #e2e8f0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: width 180ms ease;
+  transition: width 180ms ease, background-color 160ms ease, border-color 160ms ease;
 
   :deep(.el-menu) {
     border-right: none;
@@ -493,26 +515,26 @@ export default {
     border-radius: 8px;
     font-size: 13.5px;
     font-weight: 500;
-    color: #475569;
+    color: var(--text-regular);
     position: relative;
 
     .el-icon {
       font-size: 16px;
       margin-right: 10px;
-      color: #64748b;
+      color: var(--muted);
     }
 
     &:hover {
-      background: #f8fafc !important;
-      color: #0f172a !important;
-      .el-icon { color: #334155; }
+      background: var(--surface-hover) !important;
+      color: var(--text) !important;
+      .el-icon { color: var(--text); }
     }
 
     &.is-active {
-      background: #eff6ff !important;
-      color: #2563eb !important;
+      background: var(--active-bg) !important;
+      color: var(--exposure-solid) !important;
       font-weight: 600;
-      .el-icon { color: #2563eb; }
+      .el-icon { color: var(--exposure-solid); }
     }
   }
 }
@@ -524,7 +546,7 @@ export default {
   align-items: center;
   gap: 10px;
   padding: 0 16px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--border);
   cursor: pointer;
   white-space: nowrap;
 
@@ -538,13 +560,13 @@ export default {
     width: 30px;
     height: 30px;
     border-radius: 8px;
-    background: #2563eb;
-    color: #ffffff;
+    background: var(--exposure);
+    color: var(--on-solid);
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 16px;
-    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+    box-shadow: var(--shadow-sm);
   }
 
   .logo-text {
@@ -555,14 +577,15 @@ export default {
   .logo-text b {
     font-size: 14px;
     font-weight: 700;
-    color: #0f172a;
+    color: var(--text);
     letter-spacing: -0.01em;
   }
   .logo-text small {
     font-size: 8.5px;
     letter-spacing: 0.9px;
-    color: #94a3b8;
+    color: var(--muted);
     margin-top: 2px;
+    font-family: var(--font-mono);
   }
 }
 
@@ -570,7 +593,7 @@ export default {
   padding: 14px 10px 4px;
   font-size: 11px;
   letter-spacing: 0.4px;
-  color: #94a3b8;
+  color: var(--muted);
   font-weight: 600;
 }
 
@@ -583,15 +606,15 @@ export default {
   padding: 0 5px;
   margin-left: auto;
   border-radius: 999px;
-  background: #eff6ff;
-  color: #2563eb;
+  background: var(--active-bg);
+  color: var(--exposure-solid);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 
   &--danger {
-    background: #fef2f2;
-    color: #dc2626;
+    background: var(--danger-bg);
+    color: var(--danger);
   }
 }
 
@@ -602,10 +625,10 @@ export default {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #2563eb;
-  border: 1.5px solid #ffffff;
+  background: var(--exposure-solid);
+  border: 1.5px solid var(--surface);
 
-  &--danger { background: #dc2626; }
+  &--danger { background: var(--danger); }
 }
 
 .sidebar-foot {
@@ -615,22 +638,26 @@ export default {
   align-items: center;
   gap: 7px;
   padding: 0 16px;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid var(--border);
   font-size: 11.5px;
-  color: #64748b;
+  color: var(--muted);
 
   .status-dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #10b981;
-    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+    background: var(--status-ok);
+    box-shadow: 0 0 0 3px var(--status-ok-ring);
   }
-  .version { margin-left: auto; color: #94a3b8; }
+  .version {
+    margin-left: auto;
+    color: var(--muted);
+    font-family: var(--font-mono);
+  }
 }
 
 :deep(.mobile-drawer) {
-  .el-drawer__body { padding: 0; background: #ffffff; }
+  .el-drawer__body { padding: 0; background: var(--surface); }
   .el-menu { border-right: none; padding: 8px 10px; background: transparent; }
   .el-menu-item {
     height: 42px;
@@ -638,7 +665,9 @@ export default {
     margin: 2px 0;
     border-radius: 8px;
     font-size: 14px;
-    &.is-active { background: #eff6ff !important; color: #2563eb !important; font-weight: 600; }
+    color: var(--text-regular);
+    &:hover { background: var(--surface-hover) !important; color: var(--text) !important; }
+    &.is-active { background: var(--active-bg) !important; color: var(--exposure-solid) !important; font-weight: 600; }
   }
 }
 
@@ -647,13 +676,14 @@ export default {
 
 .topbar {
   height: 56px !important;
-  background: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 0 20px;
+  transition: background-color 160ms ease, border-color 160ms ease;
 
   .topbar-left,
   .topbar-right {
@@ -666,7 +696,7 @@ export default {
   .topbar-divider {
     width: 1px;
     height: 18px;
-    background: #e2e8f0;
+    background: var(--border);
   }
 }
 
@@ -680,13 +710,56 @@ export default {
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: #64748b;
+  color: var(--muted);
   font-size: 17px;
   cursor: pointer;
   transition: background 140ms ease, color 140ms ease;
 
-  &:hover { background: #f1f5f9; color: #0f172a; }
-  &:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+  &:hover { background: var(--surface-hover); color: var(--text); }
+  &:focus-visible { outline: 2px solid var(--exposure-solid); outline-offset: 2px; }
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--text-regular);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+
+  .el-icon {
+    font-size: 14px;
+    color: var(--warn);
+  }
+
+  &:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+
+  &.is-dark {
+    border-color: var(--ai-border);
+    background: var(--ai-bg);
+    color: var(--text);
+
+    .el-icon {
+      color: var(--ai);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--exposure-solid);
+    outline-offset: 2px;
+  }
 }
 
 .notify-badge {
@@ -697,13 +770,13 @@ export default {
   height: 15px;
   padding: 0 4px;
   border-radius: 999px;
-  background: #dc2626;
-  color: #ffffff;
+  background: var(--danger);
+  color: var(--on-solid);
   font-size: 9.5px;
   font-weight: 700;
   line-height: 15px;
   text-align: center;
-  border: 1.5px solid #ffffff;
+  border: 1.5px solid var(--surface);
   font-variant-numeric: tabular-nums;
 }
 
@@ -713,16 +786,17 @@ export default {
   gap: 6px;
   font-size: 13px;
   white-space: nowrap;
-  .crumbs-root { color: #64748b; }
-  .crumbs-sep { color: #cbd5e1; }
-  .crumbs-current { color: #0f172a; font-weight: 600; }
+  .crumbs-root { color: var(--muted); }
+  .crumbs-sep { color: var(--border-strong); }
+  .crumbs-current { color: var(--text); font-weight: 600; }
 }
 
 /* 岗位视角切换胶囊 */
 .role-switcher {
   display: inline-flex;
   align-items: center;
-  background: #f1f5f9;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
   padding: 3px;
   border-radius: 8px;
   gap: 2px;
@@ -732,7 +806,7 @@ export default {
 .role-pill {
   border: none;
   background: transparent;
-  color: #475569;
+  color: var(--muted);
   font-size: 12.5px;
   font-weight: 500;
   padding: 5px 12px;
@@ -741,12 +815,12 @@ export default {
   transition: all 140ms ease;
   white-space: nowrap;
 
-  &:hover { color: #0f172a; }
+  &:hover { color: var(--text); }
   &.is-active {
-    background: #2563eb;
-    color: #ffffff;
+    background: var(--exposure);
+    color: var(--on-solid);
     font-weight: 600;
-    box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25);
+    box-shadow: var(--shadow-sm);
   }
 }
 
@@ -757,35 +831,35 @@ export default {
   height: 32px;
   padding: 0 12px;
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-  color: #64748b;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--muted);
   font-size: 12.5px;
   cursor: pointer;
   transition: all 140ms ease;
   white-space: nowrap;
 
   &:hover {
-    border-color: #cbd5e1;
-    background: #ffffff;
-    color: #334155;
+    border-color: var(--border-strong);
+    background: var(--surface-hover);
+    color: var(--text);
   }
 }
 
 .kbd-hint {
   font-size: 11px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: #94a3b8;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  font-family: var(--font-mono);
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 4px;
   padding: 0 5px;
   line-height: 18px;
 }
 
 .copilot-toggle.is-active {
-  background: #eff6ff;
-  color: #2563eb;
+  background: var(--ai-bg);
+  color: var(--ai);
 }
 
 .user-chip {
@@ -798,34 +872,36 @@ export default {
   transition: background 140ms ease;
   white-space: nowrap;
 
-  &:hover { background: #f1f5f9; }
+  &:hover { background: var(--surface-hover); }
   .user-avatar {
-    background: #eff6ff;
-    color: #2563eb;
+    background: var(--active-bg);
+    color: var(--exposure-solid);
     font-size: 12.5px;
     font-weight: 700;
-    border: 1px solid #bfdbfe;
+    border: 1px solid var(--active-border);
   }
   .user-single-line {
     font-size: 13px;
     font-weight: 600;
-    color: #0f172a;
+    color: var(--text);
   }
   .user-caret {
     font-size: 11px;
-    color: #94a3b8;
+    color: var(--muted);
   }
 }
 
 .content {
-  background: #f5f7fa;
+  background: var(--bg);
   padding: 20px 24px 28px;
   overflow-y: auto;
+  transition: background-color 160ms ease;
 }
 
 @media (max-width: 767px) {
   .topbar { padding: 0 12px; }
   .crumbs { display: none; }
+  .theme-toggle { padding: 0 8px; }
   .content { padding: 14px 12px 24px; }
 }
 </style>
