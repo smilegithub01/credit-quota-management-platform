@@ -20,4 +20,6 @@ public class QuotaRequestDTO {
     private String businessType;
     /** 调用方标识，写入流水 created_by；演示数据固定传 DEMO 便于整批回滚 */
     private String createdBy;
+    /** 数据域（STORY / SIM），为空默认 STORY */
+    private String realm;
 }

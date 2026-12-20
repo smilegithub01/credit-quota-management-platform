@@ -72,4 +72,7 @@ public class CreditQuota {
     // 1.5 并发 / 版本
     private Long lastEventVersion;               // 最新入站事件版本号
     private Integer version;                     // 乐观锁版本号
+
+    // Stage A-2: 数据域隔离（STORY / SIM；V003 回填前为空时由 QuotaResolver 按 DEMO_ 前缀兜底推断）
+    private String dataRealm;
 }

@@ -1,5 +1,6 @@
 package com.bank.creditquota.service;
 
+import com.bank.creditquota.common.BusinessException;
 import com.bank.creditquota.common.UqmsErrorCode;
 import com.bank.creditquota.dto.PreflightCheckRequestDTO;
 import com.bank.creditquota.dto.PreflightCheckResponseDTO;
@@ -13,7 +14,9 @@ import com.bank.creditquota.entity.CreditQuota;
 import com.bank.creditquota.entity.CustomerInfo;
 import com.bank.creditquota.entity.PrecheckSnapshot;
 import com.bank.creditquota.entity.QuotaUsageDetail;
+import com.bank.creditquota.enums.DataRealm;
 import com.bank.creditquota.enums.ExposureBasisMode;
+import com.bank.creditquota.enums.QuotaOpMode;
 import com.bank.creditquota.mapper.CreditNodeLockMapper;
 import com.bank.creditquota.mapper.CreditQuotaMapper;
 import com.bank.creditquota.mapper.CustomerInfoMapper;
@@ -24,6 +27,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -88,6 +92,12 @@ public class PreflightCheckService {
     @Autowired(required = false)
     private ObjectMapper objectMapper;
 
+    @Autowired(required = false)
+    private QuotaResolver quotaResolver;
+
+    @Value("${uqms.sim.enabled:false}")
+    private boolean simEnabled = false;
+
     public PreflightCheckResponseDTO check(PreflightCheckRequestDTO request) {
         PreflightCheckResponseDTO resp = new PreflightCheckResponseDTO();
         resp.setCheckedAt(LocalDateTime.now());
@@ -131,8 +141,23 @@ public class PreflightCheckService {
         resp.setCustomerId(request.getCustomerId());
         resp.setProductType(request.getProductType());
 
-        // 1. 定位目标额度（只读查询）
-        CreditQuota target = resolveTargetQuota(request);
+        // 1. 定位目标额度（只读查询，统一走 QuotaResolver）
+        CreditQuota target;
+        try {
+            target = resolveTargetQuota(request, action);
+        } catch (BusinessException be) {
+            String errCode = extractUqmsCode(be.getMessage(), UqmsErrorCode.B002.getCode());
+            addRule(resp, "QUOTA_EXIST", "目标额度定位", "未命中或数据校验失败", "额度台账 (t_credit_quota)",
+                    "阻断", STATUS_BLOCK, errCode, be.getMessage());
+            addSuggestion(resp, "STATUS", "核对客户、产品、数据域或指定 quotaId",
+                    UqmsErrorCode.B003.getCode().equals(errCode)
+                            ? "存在多条同级候选或数据域异常，请明确指定 quotaId 或核查祖先链。"
+                            : "请检查客户编号、额度ID、数据域与产品类型是否匹配，或在“额度管理”中先行创建对应授信额度。",
+                    null, null, null, null);
+            finalizeVerdict(resp);
+            persistSnapshotSafely(request, resp);
+            return resp;
+        }
         if (target == null) {
             addRule(resp, "QUOTA_EXIST", "目标额度定位", "未找到匹配记录", "额度台账 (t_credit_quota)",
                     "无法试算", STATUS_BLOCK, UqmsErrorCode.B002.getCode(),
@@ -752,27 +777,49 @@ public class PreflightCheckService {
                 .findFirst();
     }
 
-    private CreditQuota resolveTargetQuota(PreflightCheckRequestDTO request) {
-        if (request.getQuotaId() != null) {
-            CreditQuota byId = creditQuotaMapper.selectById(request.getQuotaId());
-            if (byId != null) {
-                return byId;
-            }
+    private CreditQuota resolveTargetQuota(PreflightCheckRequestDTO request, String action) {
+        QuotaOpMode opMode = resolveOpMode(action);
+        DataRealm realm = DataRealm.fromStringOrDefault(request.getRealm());
+        String currency = (request.getOrigCurrency() != null && !request.getOrigCurrency().isBlank())
+                ? request.getOrigCurrency() : null;
+        return getQuotaResolver().resolve(
+                opMode, realm, request.getQuotaId(),
+                request.getCustomerId(), request.getProductType(), currency);
+    }
+
+    private QuotaResolver getQuotaResolver() {
+        if (quotaResolver != null) {
+            return quotaResolver;
         }
-        if (request.getCustomerId() != null && !request.getCustomerId().isBlank()) {
-            if (request.getProductType() != null && !request.getProductType().isBlank()) {
-                CreditQuota match = creditQuotaMapper.selectByCustomerIdAndQuotaType(
-                        request.getCustomerId().trim(), request.getProductType().trim());
-                if (match != null) {
-                    return match;
-                }
-            }
-            List<CreditQuota> list = creditQuotaMapper.selectByCustomerId(request.getCustomerId().trim());
-            if (list != null && !list.isEmpty()) {
-                return list.get(0);
-            }
+        return new QuotaResolver(creditQuotaMapper, customerInfoMapper, simEnabled);
+    }
+
+    private QuotaOpMode resolveOpMode(String action) {
+        if (action == null) {
+            return QuotaOpMode.NEW_OCCUPY;
         }
-        return null;
+        return switch (action.toUpperCase()) {
+            case "RELEASE", "REPAY", "MARGIN_SETTLE" -> QuotaOpMode.RISK_REDUCE;
+            case "PASSIVE_BOOK", "PAD_CONVERSION", "INTEREST_CAPITALIZATION", "JUDICIAL" -> QuotaOpMode.PASSIVE_BOOK;
+            case "QUERY" -> QuotaOpMode.QUERY;
+            default -> QuotaOpMode.NEW_OCCUPY;
+        };
+    }
+
+    private String extractUqmsCode(String message, String fallback) {
+        if (message == null) {
+            return fallback;
+        }
+        if (message.contains(UqmsErrorCode.B003.getCode())) {
+            return UqmsErrorCode.B003.getCode();
+        }
+        if (message.contains(UqmsErrorCode.B002.getCode())) {
+            return UqmsErrorCode.B002.getCode();
+        }
+        if (message.contains(UqmsErrorCode.B001.getCode())) {
+            return UqmsErrorCode.B001.getCode();
+        }
+        return fallback;
     }
 
     private List<CreditQuota> collectAncestors(CreditQuota quota) {
