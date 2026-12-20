@@ -25,7 +25,7 @@
           </template>
         </el-dropdown>
         <el-button @click="handleExport"><el-icon><Download /></el-icon>导出</el-button>
-        <el-button type="primary" @click="handleCreate"><el-icon><Plus /></el-icon>新建额度</el-button>
+        <el-button v-if="canMutateQuota" type="primary" @click="handleCreate"><el-icon><Plus /></el-icon>新建额度</el-button>
       </div>
     </div>
     <div class="search-area">
@@ -139,7 +139,7 @@
           <template #default="{ row }">
             <div class="action-cell">
               <el-button link type="primary" size="small" @click="handleView(row)">{{ $t('message.common.view') }}</el-button>
-              <el-button link type="primary" size="small" @click="handleEdit(row)">{{ $t('message.common.edit') }}</el-button>
+              <el-button v-if="canMutateQuota" link type="primary" size="small" @click="handleEdit(row)">{{ $t('message.common.edit') }}</el-button>
               <el-dropdown @command="(cmd) => handleOperate(row, cmd)">
                 <el-button link type="primary" size="small">
                   更多<el-icon><ArrowDown /></el-icon>
@@ -147,15 +147,15 @@
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item command="hierarchy">查看层级树</el-dropdown-item>
-                  <el-dropdown-item v-if="row.quotaLevel === 'GROUP'" command="distribute">集团额度分配</el-dropdown-item>
-                  <el-dropdown-item command="adjust">{{ $t('message.quota.quotaAdjustment') }}</el-dropdown-item>
-                  <el-dropdown-item command="occupy">{{ $t('message.quota.occupy') }}</el-dropdown-item>
-                  <el-dropdown-item command="release">{{ $t('message.quota.release') }}</el-dropdown-item>
-                  <el-dropdown-item command="freeze">{{ $t('message.quota.freeze') }}</el-dropdown-item>
-                  <el-dropdown-item command="unfreeze">{{ $t('message.quota.unfreeze') }}</el-dropdown-item>
-                  <el-dropdown-item command="enable">{{ $t('message.quota.enable') }}</el-dropdown-item>
-                  <el-dropdown-item command="disable">{{ $t('message.quota.disable') }}</el-dropdown-item>
-                  <el-dropdown-item command="delete" divided>{{ $t('message.common.delete') }}</el-dropdown-item>
+                  <el-dropdown-item v-if="canMutateQuota && row.quotaLevel === 'GROUP'" command="distribute">集团额度分配</el-dropdown-item>
+                  <el-dropdown-item v-if="canMutateQuota" command="adjust">{{ $t('message.quota.quotaAdjustment') }}</el-dropdown-item>
+                  <el-dropdown-item v-if="canMutateQuota" command="occupy">{{ $t('message.quota.occupy') }}</el-dropdown-item>
+                  <el-dropdown-item v-if="canMutateQuota" command="release">{{ $t('message.quota.release') }}</el-dropdown-item>
+                  <el-dropdown-item v-if="canMutateQuota" command="freeze">{{ $t('message.quota.freeze') }}</el-dropdown-item>
+                  <el-dropdown-item v-if="canMutateQuota" command="unfreeze">{{ $t('message.quota.unfreeze') }}</el-dropdown-item>
+                  <el-dropdown-item v-if="canMutateQuota" command="enable">{{ $t('message.quota.enable') }}</el-dropdown-item>
+                  <el-dropdown-item v-if="canMutateQuota" command="disable">{{ $t('message.quota.disable') }}</el-dropdown-item>
+                  <el-dropdown-item v-if="canMutateQuota" command="delete" divided>{{ $t('message.common.delete') }}</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
               </el-dropdown>
@@ -392,6 +392,7 @@ import {
 import { getActiveProductQuotas } from '@/api/productQuota'
 import { exportCsv, formatDateTime } from '@/utils/export'
 import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
+import { canMutateQuota } from '@/utils/roleView'
 
 const emptyQuotaForm = () => ({
   customerId: '',
@@ -845,6 +846,7 @@ export default {
     return {
       showDemoData,
       searchForm,
+      canMutateQuota,
       quotaList,
       loading,
       saving,
