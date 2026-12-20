@@ -207,7 +207,7 @@
                   </span>
                 </button>
               </el-tooltip>
-              <el-tooltip v-if="!isLedgerScope" content="UQMS 智能协驾" placement="bottom">
+              <el-tooltip content="UQMS 智能协驾" placement="bottom">
                 <button
                   type="button"
                   class="icon-btn copilot-toggle"
@@ -256,7 +256,6 @@
         </el-container>
 
         <AiCopilotDrawer
-          v-if="!isLedgerScope"
           v-model="aiContext.copilotOpen"
           :active-role-view="activeRoleView"
           :is-mobile="isMobile"

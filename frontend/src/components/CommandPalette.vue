@@ -9,7 +9,7 @@
             v-model="query"
             type="text"
             class="cmd-input"
-            :placeholder="isLedgerScope ? '输入页面名称或业务假设（如：华东建设拟投放 5000万 流动资金）…' : '输入页面、业务假设（如：华东建设拟投放 5000万 流动资金）或向 AI 提问…'"
+            placeholder="输入页面、业务假设（如：华东建设拟投放 5000万 流动资金）或向 AI 提问…"
             @keydown.down.prevent="moveSelection(1)"
             @keydown.up.prevent="moveSelection(-1)"
             @keydown.enter.prevent="executeSelected"
@@ -33,7 +33,7 @@
 
         <div class="cmd-list">
           <div v-if="filteredItems.length === 0" class="cmd-empty">
-            {{ isLedgerScope ? '未找到匹配命令，试试输入“华东建设拟投放 5000万 流动资金”' : '未找到匹配命令，按回车可直接发送给 AI 协驾分析' }}
+            未找到匹配命令，按回车可直接发送给 AI 协驾分析
           </div>
           <button
             v-for="(item, idx) in filteredItems"
@@ -183,13 +183,11 @@ export default {
 
     const baseCommands = computed(() => {
       const list = []
-      if (!isLedgerScope) {
-        list.push(
-          { id: 'ai-preflight-explain', group: 'AI 协驾（无副作用）', label: '解释最近一次预检结果与卡点', hint: 'Copilot', icon: 'MagicStick', action: () => openCopilotWithPrompt('解释最近一次预检结果') },
-          { id: 'ai-summary', group: 'AI 协驾（无副作用）', label: '总结当前全行额度态势与待办', hint: '实时接口', icon: 'MagicStick', action: () => openCopilotWithPrompt('总结当前全行额度态势') },
-          { id: 'ai-rules', group: 'AI 协驾（无副作用）', label: '说明预检规则口径与锁保护机制', hint: '规则库', icon: 'InfoFilled', action: () => openCopilotWithPrompt('说明预检规则口径') }
-        )
-      }
+      list.push(
+        { id: 'ai-preflight-explain', group: 'AI 协驾（无副作用）', label: '解释最近一次预检结果与卡点', hint: 'Copilot', icon: 'MagicStick', action: () => openCopilotWithPrompt('解释最近一次预检结果') },
+        { id: 'ai-summary', group: 'AI 协驾（无副作用）', label: '总结当前全行额度态势与待办', hint: '实时接口', icon: 'MagicStick', action: () => openCopilotWithPrompt('总结当前全行额度态势') },
+        { id: 'ai-rules', group: 'AI 协驾（无副作用）', label: '说明预检规则口径与锁保护机制', hint: '规则库', icon: 'InfoFilled', action: () => openCopilotWithPrompt('说明预检规则口径') }
+      )
       list.push(
         { id: 'go-preflight', group: '核心工作台', label: '业务前预检试算（Dry-run）', hint: '/preflight', icon: 'Aim', action: () => router.push('/preflight') },
         { id: 'go-dashboard', group: '核心工作台', label: '工作台总览', hint: '/dashboard', icon: 'Odometer', action: () => router.push('/dashboard') },
@@ -268,7 +266,6 @@ export default {
       if (semanticItems.length > 0 || matches.length > 0) {
         return [...semanticItems, ...matches]
       }
-      if (isLedgerScope) return []
       return [
         {
           id: 'ask-copilot-fallback',
@@ -316,7 +313,7 @@ export default {
       const item = filteredItems.value[selectedIndex.value]
       if (item) {
         runItem(item)
-      } else if (!isLedgerScope && query.value.trim()) {
+      } else if (query.value.trim()) {
         const text = query.value.trim()
         close()
         openCopilotWithPrompt(text)

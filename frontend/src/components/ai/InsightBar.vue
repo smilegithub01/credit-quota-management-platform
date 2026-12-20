@@ -23,7 +23,7 @@
           </span>
         </div>
         <div class="ib-head-actions">
-          <el-button size="small" link @click="locateWarning">定位预警</el-button>
+          <el-button size="small" link @click="locateWarning">{{ isLedgerScope ? '查看台账' : '定位预警' }}</el-button>
           <el-button size="small" type="primary" link @click="askAi">让 AI 解读</el-button>
           <button
             type="button"
@@ -107,6 +107,7 @@ import SourceBadge from './SourceBadge.vue'
 import RichAiText from './RichAiText.vue'
 import { getAiInsights } from '@/api/ai'
 import { openCopilotWithPrompt } from '@/utils/aiContext'
+import { isLedgerScope } from '@/utils/navScope'
 
 const STORAGE_KEY = 'uqms.insightBar.collapsed'
 
@@ -185,28 +186,38 @@ export default {
       }
     }
 
+    const safeRoute = (rawPath) => {
+      const path = String(rawPath || '')
+      if (isLedgerScope && (path.startsWith('/risk') || path.startsWith('/postloan'))) {
+        return props.customerId
+          ? `/quota?customerId=${encodeURIComponent(props.customerId)}`
+          : '/quota'
+      }
+      return path
+    }
+
     const locateWarning = () => {
-      const path = props.customerId
+      const raw = props.customerId
         ? `/risk/warning?customerId=${encodeURIComponent(props.customerId)}`
         : '/risk/warning'
-      router.push(path).catch(() => {})
+      router.push(safeRoute(raw)).catch(() => {})
     }
 
     const navigateAction = (item) => {
       if (item && item.actionPath) {
-        router.push(item.actionPath).catch(() => {})
+        router.push(safeRoute(item.actionPath)).catch(() => {})
         return
       }
       locateWarning()
     }
 
     const triggerPrimaryAction = (item) => {
-      if (item && item.actionPath && !item.suggestedPrompt) {
-        router.push(item.actionPath).catch(() => {})
-        return
-      }
       if (item && item.suggestedPrompt) {
         openCopilotWithPrompt(item.suggestedPrompt)
+        return
+      }
+      if (item && item.actionPath) {
+        router.push(safeRoute(item.actionPath)).catch(() => {})
         return
       }
       locateWarning()
@@ -244,7 +255,8 @@ export default {
       locateWarning,
       navigateAction,
       triggerPrimaryAction,
-      askAi
+      askAi,
+      isLedgerScope
     }
   }
 }
