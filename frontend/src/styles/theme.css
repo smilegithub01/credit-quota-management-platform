@@ -263,13 +263,18 @@ html[data-theme="dark"] .el-tabs {
   color: var(--text);
 }
 
+html[data-theme="dark"] .el-card__header,
 html[data-theme="dark"] .panel__head {
   background: var(--surface) !important;
+  background-color: var(--surface) !important;
   border-bottom-color: var(--border) !important;
+  color: var(--text) !important;
 }
 
 html[data-theme="dark"] .panel__title,
 html[data-theme="dark"] .page-head__title,
+html[data-theme="dark"] .dashboard .page-head__title,
+html[data-theme="dark"] .quota-list-container .page-head__title,
 html[data-theme="dark"] .detail-title {
   color: var(--text) !important;
 }
@@ -301,7 +306,12 @@ html[data-theme="dark"] .el-table__inner-wrapper {
   background-color: var(--surface);
 }
 
+html[data-theme="dark"] .el-table thead,
+html[data-theme="dark"] .el-table thead tr,
+html[data-theme="dark"] .el-table__header-wrapper th,
+html[data-theme="dark"] .el-table__fixed-header-wrapper th,
 html[data-theme="dark"] .el-table th.el-table__cell {
+  background: var(--surface-sunken) !important;
   background-color: var(--surface-sunken) !important;
   color: var(--text-subtle) !important;
   border-bottom-color: var(--border) !important;
