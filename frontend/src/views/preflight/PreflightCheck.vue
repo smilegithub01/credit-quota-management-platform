@@ -1026,7 +1026,7 @@ export default {
   border-radius: 999px;
   background: rgba(29, 78, 216, 0.10);
   border: 1px solid rgba(29, 78, 216, 0.28);
-  color: var(--exposure, #1D4ED8);
+  color: var(--exposure-solid, #1D4ED8);
   font-size: 12px;
   font-weight: 600;
 }
@@ -1079,7 +1079,7 @@ export default {
 }
 
 .card-icon {
-  color: var(--exposure, #1D4ED8);
+  color: var(--exposure-solid, #1D4ED8);
   font-size: 16px;
 }
 
@@ -1123,7 +1123,7 @@ export default {
 }
 
 .wan-hint {
-  color: var(--exposure, #1D4ED8);
+  color: var(--exposure-solid, #1D4ED8);
   font-weight: 500;
 }
 
@@ -1134,7 +1134,7 @@ export default {
   gap: 12px;
 }
 .opt-code { color: var(--muted, #5A6577); font-size: 11.5px; }
-.opt-on { color: var(--mitigation, #0F766E); font-size: 11.5px; }
+.opt-on { color: var(--mitigation-solid, #0F766E); font-size: 11.5px; }
 .opt-off { color: var(--danger, #DC2626); font-size: 11.5px; }
 
 .amount-input :deep(input) {
@@ -1200,8 +1200,8 @@ export default {
   flex: 1;
   min-width: 0;
   font-weight: 600;
-  background: var(--exposure, #1D4ED8);
-  border-color: var(--exposure, #1D4ED8);
+  background: var(--exposure-solid, #1D4ED8);
+  border-color: var(--exposure-solid, #1D4ED8);
 }
 
 .btn-reset {
@@ -1228,7 +1228,7 @@ export default {
   height: 56px;
   border-radius: 16px;
   background: rgba(29, 78, 216, 0.10);
-  color: var(--exposure, #1D4ED8);
+  color: var(--exposure-solid, #1D4ED8);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1306,7 +1306,7 @@ export default {
 
 .verdict--block .verdict-icon-box { color: var(--danger, #DC2626); }
 .verdict--warn .verdict-icon-box { color: var(--warn, #D97706); }
-.verdict--pass .verdict-icon-box { color: var(--mitigation, #0F766E); }
+.verdict--pass .verdict-icon-box { color: var(--mitigation-solid, #0F766E); }
 
 .verdict-content {
   flex: 1;
@@ -1325,7 +1325,7 @@ export default {
 
 .verdict--block .verdict-pill { background: rgba(220, 38, 38, 0.16); color: var(--danger, #DC2626); }
 .verdict--warn .verdict-pill { background: rgba(217, 119, 6, 0.16); color: var(--warn, #D97706); }
-.verdict--pass .verdict-pill { background: rgba(15, 118, 110, 0.16); color: var(--mitigation, #0F766E); }
+.verdict--pass .verdict-pill { background: rgba(15, 118, 110, 0.16); color: var(--mitigation-solid, #0F766E); }
 
 .verdict-headline {
   font-size: 14.5px;
@@ -1353,7 +1353,7 @@ export default {
   padding: 0;
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--exposure, #1D4ED8);
+  color: var(--exposure-solid, #1D4ED8);
   cursor: pointer;
 }
 
@@ -1383,7 +1383,7 @@ export default {
 }
 
 .max-pass-chip b {
-  color: var(--exposure, #1D4ED8);
+  color: var(--exposure-solid, #1D4ED8);
   margin-left: 2px;
 }
 
@@ -1466,7 +1466,7 @@ export default {
   background: currentColor;
 }
 
-.pill--pass { background: rgba(15, 118, 110, 0.12); color: var(--mitigation, #0F766E); }
+.pill--pass { background: rgba(15, 118, 110, 0.12); color: var(--mitigation-solid, #0F766E); }
 .pill--warn { background: rgba(217, 119, 6, 0.12); color: var(--warn, #D97706); }
 .pill--block { background: rgba(220, 38, 38, 0.12); color: var(--danger, #DC2626); }
 
@@ -1539,7 +1539,7 @@ export default {
   color: var(--text, #0B1221);
 }
 
-.tnode--pass .tnode-icon { color: var(--mitigation, #0F766E); }
+.tnode--pass .tnode-icon { color: var(--mitigation-solid, #0F766E); }
 .tnode--warn .tnode-icon { color: var(--warn, #D97706); }
 .tnode--block .tnode-icon { color: var(--danger, #DC2626); }
 
@@ -1571,7 +1571,7 @@ export default {
   border-radius: 10px;
   background: rgba(15, 118, 110, 0.12);
   border: 1px solid rgba(15, 118, 110, 0.30);
-  color: var(--mitigation, #0F766E);
+  color: var(--mitigation-solid, #0F766E);
   font-size: 12.5px;
   line-height: 1.5;
 }
@@ -1601,7 +1601,7 @@ export default {
   margin-bottom: 6px;
 }
 
-.sol--blue .sol-tag { background: rgba(29, 78, 216, 0.14); color: var(--exposure, #1D4ED8); }
+.sol--blue .sol-tag { background: rgba(29, 78, 216, 0.14); color: var(--exposure-solid, #1D4ED8); }
 .sol--amber .sol-tag { background: rgba(217, 119, 6, 0.16); color: var(--warn, #D97706); }
 
 .sol-title {
@@ -1619,8 +1619,8 @@ export default {
 }
 
 .sol-btn-blue {
-  background: var(--exposure, #1D4ED8);
-  border-color: var(--exposure, #1D4ED8);
+  background: var(--exposure-solid, #1D4ED8);
+  border-color: var(--exposure-solid, #1D4ED8);
   font-weight: 600;
 }
 
@@ -1685,7 +1685,7 @@ export default {
 .snapshot-pill--ok {
   background: var(--surface, #FFFFFF);
   border: 1px solid rgba(29, 78, 216, 0.35);
-  color: var(--exposure, #1D4ED8);
+  color: var(--exposure-solid, #1D4ED8);
 }
 .snapshot-pill--pending {
   background: var(--surface, #FFFFFF);
@@ -1715,8 +1715,8 @@ export default {
 }
 
 .export-chip:hover {
-  border-color: var(--exposure, #1D4ED8);
-  color: var(--exposure, #1D4ED8);
+  border-color: var(--exposure-solid, #1D4ED8);
+  color: var(--exposure-solid, #1D4ED8);
   background: rgba(29, 78, 216, 0.10);
 }
 
@@ -1792,7 +1792,7 @@ export default {
   transition: width 220ms ease;
 }
 
-.fill--ok { background: var(--mitigation, #0F766E); }
+.fill--ok { background: var(--mitigation-solid, #0F766E); }
 .fill--danger { background: var(--danger, #DC2626); }
 
 .margin-threshold {
