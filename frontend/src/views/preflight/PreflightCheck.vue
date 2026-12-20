@@ -281,6 +281,34 @@
             </div>
           </section>
 
+          <!-- 三段条 + ghostAmount 幽灵增量预演 -->
+          <section v-if="ghostBarData" class="pf-card ghost-bar-card">
+            <div class="ghost-bar-head">
+              <div class="card-title-wrap">
+                <el-icon class="card-icon"><DataAnalysis /></el-icon>
+                <h3>额度构成与拟投放预演</h3>
+              </div>
+              <span class="ghost-node-pill mono-code">
+                {{ levelLabel(ghostBarData.level) }} #{{ ghostBarData.quotaId }}
+              </span>
+            </div>
+            <QuotaCompositeBar
+              :total-quota="ghostBarData.totalQuota"
+              :nominal-limit="ghostBarData.nominalLimit"
+              :used-quota="ghostBarData.usedQuota"
+              :exposure-used="ghostBarData.exposureUsed"
+              :mitigant-deducted="ghostBarData.mitigantDeducted"
+              :frozen-quota="ghostBarData.frozenQuota"
+              :available-quota="ghostBarData.availableQuota"
+              :ghost-amount="ghostBarData.ghostAmount"
+              show-legend
+            />
+            <div class="ghost-bar-foot">
+              <span>拟投放金额（斜纹段）按确定性账本叠加试算，不修改真实占用余额</span>
+              <span class="tabular">拟投放：<b>¥{{ formatMoney(ghostBarData.ghostAmount) }}</b></span>
+            </div>
+          </section>
+
           <!-- 最低保证金比例对比条 -->
           <section
             v-if="marginMetrics.visible"
@@ -357,10 +385,22 @@
                   <tr
                     v-for="rule in result.rules"
                     :key="rule.ruleCode"
-                    :class="`row--${rule.status.toLowerCase()}`"
+                    :class="[
+                      `row--${rule.status.toLowerCase()}`,
+                      { 'row--bottleneck': primaryBottleneckRule && primaryBottleneckRule.ruleCode === rule.ruleCode }
+                    ]"
                   >
                     <td>
-                      <div class="rule-name">{{ rule.ruleName }}</div>
+                      <div class="rule-name-row">
+                        <span class="rule-name">{{ rule.ruleName }}</span>
+                        <span v-if="rule.ruleCode" class="rule-code mono-code">{{ rule.ruleCode }}</span>
+                        <span
+                          v-if="primaryBottleneckRule && primaryBottleneckRule.ruleCode === rule.ruleCode"
+                          class="bottleneck-badge"
+                        >
+                          {{ bottleneckCount === 1 ? '唯一卡点' : '首要卡点' }}
+                        </span>
+                      </div>
                       <div class="rule-msg">{{ rule.message }}</div>
                     </td>
                     <td class="tabular cell-strong">{{ rule.currentValue }}</td>
@@ -396,6 +436,34 @@
         </template>
 
         <template v-else>
+          <div class="sub-block ai-bottleneck-card" :class="`ai-card--${result.verdict.toLowerCase()}`">
+            <div class="ai-card-head">
+              <span class="ai-card-title">
+                <el-icon><MagicStick /></el-icon>
+                AI 卡点解读
+              </span>
+              <span class="ai-truth-pill">确定性引擎 · 零编造</span>
+            </div>
+            <p class="ai-card-body" v-if="primaryBottleneckRule">
+              本次{{ bottleneckCount === 1 ? '唯一' : '首要' }}卡点为
+              <strong>{{ primaryBottleneckRule.ruleName }}</strong>
+              <span v-if="primaryBottleneckRule.ruleCode" class="rule-code mono-code">{{ primaryBottleneckRule.ruleCode }}</span>。
+              当前真实值 <b class="tabular">{{ primaryBottleneckRule.currentValue || '—' }}</b>，
+              规则阈值 <b class="tabular">{{ primaryBottleneckRule.thresholdAndSource || '—' }}</b>，
+              试算后 <b class="tabular">{{ primaryBottleneckRule.projectedValue || '—' }}</b>。
+              <template v-if="result.maxPassingAmount !== null && result.maxPassingAmount !== undefined">
+                确定性最大可通过金额为 <b class="tabular">¥{{ formatMoney(result.maxPassingAmount) }}</b>。
+              </template>
+            </p>
+            <p class="ai-card-body" v-else>
+              当前全部 <b>{{ result.rules ? result.rules.length : 0 }}</b> 条规则均已通过，未发现阻断或预警卡点。
+            </p>
+            <div class="ai-card-sources">
+              <span class="src-chip mono-code">{{ snapshotNo ? `snapshot:${snapshotNo}` : 'source:preflight-engine' }}</span>
+              <span class="src-chip">不展示无数据支撑的概率 / 置信度</span>
+            </div>
+          </div>
+
           <div class="sub-block" v-if="result.hierarchyTrace && result.hierarchyTrace.length">
             <div class="sub-label">(a) 卡点层级定位（额度树剖析）</div>
             <div class="tree-wrap">
@@ -497,6 +565,29 @@
                 发起调剂预演
               </el-button>
             </div>
+
+            <div
+              v-for="(item, idx) in rankedNexusActions"
+              :key="item.key"
+              class="sol-card"
+              :class="item.tone === 'amber' ? 'sol--amber' : 'sol--blue'"
+            >
+              <span class="sol-tag">
+                <span class="sol-rank mono-code">{{ idx + 1 }}</span>
+                {{ item.tag }}
+              </span>
+              <div class="sol-title">{{ item.title }}</div>
+              <p class="sol-detail">{{ item.detail }}</p>
+              <el-button
+                size="small"
+                :type="item.tone === 'amber' ? 'warning' : 'primary'"
+                :plain="item.tone === 'amber'"
+                :class="item.tone === 'amber' ? 'sol-btn-amber' : 'sol-btn-blue'"
+                @click="runNexusAction(item)"
+              >
+                {{ item.actionLabel }}
+              </el-button>
+            </div>
           </div>
         </template>
 
@@ -527,10 +618,11 @@ import { getProductQuotas } from '@/api/productQuota'
 import { preflightCheck } from '@/api/quota'
 import { aiContext, setLastPreflightSnapshot } from '@/utils/aiContext'
 import ScenarioSimulator from '@/components/ai/ScenarioSimulator.vue'
+import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
 
 export default {
   name: 'PreflightCheck',
-  components: { ScenarioSimulator },
+  components: { ScenarioSimulator, QuotaCompositeBar },
   setup() {
     const router = useRouter()
     const loading = ref(false)
@@ -653,6 +745,109 @@ export default {
 
       return cards
     })
+
+    const bottleneckRules = computed(() => {
+      const rules = (result.value && Array.isArray(result.value.rules)) ? result.value.rules : []
+      const blocks = rules.filter(r => r.status === 'BLOCK')
+      if (blocks.length > 0) return blocks
+      return rules.filter(r => r.status === 'WARN')
+    })
+
+    const bottleneckCount = computed(() => bottleneckRules.value.length)
+    const primaryBottleneckRule = computed(() => bottleneckRules.value[0] || null)
+
+    const ghostBarData = computed(() => {
+      if (!result.value) return null
+      const trace = Array.isArray(result.value.hierarchyTrace) ? result.value.hierarchyTrace : []
+      const node = trace.find(n => n.targetNode) || trace[trace.length - 1] || null
+      if (!node) return null
+      const totalQuota = Number(node.totalQuota ?? node.exposureLimitAmt ?? node.nominalLimit ?? 0)
+      const availableQuota = Number(node.availableExposure ?? node.availableQuota ?? 0)
+      const frozenQuota = Number(node.frozenQuota ?? 0)
+      const mitigantDeducted = Number(node.mitigantDeducted ?? 0)
+      const usedQuota = node.usedQuota !== undefined && node.usedQuota !== null
+        ? Number(node.usedQuota)
+        : Math.max(0, totalQuota - availableQuota - frozenQuota)
+      const exposureUsed = node.exposureUsed !== undefined && node.exposureUsed !== null
+        ? Number(node.exposureUsed)
+        : (node.exposureOccupied !== undefined && node.exposureOccupied !== null ? Number(node.exposureOccupied) : usedQuota)
+      if (totalQuota <= 0 && availableQuota <= 0) return null
+      return {
+        quotaId: node.quotaId,
+        level: node.quotaLevel,
+        totalQuota: totalQuota || (availableQuota + usedQuota + frozenQuota),
+        nominalLimit: node.nominalLimit ?? node.exposureLimitAmt ?? totalQuota,
+        usedQuota,
+        exposureUsed,
+        mitigantDeducted,
+        frozenQuota,
+        availableQuota,
+        ghostAmount: Math.max(0, Number(result.value.requestAmount || form.amount || 0))
+      }
+    })
+
+    const rankedNexusActions = computed(() => {
+      if (!result.value || result.value.verdict === 'PASS') return []
+      const actions = []
+      const reqAmt = Number(result.value.requestAmount || form.amount || 0)
+      const maxPass = result.value.maxPassingAmount !== null && result.value.maxPassingAmount !== undefined
+        ? Number(result.value.maxPassingAmount)
+        : null
+      const existingTypes = new Set((result.value.suggestions || []).map(s => s.type))
+
+      // 1. 错峰分笔（基于真实最大可通过金额）
+      if (maxPass !== null && maxPass > 0 && maxPass < reqAmt && !existingTypes.has('FILL_AMOUNT')) {
+        const remain = Math.max(0, Math.round((reqAmt - maxPass) * 100) / 100)
+        actions.push({
+          key: 'nexus-split',
+          kind: 'SPLIT_FILL',
+          tone: 'blue',
+          tag: '错峰分笔',
+          title: `首笔回填 ¥${formatMoney(maxPass)}`,
+          detail: `当前规则引擎测算最大可通过 ¥${formatMoney(maxPass)}，剩余 ¥${formatMoney(remain)} 建议待释放或增额后再发起。`,
+          amount: maxPass,
+          actionLabel: '回填首笔并重检'
+        })
+      }
+
+      // 2. 申请临时限额（携带真实差额跳转审批/额度入口）
+      if (result.value.verdict === 'BLOCK' || result.value.verdict === 'WARN') {
+        const gap = maxPass !== null && reqAmt > maxPass
+          ? Math.round((reqAmt - maxPass) * 100) / 100
+          : null
+        actions.push({
+          key: 'nexus-temp-limit',
+          kind: 'TEMP_LIMIT',
+          tone: 'amber',
+          tag: '临时限额',
+          title: gap && gap > 0 ? `申请临时限额补口 ¥${formatMoney(gap)}` : '前往申请临时限额',
+          detail: gap && gap > 0
+            ? `拟申请金额较当前可通过额度超出 ¥${formatMoney(gap)}，可预填客户与差额发起临时限额审批。`
+            : '若确需按全额落地，可携带当前客户与产品要素发起临时限额审批流程。',
+          gapAmount: gap,
+          actionLabel: '带参前往审批流程'
+        })
+      }
+
+      return actions
+    })
+
+    const runNexusAction = async (item) => {
+      if (!item) return
+      if (item.kind === 'SPLIT_FILL' && item.amount) {
+        await applyFillAmount(item.amount)
+      } else if (item.kind === 'TEMP_LIMIT') {
+        router.push({
+          path: '/approval',
+          query: {
+            action: 'TEMP_LIMIT',
+            customerId: form.customerId || undefined,
+            productType: form.productType || undefined,
+            amount: item.gapAmount && item.gapAmount > 0 ? String(item.gapAmount) : String(form.amount || '')
+          }
+        })
+      }
+    }
 
     const loadOptions = async () => {
       try {
@@ -941,6 +1136,11 @@ export default {
       activeExposureBasis,
       marginMetrics,
       remediationCards,
+      bottleneckCount,
+      primaryBottleneckRule,
+      ghostBarData,
+      rankedNexusActions,
+      runNexusAction,
       setExposureBasis,
       setPreOccupy,
       runCheck,
@@ -1850,5 +2050,164 @@ export default {
 .margin-stats-row b,
 .max-pass-chip b {
   font-variant-numeric: tabular-nums;
+}
+
+/* NEXUS 三栏强化：幽灵预演卡、规则码、唯一/首要卡点、AI 解读卡 */
+.mono-code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.ghost-bar-card {
+  padding: 14px 18px;
+}
+
+.ghost-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.ghost-bar-head h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text, #0B1221);
+}
+
+.ghost-node-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--track, #E9EDF2);
+  border: 1px solid var(--border, #E5E8EE);
+  color: var(--muted, #5A6577);
+}
+
+.ghost-bar-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted, #5A6577);
+}
+
+.ghost-bar-foot b {
+  color: var(--text, #0B1221);
+}
+
+.rule-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rule-code {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--track, #E9EDF2);
+  border: 1px solid var(--border, #E5E8EE);
+  color: var(--muted, #5A6577);
+}
+
+.row--bottleneck td:first-child {
+  box-shadow: inset 3px 0 0 var(--danger, #DC2626);
+}
+
+.row--warn.row--bottleneck td:first-child {
+  box-shadow: inset 3px 0 0 var(--warn, #D97706);
+}
+
+.bottleneck-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.16);
+  color: var(--danger, #DC2626);
+}
+
+.row--warn .bottleneck-badge {
+  background: rgba(217, 119, 6, 0.18);
+  color: var(--warn, #D97706);
+}
+
+.ai-bottleneck-card {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ai-border, rgba(124, 58, 237, 0.28));
+  background: var(--ai-bg, rgba(124, 58, 237, 0.08));
+}
+
+.ai-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.ai-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ai, #7C3AED);
+}
+
+.ai-truth-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--border, #E5E8EE);
+  color: var(--muted, #5A6577);
+}
+
+.ai-card-body {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text, #0B1221);
+}
+
+.ai-card-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.src-chip {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--border, #E5E8EE);
+  color: var(--muted, #5A6577);
+}
+
+.sol-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  background: var(--surface, #FFFFFF);
+  margin-right: 4px;
+  font-size: 10px;
 }
 </style>
