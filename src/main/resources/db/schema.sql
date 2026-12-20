@@ -158,6 +158,10 @@ CREATE TABLE t_credit_quota (
     cumulative_drawn_nominal DECIMAL(20,2) NOT NULL DEFAULT 0.00 COMMENT '累计提用名义金额(元，NON_REVOLVING还款不恢复)',
     cumulative_drawn_exposure DECIMAL(20,2) NOT NULL DEFAULT 0.00 COMMENT '累计提用敞口金额(元，NON_REVOLVING还款不恢复)',
     pool_mitigant_net_cny DECIMAL(20,2) NOT NULL DEFAULT 0.00 COMMENT '池缓释净值折人民币(元)',
+    -- Stage B2-1 / V007: 临时额度
+    temp_limit_amt DECIMAL(20,2) NOT NULL DEFAULT 0.00 COMMENT '临时额度金额(元)',
+    temp_expire_date DATE NULL COMMENT '临时额度到期日',
+    temp_status VARCHAR(16) NOT NULL DEFAULT 'NONE' COMMENT '临时额度状态(NONE/ACTIVE/EXPIRED/CANCELLED)',
     -- 并发/版本
     last_event_version BIGINT NOT NULL DEFAULT 0 COMMENT '最新入站事件版本号',
     version INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
@@ -171,7 +175,8 @@ CREATE TABLE t_credit_quota (
     INDEX idx_quota_approval_no (approval_no),
     INDEX idx_quota_product_code (product_code),
     INDEX idx_quota_data_realm (data_realm),
-    INDEX idx_quota_customer_realm (customer_id, data_realm)
+    INDEX idx_quota_customer_realm (customer_id, data_realm),
+    INDEX idx_quota_temp_expire (temp_status, temp_expire_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='授信额度表';
 
 -- 6. 用信申请表
@@ -659,7 +664,9 @@ CREATE TABLE IF NOT EXISTS t_credit_approval (
     expire_date DATE NOT NULL COMMENT '额度到期日',
     single_biz_max_maturity DATE NULL COMMENT '单笔业务最晚到期日',
     quota_clean_up_date DATE NULL COMMENT '额度清理截止日',
-    approval_status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE' COMMENT '批复状态(DRAFT/ACTIVE/FROZEN/EXPIRED/CANCELLED/REPLACED)',
+    approval_status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE' COMMENT '批复状态(ACTIVE/SUPERSEDED/RUNOFF等，兼容历史DRAFT/FROZEN/EXPIRED/CANCELLED/REPLACED)',
+    version_no INT NOT NULL DEFAULT 1 COMMENT '批复业务版本号(从1递增，区别于乐观锁version)',
+    supersedes_approval_id BIGINT NULL COMMENT '所替代的旧批复ID(对齐 approval_id BIGINT)',
     parent_approval_id BIGINT NULL COMMENT '原批复ID(续授信/变更前)',
     approval_snapshot_json TEXT NULL COMMENT '批复要素快照(TEXT兼容MySQL5.7/8.0)',
     approved_by VARCHAR(64) NULL COMMENT '审批人',
@@ -673,6 +680,8 @@ CREATE TABLE IF NOT EXISTS t_credit_approval (
     UNIQUE KEY uk_approval_no (approval_no),
     INDEX idx_approval_customer (customer_id),
     INDEX idx_approval_status (approval_status),
+    INDEX idx_approval_supersedes (supersedes_approval_id),
+    INDEX idx_approval_cust_status_ver (customer_id, approval_status, version_no),
     INDEX idx_approval_expire (expire_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='授信批复主表';
 
