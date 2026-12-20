@@ -433,11 +433,10 @@ export default {
       else mediaQuery.removeListener(updateIsMobile)
     })
 
+    const isAdmin = computed(() => store.getters.isAdmin)
     const isLoginPage = computed(() => route.path === '/login')
     watch(isLoginPage, (login) => { if (!login && localStorage.getItem('token')) loadBadges() })
     watch(isAdmin, (val) => ensureValidRoleView(val))
-
-    const isAdmin = computed(() => store.getters.isAdmin)
     const activeMenu = computed(() => route.path)
     const pageTitle = computed(() => TITLES[route.path] || '工作台')
     const pageSection = computed(() => SECTIONS[route.path] || '业务办理')
