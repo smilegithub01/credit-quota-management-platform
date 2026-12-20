@@ -546,36 +546,62 @@ export default {
       ].some(isDemoOrSimPrefix)
     }
 
+    let listReqSeq = 0
+    const BACKEND_MAX_PAGE_SIZE = 200
+
     const getQuotaListData = async () => {
+      const reqSeq = ++listReqSeq
       loading.value = true
       try {
-        const params = showDemoData.value
-          ? {
-              page: pagination.currentPage,
-              size: pagination.pageSize
-            }
-          : {
-              page: 1,
-              size: Math.max(pagination.pageSize, 500)
-            }
-        if (searchForm.customerId) params.customerId = searchForm.customerId
-        if (searchForm.quotaType) params.quotaType = searchForm.quotaType
-        if (searchForm.quotaStatus) params.quotaStatus = searchForm.quotaStatus
-        const response = await getQuotaList(params)
-        const rawList = (response.data && response.data.list) || []
+        const baseFilter = {}
+        if (searchForm.customerId) baseFilter.customerId = searchForm.customerId
+        if (searchForm.quotaType) baseFilter.quotaType = searchForm.quotaType
+        if (searchForm.quotaStatus) baseFilter.quotaStatus = searchForm.quotaStatus
+
         if (showDemoData.value) {
+          const response = await getQuotaList({
+            page: pagination.currentPage,
+            size: pagination.pageSize,
+            ...baseFilter
+          })
+          if (reqSeq !== listReqSeq) return
+          const rawList = (response.data && response.data.list) || []
           quotaList.value = rawList
           pagination.total = (response.data && response.data.total) || rawList.length
         } else {
-          const filtered = rawList.filter(row => !isDemoOrSimRecord(row))
+          // 后端 pageQuotas 单页上限为 200，这里按页拉全再过滤 SIM/DEMO_，避免截断丢行
+          const allRows = []
+          let page = 1
+          let totalFromServer = 0
+          do {
+            const response = await getQuotaList({
+              page,
+              size: BACKEND_MAX_PAGE_SIZE,
+              ...baseFilter
+            })
+            if (reqSeq !== listReqSeq) return
+            const batch = (response.data && response.data.list) || []
+            totalFromServer = Number((response.data && response.data.total) || batch.length)
+            allRows.push(...batch)
+            if (batch.length < BACKEND_MAX_PAGE_SIZE) break
+            page += 1
+          } while (allRows.length < totalFromServer && page <= 20)
+
+          const filtered = allRows.filter(row => !isDemoOrSimRecord(row))
           pagination.total = filtered.length
+          const maxPage = Math.max(1, Math.ceil(filtered.length / pagination.pageSize))
+          if (pagination.currentPage > maxPage) {
+            pagination.currentPage = maxPage
+          }
           const start = (pagination.currentPage - 1) * pagination.pageSize
           quotaList.value = filtered.slice(start, start + pagination.pageSize)
         }
       } catch (error) {
         // 错误提示由 request 拦截器统一处理
       } finally {
-        loading.value = false
+        if (reqSeq === listReqSeq) {
+          loading.value = false
+        }
       }
     }
 
