@@ -9,7 +9,7 @@
             v-model="query"
             type="text"
             class="cmd-input"
-            placeholder="输入页面名称、业务动作或向 AI 协驾提问…"
+            :placeholder="isLedgerScope ? '输入页面名称或业务动作…' : '输入页面名称、业务动作或向 AI 协驾提问…'"
             @keydown.down.prevent="moveSelection(1)"
             @keydown.up.prevent="moveSelection(-1)"
             @keydown.enter.prevent="executeSelected"
@@ -20,7 +20,7 @@
 
         <div class="cmd-list">
           <div v-if="filteredItems.length === 0" class="cmd-empty">
-            未找到匹配命令，按回车可直接发送给 AI 协驾分析
+            {{ isLedgerScope ? '未找到匹配命令' : '未找到匹配命令，按回车可直接发送给 AI 协驾分析' }}
           </div>
           <button
             v-for="(item, idx) in filteredItems"
@@ -55,6 +55,7 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { openCopilotWithPrompt } from '@/utils/aiContext'
+import { isLedgerScope, isSimEnabled } from '@/utils/navScope'
 
 export default {
   name: 'CommandPalette',
@@ -75,20 +76,34 @@ export default {
     })
 
     const baseCommands = computed(() => {
-      const list = [
-        { id: 'ai-preflight-explain', group: 'AI 协驾（无副作用）', label: '解释最近一次预检结果与卡点', hint: 'Copilot', icon: 'MagicStick', action: () => openCopilotWithPrompt('解释最近一次预检结果') },
-        { id: 'ai-summary', group: 'AI 协驾（无副作用）', label: '总结当前全行额度态势与待办', hint: '实时接口', icon: 'MagicStick', action: () => openCopilotWithPrompt('总结当前全行额度态势') },
-        { id: 'ai-rules', group: 'AI 协驾（无副作用）', label: '说明预检规则口径与锁保护机制', hint: '规则库', icon: 'InfoFilled', action: () => openCopilotWithPrompt('说明预检规则口径') },
+      const list = []
+      if (!isLedgerScope) {
+        list.push(
+          { id: 'ai-preflight-explain', group: 'AI 协驾（无副作用）', label: '解释最近一次预检结果与卡点', hint: 'Copilot', icon: 'MagicStick', action: () => openCopilotWithPrompt('解释最近一次预检结果') },
+          { id: 'ai-summary', group: 'AI 协驾（无副作用）', label: '总结当前全行额度态势与待办', hint: '实时接口', icon: 'MagicStick', action: () => openCopilotWithPrompt('总结当前全行额度态势') },
+          { id: 'ai-rules', group: 'AI 协驾（无副作用）', label: '说明预检规则口径与锁保护机制', hint: '规则库', icon: 'InfoFilled', action: () => openCopilotWithPrompt('说明预检规则口径') }
+        )
+      }
+      list.push(
         { id: 'go-preflight', group: '核心工作台', label: '业务前预检试算（Dry-run）', hint: '/preflight', icon: 'Aim', action: () => router.push('/preflight') },
         { id: 'go-dashboard', group: '核心工作台', label: '工作台总览', hint: '/dashboard', icon: 'Odometer', action: () => router.push('/dashboard') },
         { id: 'go-query', group: '核心工作台', label: '多维查询视图（三层穿透）', hint: '/query', icon: 'DataAnalysis', action: () => router.push('/query') },
         { id: 'go-quota', group: '业务办理', label: '额度管理台账', hint: '/quota', icon: 'Coin', action: () => router.push('/quota') },
         { id: 'go-product-cfg', group: '业务办理', label: '产品额度配置中心', hint: '/quota/product-config', icon: 'Setting', action: () => router.push('/quota/product-config') },
         { id: 'go-customer', group: '业务办理', label: '客户管理', hint: '/customer', icon: 'User', action: () => router.push('/customer') },
-        { id: 'go-approval', group: '业务办理', label: '审批流程', hint: '/approval', icon: 'DocumentChecked', action: () => router.push('/approval') },
-        { id: 'go-risk-warning', group: '风险监控', label: '风险预警列表', hint: '/risk/warning', icon: 'Warning', action: () => router.push('/risk/warning') },
-        { id: 'go-risk-monitor', group: '风险监控', label: '风险监控指标', hint: '/risk/monitor', icon: 'Monitor', action: () => router.push('/risk/monitor') }
-      ]
+        { id: 'go-approval', group: '业务办理', label: '审批流程', hint: '/approval', icon: 'DocumentChecked', action: () => router.push('/approval') }
+      )
+      if (!isLedgerScope) {
+        list.push(
+          { id: 'go-risk-warning', group: '风险监控', label: '风险预警列表', hint: '/risk/warning', icon: 'Warning', action: () => router.push('/risk/warning') },
+          { id: 'go-risk-monitor', group: '风险监控', label: '风险监控指标', hint: '/risk/monitor', icon: 'Monitor', action: () => router.push('/risk/monitor') }
+        )
+      }
+      if (isSimEnabled) {
+        list.push(
+          { id: 'go-demo', group: isLedgerScope ? '演练台' : '报表与工具', label: isLedgerScope ? '演练台' : '演示数据', hint: '/demo', icon: 'DataBoard', action: () => router.push('/demo') }
+        )
+      }
       if (props.isAdmin) {
         list.push(
           { id: 'go-sys-user', group: '系统管理', label: '用户管理', hint: '/system/user', icon: 'UserFilled', action: () => router.push('/system/user') },
@@ -110,6 +125,7 @@ export default {
           (item.hint && item.hint.toLowerCase().includes(q))
       )
       if (matches.length > 0) return matches
+      if (isLedgerScope) return []
       return [
         {
           id: 'ask-copilot-fallback',
@@ -156,7 +172,7 @@ export default {
       const item = filteredItems.value[selectedIndex.value]
       if (item) {
         runItem(item)
-      } else if (query.value.trim()) {
+      } else if (!isLedgerScope && query.value.trim()) {
         const text = query.value.trim()
         close()
         openCopilotWithPrompt(text)
@@ -172,7 +188,8 @@ export default {
       close,
       moveSelection,
       runItem,
-      executeSelected
+      executeSelected,
+      isLedgerScope
     }
   }
 }

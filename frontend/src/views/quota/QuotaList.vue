@@ -230,8 +230,19 @@
         <el-form-item label="额度管理员" prop="quotaManager">
           <el-input v-model="quotaForm.quotaManager" />
         </el-form-item>
-        <el-form-item label="担保信息" prop="guaranteeInfo">
-          <el-input v-model="quotaForm.guaranteeInfo" type="textarea" :rows="2" />
+        <el-form-item prop="guaranteeInfo">
+          <template #label>
+            <span class="guarantee-form-label">
+              担保信息
+              <el-tag size="small" type="info" effect="plain" class="caliber-inline-tag">备注，不抵扣</el-tag>
+            </span>
+          </template>
+          <el-input
+            v-model="quotaForm.guaranteeInfo"
+            type="textarea"
+            :rows="2"
+            placeholder="仅作批复备注说明，不冲减敞口占用（低风险缓释请在缓释台账维护）"
+          />
         </el-form-item>
         <el-form-item label="风控措施" prop="riskControlMeasures">
           <el-input v-model="quotaForm.riskControlMeasures" type="textarea" :rows="2" />
@@ -307,6 +318,13 @@
         <div class="detail-item"><span class="detail-label">额度层级</span><span class="detail-value">{{ getQuotaLevelLabel(detailRow.quotaLevel) }}</span></div>
         <div class="detail-item"><span class="detail-label">父额度ID</span><span class="detail-value">{{ detailRow.parentQuotaId || '无(顶层)' }}</span></div>
         <div class="detail-item"><span class="detail-label">状态</span><span class="detail-value">{{ getStatusLabel(detailRow.quotaStatus) }}</span></div>
+        <div class="detail-item detail-item--guarantee">
+          <span class="detail-label">
+            担保信息
+            <el-tag size="small" type="info" effect="plain" class="caliber-inline-tag">备注，不抵扣</el-tag>
+          </span>
+          <span class="detail-value">{{ detailRow.guaranteeInfo || '—' }}</span>
+        </div>
         <div class="detail-item"><span class="detail-label">生效日期</span><span class="detail-value">{{ formatDateTime(detailRow.effectiveDate) }}</span></div>
         <div class="detail-item"><span class="detail-label">到期日期</span><span class="detail-value">{{ formatDateTime(detailRow.expireDate) }}</span></div>
         <div v-if="detailRow.mitigantDeducted !== undefined && detailRow.mitigantDeducted !== null" class="detail-item">
@@ -915,6 +933,30 @@ export default {
     border-radius: 10px;
     border: 1px solid var(--ft-border);
     background: var(--ft-surface-subtle);
+  }
+
+  .guarantee-form-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    line-height: 1.2;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .caliber-inline-tag {
+    font-size: 10.5px;
+    height: 18px;
+    line-height: 16px;
+    padding: 0 5px;
+    margin-left: 4px;
+    vertical-align: middle;
+  }
+
+  .detail-item--guarantee {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
   }
 
   .detail-item--locks {

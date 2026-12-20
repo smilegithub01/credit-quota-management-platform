@@ -22,7 +22,7 @@
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
-      <div class="action-card" @click="$router.push('/risk/warning')">
+      <div v-if="!isLedgerScope" class="action-card" @click="$router.push('/risk/warning')">
         <div class="action-card__icon action-card__icon--red"><el-icon><Bell /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">未处理预警</span>
@@ -30,7 +30,7 @@
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
-      <div class="action-card" @click="$router.push('/risk/monitor')">
+      <div v-if="!isLedgerScope" class="action-card" @click="$router.push('/risk/monitor')">
         <div class="action-card__icon action-card__icon--blue"><el-icon><Monitor /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">监控中指标</span>
@@ -38,7 +38,7 @@
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
-      <div class="action-card" @click="$router.push('/postloan/inspection')">
+      <div v-if="!isLedgerScope" class="action-card" @click="$router.push('/postloan/inspection')">
         <div class="action-card__icon action-card__icon--amber"><el-icon><Calendar /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">逾期未检</span>
@@ -46,7 +46,7 @@
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
-      <div class="action-card" @click="$router.push('/postloan/overdue')">
+      <div v-if="!isLedgerScope" class="action-card" @click="$router.push('/postloan/overdue')">
         <div class="action-card__icon action-card__icon--red"><el-icon><AlarmClock /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">未结清逾期</span>
@@ -54,7 +54,7 @@
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
-      <div class="action-card" @click="$router.push('/postloan/review')">
+      <div v-if="!isLedgerScope" class="action-card" @click="$router.push('/postloan/review')">
         <div class="action-card__icon action-card__icon--blue"><el-icon><Stamp /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">待审批年审</span>
@@ -144,6 +144,7 @@ import { getPostLoanSummary } from '@/api/postloan'
 import { getOperationLogList } from '@/api/system'
 import { formatDateTime } from '@/utils/export'
 import InsightBar from '@/components/ai/InsightBar.vue'
+import { isLedgerScope } from '@/utils/navScope'
 
 const PALETTE = ['#2563EB', '#10B981', '#F59E0B', '#6366F1', '#0EA5E9']
 
@@ -304,6 +305,7 @@ export default {
       } catch (error) { /* 非管理员或异常时保持空 */ }
     }
     const loadPostLoan = async () => {
+      if (isLedgerScope) return
       try {
         const response = await getPostLoanSummary()
         postloan.value = response.data || {}
@@ -323,7 +325,7 @@ export default {
       window.removeEventListener('resize', resizeCharts)
       quotaTrendChart?.dispose(); riskDistributionChart?.dispose(); customerTypeChart?.dispose()
     })
-    return { stats, summary, postloan, recentLogs, range, insightFilterHash, today, greeting, username, isAdmin, formatDateTime, formatLogLabel }
+    return { stats, summary, postloan, recentLogs, range, insightFilterHash, today, greeting, username, isAdmin, isLedgerScope, formatDateTime, formatLogLabel }
   }
 }
 </script>
