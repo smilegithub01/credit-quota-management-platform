@@ -7,6 +7,8 @@ import com.bank.creditquota.mapper.SysRoleMapper;
 import com.bank.creditquota.mapper.SysUserMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
@@ -14,20 +16,28 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDateTime;
 
 /**
- * 启动初始化：确保基础角色与管理员账号存在。
- * 默认管理员 admin / admin123，首次登录后请立即修改密码。
+ * 启动初始化：确保基础角色存在，并仅在显式配置强口令环境变量时初始化管理员账号。
+ * 通过环境变量 {@code UQMS_ADMIN_INIT_PASSWORD} 注入初始密码，严禁在代码中硬编码默认口令或明文打印密码。
  */
 @Component
 public class DataInitializer implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
 
+    static final String ENV_ADMIN_INIT_PASSWORD = "UQMS_ADMIN_INIT_PASSWORD";
+
     private final SysUserMapper sysUserMapper;
     private final SysRoleMapper sysRoleMapper;
+    private final String adminInitPassword;
 
-    public DataInitializer(SysUserMapper sysUserMapper, SysRoleMapper sysRoleMapper) {
+    @Autowired
+    public DataInitializer(
+            SysUserMapper sysUserMapper,
+            SysRoleMapper sysRoleMapper,
+            @Value("${uqms.admin.init-password:${UQMS_ADMIN_INIT_PASSWORD:}}") String adminInitPassword) {
         this.sysUserMapper = sysUserMapper;
         this.sysRoleMapper = sysRoleMapper;
+        this.adminInitPassword = adminInitPassword;
     }
 
     @Override
@@ -51,16 +61,23 @@ public class DataInitializer implements ApplicationRunner {
                 }
             }
             if (sysUserMapper.selectByUsername("admin") == null) {
+                String password = adminInitPassword == null ? "" : adminInitPassword.trim();
+                if (password.isEmpty()) {
+                    log.warn("未配置环境变量 {} 且库内不存在 admin 管理员账号，已跳过自动创建；请配置强口令环境变量或在数据库中手工初始化管理员账号",
+                            ENV_ADMIN_INIT_PASSWORD);
+                    return;
+                }
                 SysUser admin = new SysUser();
                 admin.setUsername("admin");
-                admin.setPasswordHash(PasswordUtil.hash("admin123"));
+                admin.setPasswordHash(PasswordUtil.hash(password));
                 admin.setRealName("系统管理员");
                 admin.setStatus("ACTIVE");
                 admin.setCreatedTime(LocalDateTime.now());
                 sysUserMapper.insert(admin);
                 SysRole adminRole = sysRoleMapper.selectByCode("ADMIN");
                 sysRoleMapper.insertUserRole(admin.getUserId(), adminRole.getRoleId());
-                log.warn("已初始化管理员账号 admin/admin123，请尽快修改密码");
+                log.info("已通过环境变量 {} 初始化管理员账号 admin（出于安全要求，口令不予打印）",
+                        ENV_ADMIN_INIT_PASSWORD);
             }
         } catch (Exception e) {
             log.warn("系统用户/角色初始化跳过（表可能尚未创建）: {}", e.getMessage());
