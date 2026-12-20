@@ -162,6 +162,13 @@ public interface UnifiedCreditService {
      * 释放额度
      */
     QuotaResponseDTO releaseQuota(QuotaRequestDTO request);
+
+    /**
+     * 保证金/特定化缓释抵扣结清（原子事件：等额减名义与特定化缓释，敞口零波动）。
+     */
+    default QuotaResponseDTO marginSettle(QuotaRequestDTO request) {
+        throw new UnsupportedOperationException("marginSettle 尚未实现");
+    }
     
     /**
      * 额度预占

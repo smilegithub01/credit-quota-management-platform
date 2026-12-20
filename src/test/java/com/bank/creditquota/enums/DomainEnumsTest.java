@@ -37,6 +37,7 @@ class DomainEnumsTest {
                 "RELEASE",
                 "EXPIRE_RELEASE",
                 "REPAY",
+                "MARGIN_SETTLE",
                 "LOCK",
                 "UNLOCK",
                 "LIMIT_REDUCE",

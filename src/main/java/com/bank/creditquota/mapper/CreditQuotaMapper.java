@@ -22,6 +22,11 @@ public interface CreditQuotaMapper {
     int deleteById(Long quotaId);
     
     CreditQuota selectById(Long quotaId);
+
+    /**
+     * 按升序加行级悲观锁（ORDER BY quota_id ASC FOR UPDATE），用于分布式锁超时/异常时的 DB 兜底。
+     */
+    List<CreditQuota> selectByIdsForUpdate(@Param("quotaIds") List<Long> quotaIds);
     
     List<CreditQuota> selectAll();
     

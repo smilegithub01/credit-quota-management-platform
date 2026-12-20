@@ -10,6 +10,7 @@ public enum LedgerTxnType {
     RELEASE("释放"),
     EXPIRE_RELEASE("到期自动释放"),
     REPAY("还款"),
+    MARGIN_SETTLE("保证金结清"),
     LOCK("冻结/锁定"),
     UNLOCK("解冻/解锁"),
     LIMIT_REDUCE("额度调减"),

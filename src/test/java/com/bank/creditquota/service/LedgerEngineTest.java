@@ -120,7 +120,7 @@ class LedgerEngineTest {
     }
 
     @Test
-    void lockBeforeTransaction_ascendingAcquireAndReverseReleaseWithWatchdog() {
+    void lockBeforeTransaction_ascendingAcquireAndReverseReleaseWithWatchdog() throws Exception {
         CreditQuota group = buildQuota(10L, null, RevolvingType.REVOLVING.name(), new BigDecimal("1000"));
         CreditQuota child = buildQuota(30L, 10L, RevolvingType.REVOLVING.name(), new BigDecimal("500"));
 
@@ -128,6 +128,8 @@ class LedgerEngineTest {
         RLock lock30 = mock(RLock.class);
         when(lock10.isHeldByCurrentThread()).thenReturn(true);
         when(lock30.isHeldByCurrentThread()).thenReturn(true);
+        when(lock10.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
+        when(lock30.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
         when(redissonClient.getLock("quota_lock_id_10")).thenReturn(lock10);
         when(redissonClient.getLock("quota_lock_id_30")).thenReturn(lock30);
 
@@ -144,8 +146,8 @@ class LedgerEngineTest {
 
         // 严格校验顺序：lock(10) -> lock(30) -> transactionTemplate.execute -> update -> unlock(30) -> unlock(10)
         InOrder inOrder = inOrder(lock10, lock30, transactionTemplate, creditQuotaMapper);
-        inOrder.verify(lock10).lock();
-        inOrder.verify(lock30).lock();
+        inOrder.verify(lock10).tryLock(anyLong(), eq(-1L), eq(TimeUnit.SECONDS));
+        inOrder.verify(lock30).tryLock(anyLong(), eq(-1L), eq(TimeUnit.SECONDS));
         inOrder.verify(transactionTemplate).execute(any());
         inOrder.verify(creditQuotaMapper, times(2)).updateByIdWithVersion(any(CreditQuota.class));
         inOrder.verify(lock30).unlock();
@@ -160,6 +162,11 @@ class LedgerEngineTest {
     void tc09_nonRevolvingRepayDoesNotRestoreAvailableButPreOccupyReleaseDoes() {
         CreditQuota q = buildQuota(20L, null, RevolvingType.NON_REVOLVING.name(), new BigDecimal("1000"));
         RLock lock = mock(RLock.class);
+        try {
+            when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
         when(lock.isHeldByCurrentThread()).thenReturn(true);
         when(redissonClient.getLock("quota_lock_id_20")).thenReturn(lock);
         when(creditQuotaMapper.selectById(20L)).thenReturn(q);
@@ -230,10 +237,11 @@ class LedgerEngineTest {
     }
 
     @Test
-    void optimisticLockConflictReturnsB024AndMarksRollback() {
+    void optimisticLockConflictReturnsB024AndMarksRollback() throws Exception {
         CreditQuota q = buildQuota(50L, null, RevolvingType.REVOLVING.name(), new BigDecimal("1000"));
         RLock lock = mock(RLock.class);
         when(lock.isHeldByCurrentThread()).thenReturn(true);
+        when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
         when(redissonClient.getLock("quota_lock_id_50")).thenReturn(lock);
         when(creditQuotaMapper.selectById(50L)).thenReturn(q);
         when(creditQuotaMapper.updateByIdWithVersion(any(CreditQuota.class))).thenReturn(0);
@@ -305,7 +313,14 @@ class LedgerEngineTest {
         CreditQuota q = buildQuota(99L, null, RevolvingType.REVOLVING.name(), new BigDecimal("500"));
         ReentrantLock realLock = new ReentrantLock();
         RLock mockLock = mock(RLock.class);
-        doAnswer(inv -> { realLock.lock(); return null; }).when(mockLock).lock();
+        try {
+            when(mockLock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenAnswer(inv -> {
+                realLock.lock();
+                return true;
+            });
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
         when(mockLock.isHeldByCurrentThread()).thenAnswer(inv -> realLock.isHeldByCurrentThread());
         doAnswer(inv -> { realLock.unlock(); return null; }).when(mockLock).unlock();
 
