@@ -73,7 +73,7 @@
         <el-table-column label="预占 / 担保" width="130" align="center">
           <template #default="{ row }">
             <span>{{ row.allowPreOccupy ? '可预占' : '禁预占' }}</span>
-            <span style="margin: 0 4px; color: #cbd5e1">|</span>
+            <span style="margin: 0 4px; color: var(--border-strong, #CBD5E1)">|</span>
             <span>{{ row.guaranteeRequired ? '需担保' : '免强担保' }}</span>
           </template>
         </el-table-column>
@@ -334,13 +334,13 @@ onMounted(loadData)
   font-size: 13px;
 }
 .search-area {
-  background: #fff;
+  background: var(--surface, #FFFFFF);
   padding: 16px 16px 0;
   border-radius: 8px;
   margin-bottom: 16px;
 }
 .table-area {
-  background: #fff;
+  background: var(--surface, #FFFFFF);
   padding: 16px;
   border-radius: 8px;
 }
