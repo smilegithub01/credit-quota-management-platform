@@ -17,6 +17,7 @@ public class RiskMonitoringIndex {
     private BigDecimal indexValue;     // 指标值
     private String indexUnit;          // 指标单位
     private BigDecimal thresholdValue; // 阈值
+    private String compareOp;          // 比较符（GT/LT，默认 GT）
     private String riskLevel;          // 风险等级
     private LocalDateTime calcDate;    // 计算日期
     private String calcMethod;         // 计算方法
