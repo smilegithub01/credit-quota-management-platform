@@ -108,6 +108,14 @@ export default {
   padding-left: 18px;
 }
 
+.rich-ai-chunk :deep(ol) {
+  list-style-type: decimal;
+}
+
+.rich-ai-chunk :deep(ul) {
+  list-style-type: disc;
+}
+
 .rich-ai-chunk :deep(li) {
   margin: 2px 0;
 }

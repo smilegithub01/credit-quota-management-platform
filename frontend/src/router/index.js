@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import store from '../store'
+import { isRouteAllowed } from '../utils/navScope'
 
 const ADMIN = 'ADMIN'
 
@@ -140,6 +141,10 @@ router.beforeEach(async (to) => {
 
   if (!token) {
     return { path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : undefined }
+  }
+
+  if (!isRouteAllowed(to.path)) {
+    return '/dashboard'
   }
 
   const requiredRoles = to.meta.roles

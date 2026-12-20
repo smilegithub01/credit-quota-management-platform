@@ -13,7 +13,7 @@
               <el-icon><DataLine /></el-icon>
             </span>
             <span v-if="!collapsed" class="logo-text">
-              <b>信贷额度 AI 工作台</b>
+              <b>{{ isLedgerScope ? '授信额度管控平台' : '信贷额度 AI 工作台' }}</b>
               <small>CREDIT QUOTA WORKBENCH</small>
             </span>
           </div>
@@ -55,43 +55,47 @@
               </template>
             </el-menu-item>
 
-            <div class="menu-section" v-if="!collapsed"><span>贷后管理</span></div>
-            <el-menu-item index="/postloan/collateral">
-              <el-icon><Files /></el-icon><template #title>押品台账</template>
-            </el-menu-item>
-            <el-menu-item index="/postloan/inspection">
-              <el-icon><Notebook /></el-icon><template #title>贷后检查</template>
-            </el-menu-item>
-            <el-menu-item index="/postloan/classification">
-              <el-icon><Histogram /></el-icon><template #title>五级分类</template>
-            </el-menu-item>
-            <el-menu-item index="/postloan/overdue">
-              <el-icon><AlarmClock /></el-icon><template #title>逾期催收</template>
-            </el-menu-item>
-            <el-menu-item index="/postloan/review">
-              <el-icon><Stamp /></el-icon><template #title>额度年审</template>
-            </el-menu-item>
+            <template v-if="!isLedgerScope">
+              <div class="menu-section" v-if="!collapsed"><span>贷后管理</span></div>
+              <el-menu-item index="/postloan/collateral">
+                <el-icon><Files /></el-icon><template #title>押品台账</template>
+              </el-menu-item>
+              <el-menu-item index="/postloan/inspection">
+                <el-icon><Notebook /></el-icon><template #title>贷后检查</template>
+              </el-menu-item>
+              <el-menu-item index="/postloan/classification">
+                <el-icon><Histogram /></el-icon><template #title>五级分类</template>
+              </el-menu-item>
+              <el-menu-item index="/postloan/overdue">
+                <el-icon><AlarmClock /></el-icon><template #title>逾期催收</template>
+              </el-menu-item>
+              <el-menu-item index="/postloan/review">
+                <el-icon><Stamp /></el-icon><template #title>额度年审</template>
+              </el-menu-item>
 
-            <div class="menu-section" v-if="!collapsed"><span>风险监控</span></div>
-            <el-menu-item index="/risk/monitor">
-              <el-icon><Monitor /></el-icon><template #title>风险监控</template>
-            </el-menu-item>
-            <el-menu-item index="/risk/warning">
-              <el-icon><Warning /></el-icon>
-              <span v-if="collapsed && unhandledWarnings" class="collapsed-dot collapsed-dot--danger"></span>
-              <template #title>
-                <span>风险预警</span>
-                <span v-if="unhandledWarnings" class="menu-badge menu-badge--danger">{{ unhandledWarnings }}</span>
-              </template>
-            </el-menu-item>
-            <el-menu-item index="/risk">
-              <el-icon><DataAnalysis /></el-icon><template #title>风险总览</template>
-            </el-menu-item>
+              <div class="menu-section" v-if="!collapsed"><span>风险监控</span></div>
+              <el-menu-item index="/risk/monitor">
+                <el-icon><Monitor /></el-icon><template #title>风险监控</template>
+              </el-menu-item>
+              <el-menu-item index="/risk/warning">
+                <el-icon><Warning /></el-icon>
+                <span v-if="collapsed && unhandledWarnings" class="collapsed-dot collapsed-dot--danger"></span>
+                <template #title>
+                  <span>风险预警</span>
+                  <span v-if="unhandledWarnings" class="menu-badge menu-badge--danger">{{ unhandledWarnings }}</span>
+                </template>
+              </el-menu-item>
+              <el-menu-item index="/risk">
+                <el-icon><DataAnalysis /></el-icon><template #title>风险总览</template>
+              </el-menu-item>
+            </template>
 
-            <div class="menu-section" v-if="!collapsed"><span>报表与工具</span></div>
-            <el-menu-item index="/demo">
-              <el-icon><DataBoard /></el-icon><template #title>演示数据</template>
-            </el-menu-item>
+            <template v-if="isSimEnabled">
+              <div class="menu-section" v-if="!collapsed"><span>{{ isLedgerScope ? '演练台' : '报表与工具' }}</span></div>
+              <el-menu-item index="/demo">
+                <el-icon><DataBoard /></el-icon><template #title>{{ isLedgerScope ? '演练台' : '演示数据' }}</template>
+              </el-menu-item>
+            </template>
 
             <template v-if="isAdmin">
               <div class="menu-section" v-if="!collapsed"><span>系统管理</span></div>
@@ -113,7 +117,7 @@
         <el-drawer v-model="drawerVisible" direction="ltr" size="264px" :with-header="false" class="mobile-drawer">
           <div class="sidebar-logo">
             <span class="logo-mark"><el-icon><DataLine /></el-icon></span>
-            <span class="logo-text"><b>信贷额度 AI 工作台</b><small>CREDIT QUOTA WORKBENCH</small></span>
+            <span class="logo-text"><b>{{ isLedgerScope ? '授信额度管控平台' : '信贷额度 AI 工作台' }}</b><small>CREDIT QUOTA WORKBENCH</small></span>
           </div>
           <el-menu :default-active="activeMenu" background-color="transparent" text-color="#475569"
             active-text-color="#2563EB" router @select="drawerVisible = false">
@@ -127,21 +131,25 @@
               <el-icon><DocumentChecked /></el-icon>
               <template #title>审批流程<span v-if="pendingApprovals" class="menu-badge">{{ pendingApprovals }}</span></template>
             </el-menu-item>
-            <div class="menu-section"><span>贷后管理</span></div>
-            <el-menu-item index="/postloan/collateral"><el-icon><Files /></el-icon><template #title>押品台账</template></el-menu-item>
-            <el-menu-item index="/postloan/inspection"><el-icon><Notebook /></el-icon><template #title>贷后检查</template></el-menu-item>
-            <el-menu-item index="/postloan/classification"><el-icon><Histogram /></el-icon><template #title>五级分类</template></el-menu-item>
-            <el-menu-item index="/postloan/overdue"><el-icon><AlarmClock /></el-icon><template #title>逾期催收</template></el-menu-item>
-            <el-menu-item index="/postloan/review"><el-icon><Stamp /></el-icon><template #title>额度年审</template></el-menu-item>
-            <div class="menu-section"><span>风险监控</span></div>
-            <el-menu-item index="/risk/monitor"><el-icon><Monitor /></el-icon><template #title>风险监控</template></el-menu-item>
-            <el-menu-item index="/risk/warning">
-              <el-icon><Warning /></el-icon>
-              <template #title>风险预警<span v-if="unhandledWarnings" class="menu-badge menu-badge--danger">{{ unhandledWarnings }}</span></template>
-            </el-menu-item>
-            <el-menu-item index="/risk"><el-icon><DataAnalysis /></el-icon><template #title>风险总览</template></el-menu-item>
-            <div class="menu-section"><span>报表与工具</span></div>
-            <el-menu-item index="/demo"><el-icon><DataBoard /></el-icon><template #title>演示数据</template></el-menu-item>
+            <template v-if="!isLedgerScope">
+              <div class="menu-section"><span>贷后管理</span></div>
+              <el-menu-item index="/postloan/collateral"><el-icon><Files /></el-icon><template #title>押品台账</template></el-menu-item>
+              <el-menu-item index="/postloan/inspection"><el-icon><Notebook /></el-icon><template #title>贷后检查</template></el-menu-item>
+              <el-menu-item index="/postloan/classification"><el-icon><Histogram /></el-icon><template #title>五级分类</template></el-menu-item>
+              <el-menu-item index="/postloan/overdue"><el-icon><AlarmClock /></el-icon><template #title>逾期催收</template></el-menu-item>
+              <el-menu-item index="/postloan/review"><el-icon><Stamp /></el-icon><template #title>额度年审</template></el-menu-item>
+              <div class="menu-section"><span>风险监控</span></div>
+              <el-menu-item index="/risk/monitor"><el-icon><Monitor /></el-icon><template #title>风险监控</template></el-menu-item>
+              <el-menu-item index="/risk/warning">
+                <el-icon><Warning /></el-icon>
+                <template #title>风险预警<span v-if="unhandledWarnings" class="menu-badge menu-badge--danger">{{ unhandledWarnings }}</span></template>
+              </el-menu-item>
+              <el-menu-item index="/risk"><el-icon><DataAnalysis /></el-icon><template #title>风险总览</template></el-menu-item>
+            </template>
+            <template v-if="isSimEnabled">
+              <div class="menu-section"><span>{{ isLedgerScope ? '演练台' : '报表与工具' }}</span></div>
+              <el-menu-item index="/demo"><el-icon><DataBoard /></el-icon><template #title>{{ isLedgerScope ? '演练台' : '演示数据' }}</template></el-menu-item>
+            </template>
             <template v-if="isAdmin">
               <div class="menu-section"><span>系统管理</span></div>
               <el-menu-item index="/system/user"><el-icon><UserFilled /></el-icon><template #title>用户管理</template></el-menu-item>
@@ -185,7 +193,7 @@
                 <span>快速指令</span>
                 <kbd class="kbd-hint">⌘K</kbd>
               </button>
-              <el-tooltip content="UQMS 智能协驾" placement="bottom">
+              <el-tooltip v-if="!isLedgerScope" content="UQMS 智能协驾" placement="bottom">
                 <button
                   type="button"
                   class="icon-btn copilot-toggle"
@@ -196,7 +204,7 @@
                   <el-icon><MagicStick /></el-icon>
                 </button>
               </el-tooltip>
-              <el-tooltip content="风险预警" placement="bottom">
+              <el-tooltip v-if="!isLedgerScope" content="风险预警" placement="bottom">
                 <button class="icon-btn notify" @click="$router.push('/risk/warning')" aria-label="风险预警">
                   <el-icon><Bell /></el-icon>
                   <span v-if="totalBadgeCount" class="notify-badge">{{ totalBadgeCount > 99 ? '99+' : totalBadgeCount }}</span>
@@ -234,6 +242,7 @@
         </el-container>
 
         <AiCopilotDrawer
+          v-if="!isLedgerScope"
           v-model="aiContext.copilotOpen"
           :active-role-view="activeRoleView"
           :is-mobile="isMobile"
@@ -254,6 +263,7 @@ import { getDashboardSummary } from '@/api/dashboard'
 import CommandPalette from '@/components/CommandPalette.vue'
 import AiCopilotDrawer from '@/components/AiCopilotDrawer.vue'
 import { aiContext } from '@/utils/aiContext'
+import { isLedgerScope, isSimEnabled } from '@/utils/navScope'
 
 const TITLES = {
   '/dashboard': '工作台',
@@ -323,9 +333,11 @@ export default {
     const roleViews = computed(() => {
       const base = [
         { key: 'handler', label: '经办岗', target: '/preflight' },
-        { key: 'approver', label: '审批岗', target: '/approval' },
-        { key: 'risk', label: '风控岗', target: '/risk/monitor' }
+        { key: 'approver', label: '审批岗', target: '/approval' }
       ]
+      if (!isLedgerScope) {
+        base.push({ key: 'risk', label: '风控岗', target: '/risk/monitor' })
+      }
       if (isAdmin.value) {
         base.push({ key: 'admin', label: '管理员', target: '/quota/product-config' })
       }
@@ -343,7 +355,7 @@ export default {
         const res = await getDashboardSummary()
         const data = res.data || {}
         pendingApprovals.value = Number(data.pendingApprovals || 0)
-        unhandledWarnings.value = Number(data.unhandledWarnings || 0)
+        unhandledWarnings.value = isLedgerScope ? 0 : Number(data.unhandledWarnings || 0)
       } catch (e) { /* 角标非关键，失败静默 */ }
     }
 
@@ -414,13 +426,13 @@ export default {
       if (isMobile.value) drawerVisible.value = true
       else collapsed.value = !collapsed.value
     }
-    const handleCommand = (command) => {
+    const handleCommand = async (command) => {
       if (command === 'preflight') {
         router.push('/preflight')
       } else if (command === 'logout') {
-        store.dispatch('logout')
+        await store.dispatch('logout')
         ElMessage.success('已退出登录')
-        router.push('/login')
+        router.replace('/login')
       }
     }
 
@@ -445,7 +457,9 @@ export default {
       activeRoleView,
       switchRoleView,
       cmdOpen,
-      aiContext
+      aiContext,
+      isLedgerScope,
+      isSimEnabled
     }
   }
 }

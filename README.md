@@ -4,7 +4,7 @@
 
 **Credit Quota Management Platform**
 
-面向银行信贷业务的全行授信额度统一管控系统 —— 额度层级管控 · 实时占用与释放 · 业务前预检试算 · 贷后与风险闭环
+授信批复要素的权威承接方与额度占用的实时管控中枢 —— 额度层级管控 · 实时占用与释放 · 业务前预检试算
 
 [![CI](https://github.com/smilegithub01/credit-quota-management-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/smilegithub01/credit-quota-management-platform/actions/workflows/ci.yml)
 [![Java](https://img.shields.io/badge/Java-17-orange.svg)](https://openjdk.org/projects/jdk/17/)
@@ -150,6 +150,11 @@ npm run serve
 ```
 
 常用环境变量：`SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD`、`SPRING_DATA_REDIS_HOST`、`SPRING_DATA_REDIS_PORT`。
+
+前端导航收敛（Vue CLI 编译期变量）：
+
+- `VUE_APP_NAV_SCOPE=ledger`：仅聚焦授信额度账本、预检、演练台（可配合 `VUE_APP_SIM_ENABLED=false` 关闭）与系统管理核心路径，隐去押品/贷后、五级分类、逾期催收、年审、风险监控红标及 AI 协驾聊天入口；
+- 未设置或设为 `all`：保留现有完整菜单兼容。
 
 ## API 概览
 

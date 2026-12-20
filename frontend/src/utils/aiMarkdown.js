@@ -179,14 +179,17 @@ export function renderSafeMarkdown(raw, options = {}) {
       continue
     }
 
-    // 有序列表
+    // 有序列表（保留起始编号，避免因空行、段落或 {{fact:id}} 分段导致编号重置为 1）
     if (/^\d+[.)]\s+/.test(trimmed)) {
+      const startMatch = trimmed.match(/^(\d+)[.)]\s+/)
+      const startNum = startMatch ? Number.parseInt(startMatch[1], 10) : 1
       const items = []
       while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
         items.push(`<li>${renderInline(lines[i].trim().replace(/^\d+[.)]\s+/, ''))}</li>`)
         i += 1
       }
-      blocks.push(`<ol>${items.join('')}</ol>`)
+      const startAttr = Number.isInteger(startNum) && startNum !== 1 ? ` start="${startNum}"` : ''
+      blocks.push(`<ol${startAttr}>${items.join('')}</ol>`)
       continue
     }
 
