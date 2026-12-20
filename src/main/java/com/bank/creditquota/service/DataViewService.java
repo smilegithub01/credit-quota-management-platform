@@ -33,20 +33,31 @@ public class DataViewService {
     @Autowired
     private QuotaUsageDetailMapper quotaUsageDetailMapper;
 
-    /** 三层数据 + 汇总，一次返回供前端分 Tab 展示 */
+    /** 三层数据 + 汇总（默认排除 SIM / DEMO_ 演练数据） */
     public Map<String, Object> layers() {
+        return layers(false);
+    }
+
+    /** 三层数据 + 汇总，一次返回供前端分 Tab 展示 */
+    public Map<String, Object> layers(boolean includeDemo) {
         Map<String, Object> result = new LinkedHashMap<>();
 
-        List<CustomerInfo> customers = customerInfoMapper.selectAll();
+        List<CustomerInfo> rawCustomers = customerInfoMapper.selectAll();
+        List<CustomerInfo> customers = new ArrayList<>();
         Map<String, String> customerNames = new LinkedHashMap<>();
-        for (CustomerInfo c : customers) {
+        for (CustomerInfo c : rawCustomers) {
+            if (!includeDemo && isDemoCustomer(c)) {
+                continue;
+            }
+            customers.add(c);
             customerNames.put(c.getCustomerId(), c.getCustomerName());
         }
 
         // ---- 客户维度：客户 + 其额度汇总 + 批复数 ----
         List<Map<String, Object>> customerRows = new ArrayList<>();
         for (CustomerInfo c : customers) {
-            List<CreditQuota> quotas = creditQuotaMapper.selectByCustomerId(c.getCustomerId());
+            List<CreditQuota> quotas = filterQuotas(creditQuotaMapper.selectByCustomerId(c.getCustomerId()), includeDemo);
+            List<CreditApplication> apps = filterApplications(creditApplicationMapper.selectByCustomerId(c.getCustomerId()), includeDemo);
             BigDecimal total = BigDecimal.ZERO;
             BigDecimal used = BigDecimal.ZERO;
             BigDecimal frozen = BigDecimal.ZERO;
@@ -70,14 +81,17 @@ public class DataViewService {
             row.put("frozenQuota", frozen);
             row.put("usageRate", ReportMetrics.usageRate(used, total));
             row.put("overLimit", ReportMetrics.isOverLimit(used, total));
-            row.put("applicationCount", creditApplicationMapper.selectByCustomerId(c.getCustomerId()).size());
+            row.put("applicationCount", apps.size());
             customerRows.add(row);
         }
         result.put("customers", customerRows);
 
         // ---- 批复维度：授信申请 + 客户名 + 审批结果 ----
         List<Map<String, Object>> approvalRows = new ArrayList<>();
-        for (CreditApplication a : creditApplicationMapper.selectAll()) {
+        for (CreditApplication a : filterApplications(creditApplicationMapper.selectAll(), includeDemo)) {
+            if (!includeDemo && isDemoPrefix(a.getCustomerId())) {
+                continue;
+            }
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("applicationId", a.getApplicationId());
             row.put("customerId", a.getCustomerId());
@@ -101,10 +115,11 @@ public class DataViewService {
         quotaLevels.put("CUSTOMER", new ArrayList<>());
         quotaLevels.put("PRODUCT", new ArrayList<>());
         List<Map<String, Object>> quotaRows = new ArrayList<>();
-        for (CreditQuota q : creditQuotaMapper.selectAll()) {
+        for (CreditQuota q : filterQuotas(creditQuotaMapper.selectAll(), includeDemo)) {
             Map<String, Object> row = new LinkedHashMap<>();
             BigDecimal total = q.getTotalQuota() == null ? BigDecimal.ZERO : q.getTotalQuota();
             BigDecimal used = q.getUsedQuota() == null ? BigDecimal.ZERO : q.getUsedQuota();
+            BigDecimal avail = q.getAvailableQuota() == null ? ReportMetrics.subtract(total, used) : q.getAvailableQuota();
             row.put("quotaId", q.getQuotaId());
             row.put("customerId", q.getCustomerId());
             row.put("customerName", customerNames.getOrDefault(q.getCustomerId(), q.getCustomerId()));
@@ -112,9 +127,11 @@ public class DataViewService {
             row.put("quotaSubtype", q.getQuotaSubtype());
             row.put("quotaLevel", q.getQuotaLevel());
             row.put("parentQuotaId", q.getParentQuotaId());
+            row.put("dataRealm", resolveDataRealm(q));
+            row.put("isDemo", isDemoQuota(q));
             row.put("totalQuota", total);
             row.put("usedQuota", used);
-            row.put("availableQuota", q.getAvailableQuota());
+            row.put("availableQuota", avail);
             row.put("frozenQuota", q.getFrozenQuota());
             row.put("quotaStatus", q.getQuotaStatus());
             row.put("usageRate", ReportMetrics.usageRate(used, total));
@@ -132,6 +149,9 @@ public class DataViewService {
         // ---- 集团关系（用于限额分层里的集团→成员链路） ----
         List<Map<String, Object>> relations = new ArrayList<>();
         for (GroupRelationship g : groupRelationshipMapper.selectAll()) {
+            if (!includeDemo && isDemoRelationship(g)) {
+                continue;
+            }
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("parentCustomerId", g.getParentCustomerId());
             row.put("parentCustomerName", customerNames.getOrDefault(g.getParentCustomerId(), g.getParentCustomerId()));
@@ -165,19 +185,30 @@ public class DataViewService {
         summary.put("usedQuota", usedQuotaSum);
         summary.put("availableQuota", availableQuotaSum);
         summary.put("frozenQuota", frozenQuotaSum);
+        summary.put("includeDemo", includeDemo);
         result.put("summary", summary);
 
         return result;
+    }
+
+    /** 集团维度汇总（默认排除 SIM / DEMO_ 演练数据） */
+    public Map<String, Object> groups() {
+        return groups(false);
     }
 
     /**
      * 集团维度汇总：集团客户 → 成员客户 → 各自额度/批复，逐层汇总金额与占用率。
      * 没有集团关系的客户也作为"独立客户"单列一组，保证不丢数据。
      */
-    public Map<String, Object> groups() {
-        List<CustomerInfo> customers = customerInfoMapper.selectAll();
+    public Map<String, Object> groups(boolean includeDemo) {
+        List<CustomerInfo> rawCustomers = customerInfoMapper.selectAll();
+        List<CustomerInfo> customers = new ArrayList<>();
         Map<String, String> customerNames = new LinkedHashMap<>();
-        for (CustomerInfo c : customers) {
+        for (CustomerInfo c : rawCustomers) {
+            if (!includeDemo && isDemoCustomer(c)) {
+                continue;
+            }
+            customers.add(c);
             customerNames.put(c.getCustomerId(), c.getCustomerName());
         }
 
@@ -187,17 +218,20 @@ public class DataViewService {
             if (!"ACTIVE".equals(g.getStatus())) {
                 continue;
             }
+            if (!includeDemo && isDemoRelationship(g)) {
+                continue;
+            }
             childrenByParent.computeIfAbsent(g.getParentCustomerId(), k -> new ArrayList<>()).add(g);
         }
 
-        // 预付每个客户的额度/批复汇总，避免重复查询
+        // 预计算每个客户的额度/批复汇总，避免重复查询
         Map<String, Map<String, Object>> summaryByCustomer = new LinkedHashMap<>();
         for (CustomerInfo c : customers) {
-            summaryByCustomer.put(c.getCustomerId(), customerQuotaSummary(c.getCustomerId()));
+            summaryByCustomer.put(c.getCustomerId(), customerQuotaSummary(c.getCustomerId(), includeDemo));
         }
 
         List<Map<String, Object>> groups = new ArrayList<>();
-        Set<String> coveredChildren = new java.util.HashSet<>();
+        Set<String> coveredChildren = new HashSet<>();
         for (Map.Entry<String, List<GroupRelationship>> entry : childrenByParent.entrySet()) {
             String parentId = entry.getKey();
             Map<String, Object> group = new LinkedHashMap<>();
@@ -212,9 +246,13 @@ public class DataViewService {
                 String childId = rel.getChildCustomerId();
                 coveredChildren.add(childId);
                 Map<String, Object> summary = summaryByCustomer.get(childId);
+                if (summary == null) {
+                    summary = customerQuotaSummary(childId, includeDemo);
+                }
                 Map<String, Object> member = new LinkedHashMap<>(summary);
                 member.put("customerId", childId);
                 member.put("customerName", customerNames.getOrDefault(childId, childId));
+                member.put("relationshipType", rel.getRelationshipType());
                 member.put("controlRatio", rel.getControlRatio());
                 members.add(member);
                 groupTotal = ReportMetrics.add(groupTotal, (BigDecimal) summary.get("totalQuota"));
@@ -254,11 +292,18 @@ public class DataViewService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("groups", groups);
         result.put("groupCount", groups.size());
+        result.put("includeDemo", includeDemo);
         return result;
     }
 
-    /** 单一客户下钻：客户 → 批复 → 额度(按层级) → 流水 */
+    /** 单一客户下钻（默认排除 SIM / DEMO_ 演练数据，除非客户本身为演练客户） */
     public Map<String, Object> drilldown(String customerId) {
+        return drilldown(customerId, false);
+    }
+
+    /** 单一客户下钻：客户 → 批复 → 额度(按层级) → 流水 */
+    public Map<String, Object> drilldown(String customerId, boolean includeDemo) {
+        boolean allowDemo = includeDemo || isDemoPrefix(customerId);
         Map<String, Object> result = new LinkedHashMap<>();
         CustomerInfo customer = customerInfoMapper.selectById(customerId);
         result.put("customerId", customerId);
@@ -272,10 +317,14 @@ public class DataViewService {
         // 所属集团（可能没有）
         List<Map<String, Object>> parents = new ArrayList<>();
         for (GroupRelationship g : groupRelationshipMapper.selectByChildCustomerId(customerId)) {
+            if (!allowDemo && isDemoRelationship(g)) {
+                continue;
+            }
+            CustomerInfo parentInfo = customerInfoMapper.selectById(g.getParentCustomerId());
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("groupId", g.getParentCustomerId());
-            row.put("groupName", customerInfoMapper.selectById(g.getParentCustomerId()) == null
-                    ? g.getParentCustomerId() : customerInfoMapper.selectById(g.getParentCustomerId()).getCustomerName());
+            row.put("groupName", parentInfo == null ? g.getParentCustomerId() : parentInfo.getCustomerName());
+            row.put("relationshipType", g.getRelationshipType());
             row.put("controlRatio", g.getControlRatio());
             parents.add(row);
         }
@@ -283,7 +332,7 @@ public class DataViewService {
 
         // 批复
         List<Map<String, Object>> approvals = new ArrayList<>();
-        for (CreditApplication a : creditApplicationMapper.selectByCustomerId(customerId)) {
+        for (CreditApplication a : filterApplications(creditApplicationMapper.selectByCustomerId(customerId), allowDemo)) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("applicationId", a.getApplicationId());
             row.put("applicationType", a.getApplicationType());
@@ -298,18 +347,21 @@ public class DataViewService {
         // 额度：按 parent_quota_id 组织成层级树（子额度挂在父额度下）
         List<Map<String, Object>> quotaTree = new ArrayList<>();
         Map<Long, Map<String, Object>> quotaById = new LinkedHashMap<>();
-        for (CreditQuota q : creditQuotaMapper.selectByCustomerId(customerId)) {
+        for (CreditQuota q : filterQuotas(creditQuotaMapper.selectByCustomerId(customerId), allowDemo)) {
             Map<String, Object> row = new LinkedHashMap<>();
             BigDecimal total = q.getTotalQuota() == null ? BigDecimal.ZERO : q.getTotalQuota();
             BigDecimal used = q.getUsedQuota() == null ? BigDecimal.ZERO : q.getUsedQuota();
+            BigDecimal avail = q.getAvailableQuota() == null ? ReportMetrics.subtract(total, used) : q.getAvailableQuota();
             row.put("quotaId", q.getQuotaId());
             row.put("parentQuotaId", q.getParentQuotaId());
             row.put("quotaType", q.getQuotaType());
             row.put("quotaSubtype", q.getQuotaSubtype());
             row.put("quotaLevel", q.getQuotaLevel());
+            row.put("dataRealm", resolveDataRealm(q));
+            row.put("isDemo", isDemoQuota(q));
             row.put("totalQuota", total);
             row.put("usedQuota", used);
-            row.put("availableQuota", q.getAvailableQuota());
+            row.put("availableQuota", avail);
             row.put("frozenQuota", q.getFrozenQuota());
             row.put("quotaStatus", q.getQuotaStatus());
             row.put("usageRate", ReportMetrics.usageRate(used, total));
@@ -333,8 +385,12 @@ public class DataViewService {
         // 流水
         List<Map<String, Object>> usages = new ArrayList<>();
         for (QuotaUsageDetail d : quotaUsageDetailMapper.selectByCustomerId(customerId)) {
+            if (!allowDemo && isDemoUsage(d)) {
+                continue;
+            }
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("detailId", d.getDetailId());
+            row.put("quotaId", d.getQuotaId());
             row.put("transactionType", d.getTransactionType());
             row.put("transactionAmount", d.getTransactionAmount());
             row.put("businessRefNo", d.getBusinessRefNo());
@@ -348,8 +404,9 @@ public class DataViewService {
     }
 
     /** 单个客户的额度/批复汇总，供集团维度复用 */
-    private Map<String, Object> customerQuotaSummary(String customerId) {
-        List<CreditQuota> quotas = creditQuotaMapper.selectByCustomerId(customerId);
+    private Map<String, Object> customerQuotaSummary(String customerId, boolean includeDemo) {
+        List<CreditQuota> quotas = filterQuotas(creditQuotaMapper.selectByCustomerId(customerId), includeDemo);
+        List<CreditApplication> apps = filterApplications(creditApplicationMapper.selectByCustomerId(customerId), includeDemo);
         BigDecimal total = BigDecimal.ZERO;
         BigDecimal used = BigDecimal.ZERO;
         for (CreditQuota q : quotas) {
@@ -363,7 +420,7 @@ public class DataViewService {
         row.put("usageRate", ReportMetrics.usageRate(used, total));
         row.put("overLimit", ReportMetrics.isOverLimit(used, total));
         row.put("quotaCount", quotas.size());
-        row.put("approvalCount", creditApplicationMapper.selectByCustomerId(customerId).size());
+        row.put("approvalCount", apps.size());
         return row;
     }
 
@@ -379,5 +436,87 @@ public class DataViewService {
         long total = quotaUsageDetailMapper.countUsageDetailPage(
                 quotaId, customerId, transactionType, businessSystem, keyword);
         return new PageResult<>(list, total, pNum, pSize);
+    }
+
+    private List<CreditQuota> filterQuotas(List<CreditQuota> list, boolean includeDemo) {
+        if (list == null) {
+            return Collections.emptyList();
+        }
+        if (includeDemo) {
+            return list;
+        }
+        List<CreditQuota> filtered = new ArrayList<>();
+        for (CreditQuota q : list) {
+            if (!isDemoQuota(q)) {
+                filtered.add(q);
+            }
+        }
+        return filtered;
+    }
+
+    private List<CreditApplication> filterApplications(List<CreditApplication> list, boolean includeDemo) {
+        if (list == null) {
+            return Collections.emptyList();
+        }
+        if (includeDemo) {
+            return list;
+        }
+        List<CreditApplication> filtered = new ArrayList<>();
+        for (CreditApplication a : list) {
+            if (!isDemoApplication(a)) {
+                filtered.add(a);
+            }
+        }
+        return filtered;
+    }
+
+    private boolean isDemoQuota(CreditQuota q) {
+        if (q == null) {
+            return false;
+        }
+        if ("SIM".equalsIgnoreCase(q.getDataRealm())) {
+            return true;
+        }
+        return isDemoPrefix(q.getQuotaType())
+                || isDemoPrefix(q.getQuotaSubtype())
+                || isDemoPrefix(q.getCustomerId());
+    }
+
+    private String resolveDataRealm(CreditQuota q) {
+        if (q != null && q.getDataRealm() != null && !q.getDataRealm().isEmpty()) {
+            return q.getDataRealm().toUpperCase(Locale.ROOT);
+        }
+        return isDemoQuota(q) ? "SIM" : "STORY";
+    }
+
+    private boolean isDemoCustomer(CustomerInfo c) {
+        return c != null && (isDemoPrefix(c.getCustomerId()) || isDemoPrefix(c.getCustomerName()));
+    }
+
+    private boolean isDemoApplication(CreditApplication a) {
+        return a != null && (ReportMetrics.DEMO_CREATED_BY.equalsIgnoreCase(a.getCreatedBy())
+                || isDemoPrefix(a.getApplicationId())
+                || isDemoPrefix(a.getCustomerId()));
+    }
+
+    private boolean isDemoRelationship(GroupRelationship g) {
+        return g != null && (ReportMetrics.DEMO_CREATED_BY.equalsIgnoreCase(g.getCreatedBy())
+                || isDemoPrefix(g.getParentCustomerId())
+                || isDemoPrefix(g.getChildCustomerId()));
+    }
+
+    private boolean isDemoUsage(QuotaUsageDetail d) {
+        return d != null && (ReportMetrics.DEMO_CREATED_BY.equalsIgnoreCase(d.getCreatedBy())
+                || isDemoPrefix(d.getBusinessRefNo())
+                || isDemoPrefix(d.getBusinessSystem())
+                || isDemoPrefix(d.getCustomerId()));
+    }
+
+    private boolean isDemoPrefix(String value) {
+        if (value == null) {
+            return false;
+        }
+        String upper = value.toUpperCase(Locale.ROOT);
+        return upper.startsWith("DEMO_") || upper.startsWith("SIM_") || upper.startsWith("DEMOAPP_");
     }
 }

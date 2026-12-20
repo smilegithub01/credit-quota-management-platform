@@ -25,20 +25,24 @@ public class DataViewController {
 
     /** 三层数据一次返回（customers / approvals / quotas + quotaLevels + summary） */
     @GetMapping("/layers")
-    public ResponseEntity<Map<String, Object>> layers() {
-        return ResponseEntity.ok(dataViewService.layers());
+    public ResponseEntity<Map<String, Object>> layers(
+            @RequestParam(defaultValue = "false") boolean includeDemo) {
+        return ResponseEntity.ok(dataViewService.layers(includeDemo));
     }
 
     /** 集团维度：集团 → 成员客户逐层汇总 */
     @GetMapping("/groups")
-    public ResponseEntity<Map<String, Object>> groups() {
-        return ResponseEntity.ok(dataViewService.groups());
+    public ResponseEntity<Map<String, Object>> groups(
+            @RequestParam(defaultValue = "false") boolean includeDemo) {
+        return ResponseEntity.ok(dataViewService.groups(includeDemo));
     }
 
     /** 单一客户下钻：客户 → 批复 → 额度树 → 流水 */
     @GetMapping("/customers/{customerId}/drilldown")
-    public ResponseEntity<Map<String, Object>> drilldown(@PathVariable("customerId") String customerId) {
-        return ResponseEntity.ok(dataViewService.drilldown(customerId));
+    public ResponseEntity<Map<String, Object>> drilldown(
+            @PathVariable("customerId") String customerId,
+            @RequestParam(defaultValue = "false") boolean includeDemo) {
+        return ResponseEntity.ok(dataViewService.drilldown(customerId, includeDemo));
     }
 
     /** 业务明细流水（多维筛选 + 分页） */
