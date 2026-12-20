@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bank.creditquota.mapper.CreditApprovalCpMapper">
+
+    <resultMap id="CreditApprovalCpMap" type="com.bank.creditquota.entity.CreditApprovalCp">
+        <id property="cpId" column="cp_id"/>
+        <result property="approvalId" column="approval_id"/>
+        <result property="quotaId" column="quota_id"/>
+        <result property="cpCode" column="cp_code"/>
+        <result property="cpCategory" column="cp_category"/>
+        <result property="cpDesc" column="cp_desc"/>
+        <result property="isHardBlock" column="is_hard_block"/>
+        <result property="cpStatus" column="cp_status"/>
+        <result property="dueDate" column="due_date"/>
+        <result property="satisfiedBy" column="satisfied_by"/>
+        <result property="satisfiedTime" column="satisfied_time"/>
+        <result property="evidenceRef" column="evidence_ref"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdTime" column="created_time"/>
+        <result property="updatedBy" column="updated_by"/>
+        <result property="updatedTime" column="updated_time"/>
+    </resultMap>
+
+    <sql id="BaseColumns">
+        cp_id, approval_id, quota_id, cp_code, cp_category, cp_desc, is_hard_block,
+        cp_status, due_date, satisfied_by, satisfied_time, evidence_ref,
+        created_by, created_time, updated_by, updated_time
+    </sql>
+
+    <select id="selectById" resultMap="CreditApprovalCpMap">
+        SELECT <include refid="BaseColumns"/>
+        FROM t_credit_approval_cp
+        WHERE cp_id = #{cpId}
+    </select>
+
+    <select id="selectApplicableCps" resultMap="CreditApprovalCpMap">
+        SELECT <include refid="BaseColumns"/>
+        FROM t_credit_approval_cp
+        WHERE approval_id = #{approvalId}
+          AND (quota_id IS NULL
+            <if test="quotaId != null">
+                OR quota_id = #{quotaId}
+            </if>
+          )
+        ORDER BY cp_id ASC
+    </select>
+
+    <select id="selectByQuotaId" resultMap="CreditApprovalCpMap">
+        SELECT <include refid="BaseColumns"/>
+        FROM t_credit_approval_cp
+        WHERE quota_id = #{quotaId}
+        ORDER BY cp_id ASC
+    </select>
+
+    <update id="updateStatus">
+        UPDATE t_credit_approval_cp
+        SET cp_status = #{cpStatus},
+            satisfied_by = #{satisfiedBy},
+            satisfied_time = CURRENT_TIMESTAMP,
+            evidence_ref = COALESCE(#{evidenceRef}, evidence_ref),
+            updated_by = #{updatedBy},
+            updated_time = CURRENT_TIMESTAMP
+        WHERE cp_id = #{cpId}
+    </update>
+
+</mapper>

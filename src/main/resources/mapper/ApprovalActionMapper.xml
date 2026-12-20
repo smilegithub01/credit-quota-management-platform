@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bank.creditquota.mapper.ApprovalActionMapper">
+
+    <resultMap id="ApprovalActionMap" type="com.bank.creditquota.entity.ApprovalAction">
+        <id property="actionId" column="action_id"/>
+        <result property="targetType" column="target_type"/>
+        <result property="targetId" column="target_id"/>
+        <result property="action" column="action"/>
+        <result property="status" column="status"/>
+        <result property="expectedVersion" column="expected_version"/>
+        <result property="beforeState" column="before_state"/>
+        <result property="afterState" column="after_state"/>
+        <result property="payloadJson" column="payload_json"/>
+        <result property="evidenceRef" column="evidence_ref"/>
+        <result property="reason" column="reason"/>
+        <result property="requestedBy" column="requested_by"/>
+        <result property="confirmedBy" column="confirmed_by"/>
+        <result property="requestedTime" column="requested_time"/>
+        <result property="confirmedTime" column="confirmed_time"/>
+    </resultMap>
+
+    <sql id="BaseColumns">
+        action_id, target_type, target_id, action, status, expected_version,
+        before_state, after_state, payload_json, evidence_ref, reason,
+        requested_by, confirmed_by, requested_time, confirmed_time
+    </sql>
+
+    <insert id="insert" parameterType="com.bank.creditquota.entity.ApprovalAction"
+            useGeneratedKeys="true" keyProperty="actionId">
+        INSERT INTO t_approval_action (
+            target_type, target_id, action, status, expected_version,
+            before_state, after_state, payload_json, evidence_ref, reason,
+            requested_by, requested_time
+        ) VALUES (
+            #{targetType}, #{targetId}, #{action}, #{status}, #{expectedVersion},
+            #{beforeState}, #{afterState}, #{payloadJson}, #{evidenceRef}, #{reason},
+            #{requestedBy}, COALESCE(#{requestedTime}, CURRENT_TIMESTAMP)
+        )
+    </insert>
+
+    <select id="selectById" resultMap="ApprovalActionMap">
+        SELECT <include refid="BaseColumns"/>
+        FROM t_approval_action
+        WHERE action_id = #{actionId}
+    </select>
+
+    <select id="selectList" resultMap="ApprovalActionMap">
+        SELECT <include refid="BaseColumns"/>
+        FROM t_approval_action
+        <where>
+            <if test="status != null and status != ''">
+                AND status = #{status}
+            </if>
+            <if test="targetType != null and targetType != ''">
+                AND target_type = #{targetType}
+            </if>
+            <if test="targetId != null">
+                AND target_id = #{targetId}
+            </if>
+        </where>
+        ORDER BY action_id DESC
+    </select>
+
+    <update id="decideAction">
+        UPDATE t_approval_action
+        SET status = #{newStatus},
+            confirmed_by = #{confirmedBy},
+            confirmed_time = CURRENT_TIMESTAMP,
+            after_state = COALESCE(#{afterState}, after_state),
+            reason = COALESCE(#{reason}, reason)
+        WHERE action_id = #{actionId}
+          AND status = #{expectedStatus}
+          AND requested_by &lt;&gt; #{confirmedBy}
+    </update>
+
+    <update id="cancelAction">
+        UPDATE t_approval_action
+        SET status = 'CANCELLED',
+            confirmed_time = CURRENT_TIMESTAMP,
+            reason = COALESCE(#{reason}, reason)
+        WHERE action_id = #{actionId}
+          AND status = 'PENDING'
+          AND requested_by = #{requestedBy}
+    </update>
+
+</mapper>
