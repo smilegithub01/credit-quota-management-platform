@@ -244,6 +244,18 @@
         WHERE quota_id = #{quotaId}
     </select>
 
+    <!-- 分布式锁超时/异常时的 DB 升序悲观锁兜底（防死锁） -->
+    <select id="selectByIdsForUpdate" resultMap="CreditQuotaResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_quota
+        WHERE quota_id IN
+        <foreach collection="quotaIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY quota_id ASC
+        FOR UPDATE
+    </select>
+
     <select id="selectAll" resultMap="CreditQuotaResultMap">
         SELECT <include refid="Base_Column_List"/>
         FROM t_credit_quota
