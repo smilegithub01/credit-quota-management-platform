@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bank.creditquota.mapper.ReconBreakMapper">
+
+    <resultMap id="ReconBreakResultMap" type="com.bank.creditquota.entity.ReconBreak">
+        <id column="break_id" property="breakId"/>
+        <result column="file_date" property="fileDate"/>
+        <result column="batch_no" property="batchNo"/>
+        <result column="business_ref_no" property="businessRefNo"/>
+        <result column="quota_id" property="quotaId"/>
+        <result column="customer_id" property="customerId"/>
+        <result column="core_confirmed_amt" property="coreConfirmedAmt"/>
+        <result column="uqms_confirmed_amt" property="uqmsConfirmedAmt"/>
+        <result column="diff_amt" property="diffAmt"/>
+        <result column="break_type" property="breakType"/>
+        <result column="break_status" property="breakStatus"/>
+        <result column="lock_id" property="lockId"/>
+        <result column="approval_action_id" property="approvalActionId"/>
+        <result column="resolved_by" property="resolvedBy"/>
+        <result column="resolved_time" property="resolvedTime"/>
+        <result column="remark" property="remark"/>
+        <result column="created_time" property="createdTime"/>
+        <result column="updated_time" property="updatedTime"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.bank.creditquota.entity.ReconBreak"
+            useGeneratedKeys="true" keyProperty="breakId">
+        INSERT INTO t_recon_break (
+            file_date, batch_no, business_ref_no, quota_id, customer_id,
+            core_confirmed_amt, uqms_confirmed_amt, diff_amt,
+            break_type, break_status, lock_id, approval_action_id,
+            resolved_by, resolved_time, remark, created_time, updated_time
+        ) VALUES (
+            #{fileDate}, #{batchNo}, #{businessRefNo}, #{quotaId}, #{customerId},
+            #{coreConfirmedAmt}, #{uqmsConfirmedAmt}, #{diffAmt},
+            #{breakType}, #{breakStatus}, #{lockId}, #{approvalActionId},
+            #{resolvedBy}, #{resolvedTime}, #{remark}, NOW(), NOW()
+        )
+    </insert>
+
+    <select id="selectById" resultMap="ReconBreakResultMap">
+        SELECT * FROM t_recon_break WHERE break_id = #{breakId}
+    </select>
+
+    <select id="selectByFileDateBatchAndRef" resultMap="ReconBreakResultMap">
+        SELECT * FROM t_recon_break
+        WHERE file_date = #{fileDate}
+          AND batch_no = #{batchNo}
+          AND business_ref_no = #{businessRefNo}
+        LIMIT 1
+    </select>
+
+    <select id="selectByFileDateAndBatch" resultMap="ReconBreakResultMap">
+        SELECT * FROM t_recon_break
+        WHERE file_date = #{fileDate}
+          AND batch_no = #{batchNo}
+        ORDER BY break_id ASC
+    </select>
+
+    <select id="selectList" resultMap="ReconBreakResultMap">
+        SELECT * FROM t_recon_break
+        <where>
+            <if test="breakStatus != null and breakStatus != ''">
+                AND break_status = #{breakStatus}
+            </if>
+            <if test="quotaId != null">
+                AND quota_id = #{quotaId}
+            </if>
+        </where>
+        ORDER BY break_id DESC
+    </select>
+
+    <update id="resolveBreak">
+        UPDATE t_recon_break
+        SET break_status = 'RESOLVED',
+            approval_action_id = #{approvalActionId},
+            resolved_by = #{resolvedBy},
+            resolved_time = NOW(),
+            remark = #{remark},
+            updated_time = NOW()
+        WHERE break_id = #{breakId}
+          AND break_status = 'OPEN'
+    </update>
+
+</mapper>
