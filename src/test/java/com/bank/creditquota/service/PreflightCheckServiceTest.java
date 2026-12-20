@@ -103,6 +103,7 @@ class PreflightCheckServiceTest {
         when(creditQuotaMapper.selectById(1L)).thenReturn(groupQuota);
         when(creditQuotaMapper.selectById(10L)).thenReturn(customerQuota);
         when(creditQuotaMapper.selectByCustomerIdAndQuotaType("CUST001", "WORKING_CAPITAL")).thenReturn(customerQuota);
+        when(creditQuotaMapper.selectByCustomerId("CUST001")).thenReturn(List.of(customerQuota));
         when(creditQuotaMapper.selectByParentQuotaId(1L)).thenReturn(List.of(customerQuota, siblingQuota));
         when(quotaUsageDetailMapper.selectByQuotaId(any())).thenReturn(Collections.emptyList());
         when(productQuotaConfigService.getByCode("WORKING_CAPITAL")).thenReturn(activeProduct);

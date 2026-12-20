@@ -17,6 +17,7 @@
         <result property="effectiveDate" column="effective_date"/>
         <result property="expireDate" column="expire_date"/>
         <result property="quotaStatus" column="quota_status"/>
+        <result property="dataRealm" column="data_realm"/>
         <result property="guaranteeInfo" column="guarantee_info"/>
         <result property="riskControlMeasures" column="risk_control_measures"/>
         <result property="quotaManager" column="quota_manager"/>
@@ -65,7 +66,7 @@
     <sql id="Base_Column_List">
         quota_id, customer_id, quota_type, quota_subtype, total_quota, used_quota,
         available_quota, frozen_quota, currency, quota_level, parent_quota_id,
-        effective_date, expire_date, quota_status, guarantee_info, risk_control_measures,
+        effective_date, expire_date, quota_status, data_realm, guarantee_info, risk_control_measures,
         quota_manager, created_by, created_time, updated_by, updated_time,
         approval_id, approval_no, node_code, product_code, risk_category, revolving_type, mitigant_mode,
         exposure_limit_amt, low_risk_limit_amt, ccf_rate, min_margin_ratio, margin_check_scope,
@@ -81,7 +82,7 @@
         INSERT INTO t_credit_quota (
             customer_id, quota_type, quota_subtype, total_quota, used_quota,
             frozen_quota, currency, quota_level, parent_quota_id,
-            effective_date, expire_date, quota_status, guarantee_info,
+            effective_date, expire_date, quota_status, data_realm, guarantee_info,
             risk_control_measures, quota_manager, created_by, updated_by,
             approval_id, approval_no, node_code, product_code, risk_category,
             revolving_type, mitigant_mode,
@@ -94,7 +95,7 @@
         ) VALUES (
             #{customerId}, #{quotaType}, #{quotaSubtype}, #{totalQuota}, #{usedQuota},
             #{frozenQuota}, #{currency}, #{quotaLevel}, #{parentQuotaId},
-            #{effectiveDate}, #{expireDate}, #{quotaStatus}, #{guaranteeInfo},
+            #{effectiveDate}, #{expireDate}, #{quotaStatus}, COALESCE(#{dataRealm}, 'STORY'), #{guaranteeInfo},
             #{riskControlMeasures}, #{quotaManager}, #{createdBy}, #{updatedBy},
             #{approvalId}, #{approvalNo}, #{nodeCode}, #{productCode}, #{riskCategory},
             COALESCE(#{revolvingType}, 'REVOLVING'), COALESCE(#{mitigantMode}, 'NONE'),
@@ -126,6 +127,7 @@
         <if test="effectiveDate != null">effective_date = #{effectiveDate},</if>
         <if test="expireDate != null">expire_date = #{expireDate},</if>
         <if test="quotaStatus != null">quota_status = #{quotaStatus},</if>
+        <if test="dataRealm != null">data_realm = #{dataRealm},</if>
         <if test="guaranteeInfo != null">guarantee_info = #{guaranteeInfo},</if>
         <if test="riskControlMeasures != null">risk_control_measures = #{riskControlMeasures},</if>
         <if test="quotaManager != null">quota_manager = #{quotaManager},</if>

@@ -67,4 +67,7 @@ public class PreflightCheckRequestDTO {
 
     /** 试算操作人（可选，记入 t_precheck_snapshot.created_by） */
     private String operator;
+
+    /** 数据域（STORY / SIM），为空默认 STORY */
+    private String realm;
 }
