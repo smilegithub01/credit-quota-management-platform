@@ -1,7 +1,7 @@
 /**
  * 前端导航范围与演示入口开关（vue-cli-service 编译期环境变量）。
  *
- * VUE_APP_NAV_SCOPE:
+ * VUE_APP_NAV_SCOPE (production=ledger, rebuild trigger 2026-12-20):
  *   - 'ledger': 收敛导航，隐去押品/贷后、五级分类、逾期催收、年审、财务/风险监控红标及 AI 协驾聊天入口
  *   - 'all' 或未设置: 保留现有完整菜单兼容
  *
