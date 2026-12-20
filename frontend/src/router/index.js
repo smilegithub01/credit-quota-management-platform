@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import store from '../store'
 import { isRouteAllowed } from '../utils/navScope'
+import { isMenuAllowedForRole, currentRoleConfig } from '../utils/roleView'
 
 const ADMIN = 'ADMIN'
 
@@ -145,6 +146,12 @@ router.beforeEach(async (to) => {
 
   if (!isRouteAllowed(to.path)) {
     return '/dashboard'
+  }
+
+  const isAdminUser = Boolean(store.getters.isAdmin)
+  if (to.path !== '/dashboard' && !isMenuAllowedForRole(to.path, isAdminUser)) {
+    const fallback = (currentRoleConfig.value && currentRoleConfig.value.defaultRoute) || '/dashboard'
+    return fallback !== to.path ? fallback : '/dashboard'
   }
 
   const requiredRoles = to.meta.roles

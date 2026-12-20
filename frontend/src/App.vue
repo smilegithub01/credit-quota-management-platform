@@ -26,25 +26,25 @@
             router
           >
             <div class="menu-section" v-if="!collapsed"><span>业务办理</span></div>
-            <el-menu-item index="/dashboard">
+            <el-menu-item v-if="isMenuAllowed('/dashboard')" index="/dashboard">
               <el-icon><Odometer /></el-icon><template #title>工作台</template>
             </el-menu-item>
-            <el-menu-item index="/preflight">
-              <el-icon><Aim /></el-icon><template #title>业务前预检试算</template>
+            <el-menu-item v-if="isMenuAllowed('/preflight')" index="/preflight">
+              <el-icon><Aim /></el-icon><template #title><span>业务前预检试算</span><span v-if="isRouteRecommended('/preflight')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
             </el-menu-item>
-            <el-menu-item index="/quota">
-              <el-icon><Coin /></el-icon><template #title>额度管理</template>
+            <el-menu-item v-if="isMenuAllowed('/quota')" index="/quota">
+              <el-icon><Coin /></el-icon><template #title><span>额度管理</span><span v-if="isRouteRecommended('/quota')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
             </el-menu-item>
-            <el-menu-item index="/quota/product-config">
-              <el-icon><Setting /></el-icon><template #title>产品额度配置</template>
+            <el-menu-item v-if="isMenuAllowed('/quota/product-config')" index="/quota/product-config">
+              <el-icon><Setting /></el-icon><template #title><span>产品额度配置</span><span v-if="isRouteRecommended('/quota/product-config')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
             </el-menu-item>
-            <el-menu-item index="/query">
-              <el-icon><DataAnalysis /></el-icon><template #title>多维查询视图</template>
+            <el-menu-item v-if="isMenuAllowed('/query')" index="/query">
+              <el-icon><DataAnalysis /></el-icon><template #title><span>多维查询视图</span><span v-if="isRouteRecommended('/query')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
             </el-menu-item>
-            <el-menu-item index="/customer">
-              <el-icon><User /></el-icon><template #title>客户管理</template>
+            <el-menu-item v-if="isMenuAllowed('/customer')" index="/customer">
+              <el-icon><User /></el-icon><template #title><span>客户管理</span><span v-if="isRouteRecommended('/customer')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
             </el-menu-item>
-            <el-menu-item index="/approval">
+            <el-menu-item v-if="isMenuAllowed('/approval')" index="/approval">
               <el-icon><DocumentChecked /></el-icon>
               <span v-if="collapsed && pendingApprovals" class="collapsed-dot"></span>
               <template #title>
@@ -53,29 +53,29 @@
               </template>
             </el-menu-item>
 
-            <template v-if="!isLedgerScope">
+            <template v-if="!isLedgerScope && showRiskOrPostloanSection">
               <div class="menu-section" v-if="!collapsed"><span>贷后管理</span></div>
-              <el-menu-item index="/postloan/collateral">
+              <el-menu-item v-if="isMenuAllowed('/postloan/collateral')" index="/postloan/collateral">
                 <el-icon><Files /></el-icon><template #title>押品台账</template>
               </el-menu-item>
-              <el-menu-item index="/postloan/inspection">
+              <el-menu-item v-if="isMenuAllowed('/postloan/inspection')" index="/postloan/inspection">
                 <el-icon><Notebook /></el-icon><template #title>贷后检查</template>
               </el-menu-item>
-              <el-menu-item index="/postloan/classification">
+              <el-menu-item v-if="isMenuAllowed('/postloan/classification')" index="/postloan/classification">
                 <el-icon><Histogram /></el-icon><template #title>五级分类</template>
               </el-menu-item>
-              <el-menu-item index="/postloan/overdue">
+              <el-menu-item v-if="isMenuAllowed('/postloan/overdue')" index="/postloan/overdue">
                 <el-icon><AlarmClock /></el-icon><template #title>逾期催收</template>
               </el-menu-item>
-              <el-menu-item index="/postloan/review">
+              <el-menu-item v-if="isMenuAllowed('/postloan/review')" index="/postloan/review">
                 <el-icon><Stamp /></el-icon><template #title>额度年审</template>
               </el-menu-item>
 
               <div class="menu-section" v-if="!collapsed"><span>风险监控</span></div>
-              <el-menu-item index="/risk/monitor">
+              <el-menu-item v-if="isMenuAllowed('/risk/monitor')" index="/risk/monitor">
                 <el-icon><Monitor /></el-icon><template #title>风险监控</template>
               </el-menu-item>
-              <el-menu-item index="/risk/warning">
+              <el-menu-item v-if="isMenuAllowed('/risk/warning')" index="/risk/warning">
                 <el-icon><Warning /></el-icon>
                 <span v-if="collapsed && unhandledWarnings" class="collapsed-dot collapsed-dot--danger"></span>
                 <template #title>
@@ -83,24 +83,24 @@
                   <span v-if="unhandledWarnings" class="menu-badge menu-badge--danger">{{ unhandledWarnings }}</span>
                 </template>
               </el-menu-item>
-              <el-menu-item index="/risk">
+              <el-menu-item v-if="isMenuAllowed('/risk')" index="/risk">
                 <el-icon><DataAnalysis /></el-icon><template #title>风险总览</template>
               </el-menu-item>
             </template>
 
-            <template v-if="isSimEnabled">
+            <template v-if="isSimEnabled && isMenuAllowed('/demo')">
               <div class="menu-section" v-if="!collapsed"><span>{{ isLedgerScope ? '演练台' : '报表与工具' }}</span></div>
-              <el-menu-item index="/demo">
+              <el-menu-item v-if="isMenuAllowed('/demo')" index="/demo">
                 <el-icon><DataBoard /></el-icon><template #title>{{ isLedgerScope ? '演练台' : '演示数据' }}</template>
               </el-menu-item>
             </template>
 
-            <template v-if="isAdmin">
+            <template v-if="isAdmin && isMenuAllowed('/system/user')">
               <div class="menu-section" v-if="!collapsed"><span>系统管理</span></div>
-              <el-menu-item index="/system/user"><el-icon><UserFilled /></el-icon><template #title>用户管理</template></el-menu-item>
-              <el-menu-item index="/system/role"><el-icon><Key /></el-icon><template #title>角色管理</template></el-menu-item>
-              <el-menu-item index="/system/config"><el-icon><Setting /></el-icon><template #title>系统配置</template></el-menu-item>
-              <el-menu-item index="/system/logs"><el-icon><Tickets /></el-icon><template #title>操作日志</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/system/user')" index="/system/user"><el-icon><UserFilled /></el-icon><template #title>用户管理</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/system/role')" index="/system/role"><el-icon><Key /></el-icon><template #title>角色管理</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/system/config')" index="/system/config"><el-icon><Setting /></el-icon><template #title>系统配置</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/system/logs')" index="/system/logs"><el-icon><Tickets /></el-icon><template #title>操作日志</template></el-menu-item>
             </template>
           </el-menu>
 
@@ -117,42 +117,54 @@
             <span class="logo-mark"><el-icon><DataLine /></el-icon></span>
             <span class="logo-text"><b>{{ isLedgerScope ? '额度管控' : '信贷额度 AI 工作台' }}</b><small>CREDIT QUOTA WORKBENCH</small></span>
           </div>
+          <div class="drawer-role-switcher">
+            <button
+              v-for="item in roleViews"
+              :key="item.key"
+              type="button"
+              class="role-pill"
+              :class="{ 'is-active': activeRoleView === item.key }"
+              @click="switchRoleView(item); drawerVisible = false"
+            >
+              {{ item.label }}
+            </button>
+          </div>
           <el-menu :default-active="activeMenu" background-color="transparent" router @select="drawerVisible = false">
-            <el-menu-item index="/dashboard"><el-icon><Odometer /></el-icon><template #title>工作台</template></el-menu-item>
-            <el-menu-item index="/preflight"><el-icon><Aim /></el-icon><template #title>业务前预检试算</template></el-menu-item>
-            <el-menu-item index="/quota"><el-icon><Coin /></el-icon><template #title>额度管理</template></el-menu-item>
-            <el-menu-item index="/quota/product-config"><el-icon><Setting /></el-icon><template #title>产品额度配置</template></el-menu-item>
-            <el-menu-item index="/query"><el-icon><DataAnalysis /></el-icon><template #title>多维查询视图</template></el-menu-item>
-            <el-menu-item index="/customer"><el-icon><User /></el-icon><template #title>客户管理</template></el-menu-item>
-            <el-menu-item index="/approval">
+            <el-menu-item v-if="isMenuAllowed('/dashboard')" index="/dashboard"><el-icon><Odometer /></el-icon><template #title>工作台</template></el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/preflight')" index="/preflight"><el-icon><Aim /></el-icon><template #title><span>业务前预检试算</span><span v-if="isRouteRecommended('/preflight')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/quota')" index="/quota"><el-icon><Coin /></el-icon><template #title><span>额度管理</span><span v-if="isRouteRecommended('/quota')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/quota/product-config')" index="/quota/product-config"><el-icon><Setting /></el-icon><template #title><span>产品额度配置</span><span v-if="isRouteRecommended('/quota/product-config')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/query')" index="/query"><el-icon><DataAnalysis /></el-icon><template #title><span>多维查询视图</span><span v-if="isRouteRecommended('/query')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/customer')" index="/customer"><el-icon><User /></el-icon><template #title><span>客户管理</span><span v-if="isRouteRecommended('/customer')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/approval')" index="/approval">
               <el-icon><DocumentChecked /></el-icon>
               <template #title>审批流程<span v-if="pendingApprovals" class="menu-badge">{{ pendingApprovals }}</span></template>
             </el-menu-item>
-            <template v-if="!isLedgerScope">
+            <template v-if="!isLedgerScope && showRiskOrPostloanSection">
               <div class="menu-section"><span>贷后管理</span></div>
-              <el-menu-item index="/postloan/collateral"><el-icon><Files /></el-icon><template #title>押品台账</template></el-menu-item>
-              <el-menu-item index="/postloan/inspection"><el-icon><Notebook /></el-icon><template #title>贷后检查</template></el-menu-item>
-              <el-menu-item index="/postloan/classification"><el-icon><Histogram /></el-icon><template #title>五级分类</template></el-menu-item>
-              <el-menu-item index="/postloan/overdue"><el-icon><AlarmClock /></el-icon><template #title>逾期催收</template></el-menu-item>
-              <el-menu-item index="/postloan/review"><el-icon><Stamp /></el-icon><template #title>额度年审</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/postloan/collateral')" index="/postloan/collateral"><el-icon><Files /></el-icon><template #title>押品台账</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/postloan/inspection')" index="/postloan/inspection"><el-icon><Notebook /></el-icon><template #title>贷后检查</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/postloan/classification')" index="/postloan/classification"><el-icon><Histogram /></el-icon><template #title>五级分类</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/postloan/overdue')" index="/postloan/overdue"><el-icon><AlarmClock /></el-icon><template #title>逾期催收</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/postloan/review')" index="/postloan/review"><el-icon><Stamp /></el-icon><template #title>额度年审</template></el-menu-item>
               <div class="menu-section"><span>风险监控</span></div>
-              <el-menu-item index="/risk/monitor"><el-icon><Monitor /></el-icon><template #title>风险监控</template></el-menu-item>
-              <el-menu-item index="/risk/warning">
+              <el-menu-item v-if="isMenuAllowed('/risk/monitor')" index="/risk/monitor"><el-icon><Monitor /></el-icon><template #title>风险监控</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/risk/warning')" index="/risk/warning">
                 <el-icon><Warning /></el-icon>
                 <template #title>风险预警<span v-if="unhandledWarnings" class="menu-badge menu-badge--danger">{{ unhandledWarnings }}</span></template>
               </el-menu-item>
-              <el-menu-item index="/risk"><el-icon><DataAnalysis /></el-icon><template #title>风险总览</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/risk')" index="/risk"><el-icon><DataAnalysis /></el-icon><template #title>风险总览</template></el-menu-item>
             </template>
-            <template v-if="isSimEnabled">
+            <template v-if="isSimEnabled && isMenuAllowed('/demo')">
               <div class="menu-section"><span>{{ isLedgerScope ? '演练台' : '报表与工具' }}</span></div>
-              <el-menu-item index="/demo"><el-icon><DataBoard /></el-icon><template #title>{{ isLedgerScope ? '演练台' : '演示数据' }}</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/demo')" index="/demo"><el-icon><DataBoard /></el-icon><template #title>{{ isLedgerScope ? '演练台' : '演示数据' }}</template></el-menu-item>
             </template>
-            <template v-if="isAdmin">
+            <template v-if="isAdmin && isMenuAllowed('/system/user')">
               <div class="menu-section"><span>系统管理</span></div>
-              <el-menu-item index="/system/user"><el-icon><UserFilled /></el-icon><template #title>用户管理</template></el-menu-item>
-              <el-menu-item index="/system/role"><el-icon><Key /></el-icon><template #title>角色管理</template></el-menu-item>
-              <el-menu-item index="/system/config"><el-icon><Setting /></el-icon><template #title>系统配置</template></el-menu-item>
-              <el-menu-item index="/system/logs"><el-icon><Tickets /></el-icon><template #title>操作日志</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/system/user')" index="/system/user"><el-icon><UserFilled /></el-icon><template #title>用户管理</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/system/role')" index="/system/role"><el-icon><Key /></el-icon><template #title>角色管理</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/system/config')" index="/system/config"><el-icon><Setting /></el-icon><template #title>系统配置</template></el-menu-item>
+              <el-menu-item v-if="isMenuAllowed('/system/logs')" index="/system/logs"><el-icon><Tickets /></el-icon><template #title>操作日志</template></el-menu-item>
             </template>
           </el-menu>
         </el-drawer>
@@ -251,6 +263,10 @@
           </el-header>
 
           <el-main class="content">
+            <RoleViewBanner
+              :pending-approvals="pendingApprovals"
+              :unhandled-warnings="unhandledWarnings"
+            />
             <router-view />
           </el-main>
         </el-container>
@@ -275,8 +291,18 @@ import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { getDashboardSummary } from '@/api/dashboard'
 import CommandPalette from '@/components/CommandPalette.vue'
 import AiCopilotDrawer from '@/components/AiCopilotDrawer.vue'
+import RoleViewBanner from '@/components/RoleViewBanner.vue'
 import { aiContext } from '@/utils/aiContext'
 import { isLedgerScope, isSimEnabled } from '@/utils/navScope'
+import {
+  activeRoleView,
+  currentRoleConfig,
+  getAvailableRoleViews,
+  setRoleView,
+  ensureValidRoleView,
+  isRouteRecommended,
+  isMenuAllowedForRole
+} from '@/utils/roleView'
 import { currentTheme, toggleTheme } from '@/utils/theme'
 
 const TITLES = {
@@ -329,7 +355,8 @@ export default {
   name: 'App',
   components: {
     CommandPalette,
-    AiCopilotDrawer
+    AiCopilotDrawer,
+    RoleViewBanner
   },
   setup() {
     const route = useRoute()
@@ -340,7 +367,6 @@ export default {
     const isMobile = ref(false)
     const pendingApprovals = ref(0)
     const unhandledWarnings = ref(0)
-    const activeRoleView = ref('handler')
     const cmdOpen = ref(false)
     let mediaQuery = null
 
@@ -349,19 +375,7 @@ export default {
       toggleTheme()
     }
 
-    const roleViews = computed(() => {
-      const base = [
-        { key: 'handler', label: '经办岗', target: '/preflight' },
-        { key: 'approver', label: '审批岗', target: '/approval' }
-      ]
-      if (!isLedgerScope) {
-        base.push({ key: 'risk', label: '风控岗', target: '/risk/monitor' })
-      }
-      if (isAdmin.value) {
-        base.push({ key: 'admin', label: '管理员', target: '/quota/product-config' })
-      }
-      return base
-    })
+    const roleViews = computed(() => getAvailableRoleViews(isAdmin.value))
 
     const updateIsMobile = () => {
       isMobile.value = mediaQuery ? mediaQuery.matches : window.innerWidth < 768
@@ -378,17 +392,15 @@ export default {
       } catch (e) { /* 角标非关键，失败静默 */ }
     }
 
-    const syncRoleViewFromRoute = (path) => {
-      if (path.startsWith('/approval')) activeRoleView.value = 'approver'
-      else if (path.startsWith('/risk')) activeRoleView.value = 'risk'
-      else if (path.startsWith('/system') || path === '/quota/product-config') activeRoleView.value = 'admin'
-      else activeRoleView.value = 'handler'
-    }
+    const isMenuAllowed = (path) => isMenuAllowedForRole(path, isAdmin.value)
+    const showRiskOrPostloanSection = computed(() =>
+      isMenuAllowed('/postloan/collateral') || isMenuAllowed('/risk/monitor')
+    )
 
     const switchRoleView = (item) => {
-      activeRoleView.value = item.key
-      if (route.path !== item.target) {
-        router.push(item.target)
+      const cfg = setRoleView(item.key)
+      if (!isMenuAllowedForRole(route.path, isAdmin.value) || (cfg.defaultRoute && route.path !== cfg.defaultRoute)) {
+        router.replace(cfg.defaultRoute || '/dashboard')
       }
     }
 
@@ -411,7 +423,7 @@ export default {
         }
         loadBadges()
       }
-      syncRoleViewFromRoute(route.path)
+      ensureValidRoleView(isAdmin.value)
       window.addEventListener('keydown', onGlobalKeydown)
     })
     onUnmounted(() => {
@@ -423,7 +435,7 @@ export default {
 
     const isLoginPage = computed(() => route.path === '/login')
     watch(isLoginPage, (login) => { if (!login && localStorage.getItem('token')) loadBadges() })
-    watch(() => route.path, syncRoleViewFromRoute)
+    watch(isAdmin, (val) => ensureValidRoleView(val))
 
     const isAdmin = computed(() => store.getters.isAdmin)
     const activeMenu = computed(() => route.path)
@@ -474,6 +486,10 @@ export default {
       totalBadgeCount,
       roleViews,
       activeRoleView,
+      currentRoleConfig,
+      isRouteRecommended,
+      isMenuAllowed,
+      showRiskOrPostloanSection,
       switchRoleView,
       cmdOpen,
       aiContext,
@@ -895,6 +911,27 @@ export default {
   padding: 20px 24px 28px;
   overflow-y: auto;
   transition: background-color 160ms ease;
+}
+
+.role-focus-tag {
+  margin-left: auto;
+  padding: 0 5px;
+  height: 17px;
+  line-height: 17px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+}
+
+.drawer-role-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px 6px;
+  border-bottom: 1px solid #f1f5f9;
 }
 
 @media (max-width: 767px) {

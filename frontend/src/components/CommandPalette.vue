@@ -69,6 +69,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { openCopilotWithPrompt } from '@/utils/aiContext'
 import { isLedgerScope, isSimEnabled } from '@/utils/navScope'
+import { currentRoleConfig, isRouteRecommended, isMenuAllowedForRole } from '@/utils/roleView'
 
 const PRODUCT_KEYWORDS = [
   '银行承兑汇票',
@@ -216,7 +217,21 @@ export default {
           { id: 'go-sys-logs', group: '系统管理', label: '操作日志', hint: '/system/logs', icon: 'List', action: () => router.push('/system/logs') }
         )
       }
+      const role = currentRoleConfig.value
       return list
+        .filter((item) => {
+          if (item.hint && item.hint.startsWith('/')) {
+            return isMenuAllowedForRole(item.hint, props.isAdmin)
+          }
+          return true
+        })
+        .map((item) => {
+          const isRec = item.hint && item.hint.startsWith('/') && isRouteRecommended(item.hint)
+          return isRec
+            ? { ...item, group: `${role.label}推荐 · ${item.group}`, _rec: true }
+            : { ...item, _rec: false }
+        })
+        .sort((a, b) => Number(b._rec) - Number(a._rec))
     })
 
     const filteredItems = computed(() => {
