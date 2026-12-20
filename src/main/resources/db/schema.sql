@@ -117,6 +117,7 @@ CREATE TABLE t_credit_quota (
     effective_date DATE NOT NULL COMMENT '生效日期',
     expire_date DATE NOT NULL COMMENT '到期日期',
     quota_status ENUM('ACTIVE', 'INACTIVE', 'FROZEN', 'EXPIRED') DEFAULT 'ACTIVE' COMMENT '额度状态',
+    data_realm VARCHAR(16) NOT NULL DEFAULT 'STORY' COMMENT '数据域(STORY:正式基准故事线/SIM:演练与演示数据)',
     guarantee_info TEXT COMMENT '担保信息',
     risk_control_measures TEXT COMMENT '风险控制措施',
     quota_manager VARCHAR(64) COMMENT '额度管理员',
@@ -168,7 +169,9 @@ CREATE TABLE t_credit_quota (
     UNIQUE KEY uk_quota_node_code (node_code),
     INDEX idx_quota_approval_id (approval_id),
     INDEX idx_quota_approval_no (approval_no),
-    INDEX idx_quota_product_code (product_code)
+    INDEX idx_quota_product_code (product_code),
+    INDEX idx_quota_data_realm (data_realm),
+    INDEX idx_quota_customer_realm (customer_id, data_realm)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='授信额度表';
 
 -- 6. 用信申请表
@@ -240,6 +243,7 @@ CREATE TABLE t_risk_monitoring_index (
     index_value DECIMAL(18,4) COMMENT '指标值',
     index_unit VARCHAR(20) COMMENT '指标单位',
     threshold_value DECIMAL(18,4) COMMENT '阈值',
+    compare_op VARCHAR(8) NOT NULL DEFAULT 'GT' COMMENT '触发超限/预警的比较方向(GT:指标值>阈值, LT:指标值<阈值)',
     risk_level ENUM('LOW', 'MEDIUM', 'HIGH', 'CRITICAL') COMMENT '风险等级',
     calc_date DATE NOT NULL COMMENT '计算日期',
     calc_method VARCHAR(200) COMMENT '计算方法',
@@ -404,13 +408,13 @@ INSERT INTO t_credit_quota (quota_id, customer_id, quota_type, quota_subtype, to
 (8, 'CUST0006', 'CREDIT_LINE', '个人经营贷', 1000000.00, 200000.00, 0.00, 'CNY', 'CUSTOMER', '2026-03-01', '2027-02-28', 'ACTIVE', '房产抵押', '按月还款监测', '何静', 'admin');
 
 -- 风险监控指标
-INSERT INTO t_risk_monitoring_index (index_id, customer_id, index_type, index_code, index_name, index_value, index_unit, threshold_value, risk_level, calc_date, calc_method, data_source, created_by) VALUES
-(1, 'CUST0001', 'CREDIT', 'DEBT_RATIO', '资产负债率', 68.5000, '%', 70.0000, 'MEDIUM', '2026-11-25', '负债总额/资产总额', '2026年三季度财报', 'system'),
-(2, 'CUST0002', 'CREDIT', 'CREDIT_SCORE', '内部信用评分', 82.0000, '分', 60.0000, 'LOW', '2026-11-25', '评级模型计算', '征信系统', 'system'),
-(3, 'CUST0002', 'OPERATION', 'CASH_FLOW_RATIO', '经营现金流覆盖率', 1.3500, '倍', 1.0000, 'LOW', '2026-11-25', '经营现金净流量/到期债务', '2026年三季度财报', 'system'),
-(4, 'CUST0003', 'OPERATION', 'NET_PROFIT_GROWTH', '净利润增长率', -18.6000, '%', 0.0000, 'HIGH', '2026-11-25', '本期净利润/上年同期-1', '2026年三季度财报', 'system'),
-(5, 'CUST0005', 'CONCENTRATION', 'GUARANTEE_RATIO', '担保集中度', 29.8000, '%', 30.0000, 'MEDIUM', '2026-11-25', '担保余额/净资产', '监管报表', 'system'),
-(6, 'CUST0004', 'CREDIT', 'QUOTA_USAGE_RATE', '额度使用率', 25.0000, '%', 80.0000, 'LOW', '2026-11-25', '已用额度/总额度', '额度系统', 'system');
+INSERT INTO t_risk_monitoring_index (index_id, customer_id, index_type, index_code, index_name, index_value, index_unit, threshold_value, compare_op, risk_level, calc_date, calc_method, data_source, created_by) VALUES
+(1, 'CUST0001', 'CREDIT', 'DEBT_RATIO', '资产负债率', 68.5000, '%', 70.0000, 'GT', 'MEDIUM', '2026-11-25', '负债总额/资产总额', '2026年三季度财报', 'system'),
+(2, 'CUST0002', 'CREDIT', 'CREDIT_SCORE', '内部信用评分', 82.0000, '分', 60.0000, 'LT', 'LOW', '2026-11-25', '评级模型计算', '征信系统', 'system'),
+(3, 'CUST0002', 'OPERATION', 'CASH_FLOW_RATIO', '经营现金流覆盖率', 1.3500, '倍', 1.0000, 'LT', 'LOW', '2026-11-25', '经营现金净流量/到期债务', '2026年三季度财报', 'system'),
+(4, 'CUST0003', 'OPERATION', 'NET_PROFIT_GROWTH', '净利润增长率', -18.6000, '%', 0.0000, 'LT', 'HIGH', '2026-11-25', '本期净利润/上年同期-1', '2026年三季度财报', 'system'),
+(5, 'CUST0005', 'CONCENTRATION', 'GUARANTEE_RATIO', '担保集中度', 29.8000, '%', 30.0000, 'GT', 'MEDIUM', '2026-11-25', '担保余额/净资产', '监管报表', 'system'),
+(6, 'CUST0004', 'CREDIT', 'QUOTA_USAGE_RATE', '额度使用率', 25.0000, '%', 80.0000, 'GT', 'LOW', '2026-11-25', '已用额度/总额度', '额度系统', 'system');
 
 -- 风险预警
 INSERT INTO t_risk_warning (warning_id, customer_id, warning_type, warning_code, warning_title, warning_content, risk_level, warning_status, handler, handle_time, handle_result, warning_date, created_by) VALUES
@@ -776,6 +780,7 @@ CREATE TABLE IF NOT EXISTS t_credit_node_lock (
     lock_source VARCHAR(32) NOT NULL COMMENT '锁源(FX_REVAL_BREACH/COLLATERAL_BREACH/EWS_HARD/MANUAL_RISK/JUDICIAL/APPROVAL_CANCEL/LIMIT_REDUCTION_LOCK)',
     lock_scope VARCHAR(32) NOT NULL DEFAULT 'NEW_OCCUPY' COMMENT '锁定范围(NEW_OCCUPY/PRE_TO_CONFIRM/ALL_OUTFLOW)',
     lock_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态(ACTIVE/RELEASED)',
+    cure_deadline DATE NULL COMMENT '宽限期截止日(如FX_REVAL_BREACH超额T+5工作日，超期升级硬锁)',
     source_ref_no VARCHAR(100) NULL COMMENT '触发源业务/事件参考号',
     lock_reason VARCHAR(500) NOT NULL COMMENT '锁定原因',
     locked_by VARCHAR(64) NULL COMMENT '加锁人/系统',
@@ -788,6 +793,7 @@ CREATE TABLE IF NOT EXISTS t_credit_node_lock (
     INDEX idx_node_lock_quota_status (quota_id, lock_status),
     INDEX idx_node_lock_source (lock_source, lock_status),
     INDEX idx_node_lock_ref (source_ref_no),
+    INDEX idx_node_lock_cure_deadline (lock_status, cure_deadline),
     CONSTRAINT fk_node_lock_quota FOREIGN KEY (quota_id) REFERENCES t_credit_quota (quota_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='额度节点锁表';
 
