@@ -13,7 +13,7 @@
               <el-icon><DataLine /></el-icon>
             </span>
             <span v-if="!collapsed" class="logo-text">
-              <b>{{ isLedgerScope ? '授信额度管控平台' : '信贷额度 AI 工作台' }}</b>
+              <b>{{ isLedgerScope ? '额度管控' : '信贷额度 AI 工作台' }}</b>
               <small>CREDIT QUOTA WORKBENCH</small>
             </span>
           </div>
@@ -117,7 +117,7 @@
         <el-drawer v-model="drawerVisible" direction="ltr" size="264px" :with-header="false" class="mobile-drawer">
           <div class="sidebar-logo">
             <span class="logo-mark"><el-icon><DataLine /></el-icon></span>
-            <span class="logo-text"><b>{{ isLedgerScope ? '授信额度管控平台' : '信贷额度 AI 工作台' }}</b><small>CREDIT QUOTA WORKBENCH</small></span>
+            <span class="logo-text"><b>{{ isLedgerScope ? '额度管控' : '信贷额度 AI 工作台' }}</b><small>CREDIT QUOTA WORKBENCH</small></span>
           </div>
           <el-menu :default-active="activeMenu" background-color="transparent" text-color="#475569"
             active-text-color="#2563EB" router @select="drawerVisible = false">

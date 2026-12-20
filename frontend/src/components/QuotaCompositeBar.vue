@@ -326,8 +326,10 @@ export default {
 }
 
 .qcb-seg--mitigant {
-  background: linear-gradient(90deg, #a7f3d0 0%, #34d399 100%);
+  background: linear-gradient(90deg, #10b981 0%, #059669 100%);
   order: 2;
+  flex-shrink: 0;
+  min-width: 2px;
 }
 
 .qcb-seg--normal {
@@ -411,7 +413,7 @@ export default {
 }
 
 .qcb-dot--mitigant {
-  background: #34d399;
+  background: #10b981;
 }
 
 .qcb-dot--track {
