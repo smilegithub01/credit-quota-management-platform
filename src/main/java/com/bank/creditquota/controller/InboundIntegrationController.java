@@ -45,7 +45,7 @@ import java.util.Set;
 public class InboundIntegrationController {
 
     private static final Set<String> SUPPORTED_OCCUPANCY_COMMANDS = Set.of(
-            "PRE_OCCUPY", "CONFIRM", "DIRECT_CONFIRM", "RELEASE", "REPAY"
+            "PRE_OCCUPY", "CONFIRM", "DIRECT_CONFIRM", "RELEASE", "REPAY", "MARGIN_SETTLE"
     );
 
     private static final Set<String> RESERVED_EXEMPTION_TYPES = Set.of(
@@ -288,7 +288,7 @@ public class InboundIntegrationController {
         return ResponseEntity.ok(ApiResponse.ok(result));
     }
 
-    /** 5. 占用命令路由（PRE_OCCUPY / CONFIRM / DIRECT_CONFIRM / RELEASE / REPAY） */
+    /** 5. 占用命令路由（PRE_OCCUPY / CONFIRM / DIRECT_CONFIRM / RELEASE / REPAY / MARGIN_SETTLE） */
     @PostMapping("/occupancies/command")
     public ResponseEntity<ApiResponse<Map<String, Object>>> occupancyCommand(@RequestBody Map<String, Object> body,
                                                                              HttpServletRequest request) {
@@ -309,6 +309,7 @@ public class InboundIntegrationController {
                         case "PRE_OCCUPY" -> unifiedCreditService.preOccupyQuota(dto);
                         case "CONFIRM", "DIRECT_CONFIRM" -> unifiedCreditService.occupyQuota(dto);
                         case "RELEASE", "REPAY" -> unifiedCreditService.releaseQuota(dto);
+                        case "MARGIN_SETTLE" -> unifiedCreditService.marginSettle(dto);
                         default -> throw new BusinessException(UqmsErrorCode.B001.getHttpStatus(),
                                 UqmsErrorCode.B001.getCode() + ": 不支持的命令 " + normalizedCmd);
                     };
