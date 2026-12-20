@@ -146,7 +146,7 @@
               </div>
               <div class="cp-card-actions">
                 <el-button size="small" @click="router.push('/preflight')">去预检试算</el-button>
-                <el-button size="small" @click="router.push('/risk/warning')">看风险预警</el-button>
+                <el-button size="small" @click="router.push(isLedgerScope ? '/quota' : '/risk/warning')">{{ isLedgerScope ? '查看台账' : '看风险预警' }}</el-button>
               </div>
             </div>
           </div>
@@ -214,7 +214,8 @@
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getDashboardSummary } from '@/api/dashboard'
-import { streamAiChat } from '@/api/ai'
+import { streamAiChat, explainWithAi } from '@/api/ai'
+import { isLedgerScope } from '@/utils/navScope'
 import { aiContext, requestFillAmount } from '@/utils/aiContext'
 import SourceBadge from './ai/SourceBadge.vue'
 import StepTracePanel from './ai/StepTracePanel.vue'
@@ -587,7 +588,38 @@ export default {
         if (result && !result.ok && !result.aborted) {
           aiMsg.traceStatus = 'degraded'
           if (!aiMsg.content) {
-            aiMsg.content = '流式解读暂不可用，请点击来源徽章重试或稍后再试。'
+            try {
+              const expRes = await explainWithAi({
+                question: clean,
+                intent,
+                roleView: props.activeRoleView,
+                contextData
+              })
+              const d = expRes && expRes.data
+              const expText = typeof d === 'string'
+                ? d
+                : (d && (d.explanation || d.answer || d.content || d.message || d.summary || d.text)) || ''
+              if (expText) {
+                aiMsg.content = expText
+                if (d && d.sourceMeta) {
+                  aiMsg.sourceMeta = d.sourceMeta
+                } else {
+                  aiMsg.sourceMeta = {
+                    ...(aiMsg.sourceMeta || {}),
+                    mode: (d && d.mode) || 'fallback',
+                    provider: (d && d.provider) || 'uqms-explain-fallback',
+                    degradeReason: result.reason || 'STREAM_FALLBACK_EXPLAIN'
+                  }
+                }
+                if (d && Array.isArray(d.facts)) {
+                  aiMsg.facts = d.facts
+                }
+              } else {
+                aiMsg.content = '流式解读暂不可用，请点击来源徽章重试或稍后再试。'
+              }
+            } catch (_) {
+              aiMsg.content = '流式解读暂不可用，请点击来源徽章重试或稍后再试。'
+            }
           }
         }
       } finally {
@@ -670,7 +702,8 @@ export default {
       applyFill,
       formatMoney,
       verdictLabel,
-      levelLabel
+      levelLabel,
+      isLedgerScope
     }
   }
 }
@@ -683,7 +716,7 @@ export default {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(15, 23, 42, 0.18);
+  background: var(--el-mask-color);
   z-index: 1190;
 }
 
@@ -695,13 +728,14 @@ export default {
   width: min(500px, 42vw);
   min-width: 360px;
   max-width: 100vw;
-  background: #ffffff;
-  border-left: 1px solid #e2e8f0;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  color: var(--text);
   display: flex;
   flex-direction: column;
   z-index: 1200;
-  box-shadow: -8px 0 24px rgba(15, 23, 42, 0.08);
-  transition: width 180ms ease;
+  box-shadow: -8px 0 24px rgba(7, 11, 20, 0.16);
+  transition: width 180ms ease, background-color 160ms ease, border-color 160ms ease;
 }
 
 .copilot-panel.is-expanded {
@@ -711,7 +745,7 @@ export default {
 .copilot-panel.is-mobile {
   width: min(100vw, 480px);
   min-width: 0;
-  box-shadow: -8px 0 28px rgba(15, 23, 42, 0.12);
+  box-shadow: -8px 0 28px rgba(7, 11, 20, 0.22);
 }
 
 @media (max-width: 640px) {
@@ -726,7 +760,8 @@ export default {
 .cp-head {
   height: 48px;
   padding: 0 14px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -739,7 +774,7 @@ export default {
   align-items: center;
   gap: 7px;
   font-size: 13.5px;
-  color: #0f172a;
+  color: var(--text);
   min-width: 0;
   flex: 1;
 }
@@ -748,8 +783,8 @@ export default {
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  background: #eff6ff;
-  color: #2563eb;
+  background: var(--ai-bg);
+  color: var(--ai);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -759,8 +794,9 @@ export default {
 .cp-context {
   font-size: 11px;
   font-weight: 600;
-  color: #475569;
-  background: #f1f5f9;
+  color: var(--text-regular);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
   padding: 2px 7px;
   border-radius: 999px;
   white-space: nowrap;
@@ -768,7 +804,7 @@ export default {
 
 .cp-page-ctx {
   font-size: 11px;
-  color: var(--ld-ink-500);
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -786,7 +822,7 @@ export default {
   height: 28px;
   border: none;
   background: transparent;
-  color: #64748b;
+  color: var(--muted);
   border-radius: 6px;
   display: inline-flex;
   align-items: center;
@@ -795,8 +831,8 @@ export default {
 }
 
 .cp-icon-btn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 .cp-readonly-bar {
@@ -805,9 +841,9 @@ export default {
   gap: 6px;
   padding: 7px 14px;
   font-size: 11.5px;
-  color: #1d4ed8;
-  background: #eff6ff;
-  border-bottom: 1px solid #dbeafe;
+  color: var(--ai);
+  background: var(--ai-bg);
+  border-bottom: 1px solid var(--ai-border);
   flex-shrink: 0;
 }
 
@@ -818,16 +854,16 @@ export default {
   gap: 8px;
   padding: 6px 14px;
   font-size: 11.5px;
-  color: var(--ft-amber);
-  background: var(--ft-amber-bg);
-  border-bottom: 1px solid var(--ft-amber-border);
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-bottom: 1px solid var(--warn-border);
   flex-shrink: 0;
 }
 
 .cp-stale-dismiss {
   border: none;
   background: transparent;
-  color: var(--ft-amber);
+  color: var(--warn);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
@@ -841,6 +877,7 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  background: var(--surface);
 }
 
 .cp-msg.is-user {
@@ -852,8 +889,8 @@ export default {
   max-width: 85%;
   padding: 8px 12px;
   border-radius: 14px 14px 4px 14px;
-  background: #0f172a;
-  color: #ffffff;
+  background: var(--exposure-solid);
+  color: var(--on-solid);
   font-size: 12.5px;
   line-height: 1.5;
 }
@@ -868,8 +905,8 @@ export default {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #eff6ff;
-  color: #2563eb;
+  background: var(--ai-bg);
+  color: var(--ai);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -893,13 +930,13 @@ export default {
 
 .cp-source-note {
   font-size: 10.5px;
-  color: #b45309;
+  color: var(--warn);
 }
 
 .cp-retry-inline {
-  border: 1px solid #fde68a;
-  background: #fffbeb;
-  color: #b45309;
+  border: 1px solid var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn);
   font-size: 10.5px;
   font-weight: 500;
   padding: 1px 7px;
@@ -908,34 +945,45 @@ export default {
 }
 
 .cp-retry-inline:hover {
-  background: #fef3c7;
+  filter: brightness(1.06);
 }
 
 .cp-bubble-ai {
   min-width: 0;
+  color: var(--text);
 }
 
 .cp-card {
   border-radius: 10px;
   padding: 10px 12px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--text);
   font-size: 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.cp-card.verdict--pass { background: #ecfdf5; border-color: #a7f3d0; }
-.cp-card.verdict--warn { background: #fffbeb; border-color: #fde68a; }
-.cp-card.verdict--block { background: #fef2f2; border-color: #fecaca; }
+.cp-card.verdict--pass {
+  background: var(--mitigation-bg);
+  border-color: var(--mitigation-border);
+}
+.cp-card.verdict--warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+.cp-card.verdict--block {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+}
 
 .cp-card-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  color: #0f172a;
+  color: var(--text);
 }
 
 .cp-verdict-pill {
@@ -943,22 +991,23 @@ export default {
   font-weight: 700;
   padding: 1px 7px;
   border-radius: 999px;
-  background: #ffffff;
-  color: #334155;
+  background: var(--surface);
+  color: var(--text-regular);
+  border: 1px solid var(--border);
   white-space: nowrap;
 }
 
 .cp-card-meta,
 .cp-card-mode {
   font-size: 11.5px;
-  color: #475569;
+  color: var(--muted);
 }
 
 .cp-card-row {
   display: flex;
   justify-content: space-between;
   font-size: 12px;
-  color: #334155;
+  color: var(--text-regular);
 }
 
 .cp-trace-row {
@@ -966,12 +1015,12 @@ export default {
   align-items: center;
   gap: 6px;
   font-size: 11.5px;
-  color: #334155;
+  color: var(--text-regular);
 }
 
 .cp-trace-level {
   font-weight: 700;
-  color: #2563eb;
+  color: var(--exposure-solid);
   font-size: 10.5px;
 }
 
@@ -989,9 +1038,9 @@ export default {
   border-radius: 50%;
   flex-shrink: 0;
 }
-.dot--pass { background: #10b981; }
-.dot--warn { background: #f59e0b; }
-.dot--block { background: #ef4444; }
+.dot--pass { background: var(--mitigation-solid); }
+.dot--warn { background: var(--warn); }
+.dot--block { background: var(--danger); }
 
 .cp-kv-grid {
   display: grid;
@@ -999,15 +1048,15 @@ export default {
   gap: 8px;
 }
 .cp-kv-grid div {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 6px 8px;
   display: flex;
   flex-direction: column;
 }
-.cp-kv-grid small { font-size: 10.5px; color: #64748b; }
-.cp-kv-grid b { font-size: 14px; color: #0f172a; }
+.cp-kv-grid small { font-size: 10.5px; color: var(--muted); }
+.cp-kv-grid b { font-size: 14px; color: var(--text); }
 
 .cp-card-actions {
   display: flex;
@@ -1017,8 +1066,8 @@ export default {
 
 .cp-foot {
   padding: 10px 12px 10px;
-  border-top: 1px solid #f1f5f9;
-  background: #fcfcfd;
+  border-top: 1px solid var(--border);
+  background: var(--surface-sunken);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1032,9 +1081,9 @@ export default {
 }
 
 .cp-chip {
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  color: #475569;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-regular);
   font-size: 11px;
   padding: 4px 9px;
   border-radius: 999px;
@@ -1043,24 +1092,24 @@ export default {
 }
 
 .cp-chip:hover {
-  border-color: #93c5fd;
-  color: #2563eb;
-  background: #eff6ff;
+  border-color: var(--exposure-solid);
+  color: var(--exposure-solid);
+  background: var(--active-bg);
 }
 
 .cp-input-box {
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 4px 4px 4px 10px;
-  background: #ffffff;
+  background: var(--surface);
 }
 
 .cp-input-box:focus-within {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: var(--exposure-solid);
+  box-shadow: 0 0 0 3px var(--active-bg);
 }
 
 .cp-input {
@@ -1069,8 +1118,12 @@ export default {
   border: none;
   outline: none;
   font-size: 12.5px;
-  color: #0f172a;
+  color: var(--text);
   background: transparent;
+}
+
+.cp-input::placeholder {
+  color: var(--muted);
 }
 
 .cp-send-btn {
@@ -1078,8 +1131,8 @@ export default {
   height: 28px;
   border: none;
   border-radius: 7px;
-  background: #2563eb;
-  color: #ffffff;
+  background: var(--exposure-solid);
+  color: var(--on-solid);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1088,7 +1141,8 @@ export default {
 }
 
 .cp-send-btn:disabled {
-  background: #cbd5e1;
+  background: var(--border);
+  color: var(--muted);
   cursor: not-allowed;
 }
 
@@ -1101,26 +1155,26 @@ export default {
 
 .cp-disclaimer {
   font-size: 11px;
-  color: var(--ld-ink-400);
+  color: var(--muted);
   line-height: 1.35;
 }
 
 .cp-char-count {
   font-size: 10.5px;
-  color: var(--ld-ink-400);
+  color: var(--muted);
   white-space: nowrap;
 }
 
 .cp-char-count.is-over {
-  color: var(--ft-coral);
+  color: var(--danger);
   font-weight: 600;
 }
 
 .tabular { font-variant-numeric: tabular-nums; }
 .cp-chip-draft {
-  color: var(--ft-primary, #2563eb);
-  border-color: var(--ft-primary-border, #bfdbfe);
-  background: var(--ft-primary-soft, #eff6ff);
+  color: var(--ai);
+  border-color: var(--ai-border);
+  background: var(--ai-bg);
   font-weight: 600;
 }
 </style>
