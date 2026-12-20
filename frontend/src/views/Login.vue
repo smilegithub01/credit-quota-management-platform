@@ -171,7 +171,7 @@ export default {
   position: relative;
   display: flex;
   min-height: 100vh;
-  background: #f5f7fa;
+  background: var(--bg, #F7F8FA);
   overflow: hidden;
 }
 
@@ -179,9 +179,9 @@ export default {
   position: relative;
   flex: 1;
   overflow: hidden;
-  background: linear-gradient(145deg, #f8fafc 0%, #eff6ff 55%, #e8f0fe 100%);
-  border-right: 1px solid #e2e8f0;
-  color: #0f172a;
+  background: var(--surface-sunken, #F8FAFC);
+  border-right: 1px solid var(--border, #E5E8EE);
+  color: var(--text, #0B1221);
   display: flex;
   padding: 48px 64px;
 }
@@ -213,7 +213,7 @@ export default {
   gap: 12px;
   font-size: 15px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text, #0B1221);
   letter-spacing: 0.3px;
 
   > span:last-child {
@@ -235,7 +235,7 @@ export default {
     height: 38px;
     border-radius: 9px;
     background: #2563eb;
-    color: #ffffff;
+    color: var(--on-solid, #FFFFFF);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -263,13 +263,13 @@ export default {
   margin: 0 0 18px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: #0f172a;
+  color: var(--text, #0B1221);
 }
 
 .brand-wall p {
   font-size: 15px;
   line-height: 1.65;
-  color: #475569;
+  color: var(--muted, #5A6577);
   margin: 0 0 36px;
 }
 
@@ -287,13 +287,13 @@ export default {
   gap: 3px;
   padding: 12px 16px;
   background: rgba(255, 255, 255, 0.85);
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--border, #E5E8EE);
   border-radius: 10px;
 
   b {
     font-size: 13.5px;
     font-weight: 600;
-    color: #0f172a;
+    color: var(--text, #0B1221);
   }
 
   span {
@@ -316,7 +316,7 @@ export default {
   align-items: center;
   justify-content: center;
   padding: 40px;
-  background: #f5f7fa;
+  background: var(--bg, #F7F8FA);
 }
 
 .login-card {
@@ -324,8 +324,8 @@ export default {
   width: 100%;
   max-width: 390px;
   padding: 40px 36px 32px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--border, #E5E8EE);
   border-radius: 12px;
   box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
 }
@@ -349,7 +349,7 @@ export default {
   h2 {
     margin: 0 0 8px;
     font-size: 24px;
-    color: #0f172a;
+    color: var(--text, #0B1221);
     font-weight: 700;
   }
 
@@ -379,7 +379,7 @@ export default {
   text-align: center;
   margin-top: 24px;
   padding-top: 20px;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid var(--border, #E5E8EE);
   font-size: 12px;
   color: #64748b;
 

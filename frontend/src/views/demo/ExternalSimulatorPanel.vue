@@ -666,7 +666,7 @@ export default {
   flex-shrink: 0;
   background: var(--muted, #5A6577);
 }
-.sim-dot--ready { background: var(--mitigation, #0F766E); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12); }
+.sim-dot--ready { background: var(--mitigation-solid, #0F766E); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12); }
 .sim-dot--disabled { background: var(--warn, #D97706); box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.12); }
 .sim-dot--unavailable { background: var(--muted, #5A6577); box-shadow: 0 0 0 3px var(--track, #E9EDF2); }
 
@@ -694,7 +694,7 @@ export default {
 }
 .sim-chip--security {
   background: rgba(29, 78, 216, 0.10);
-  color: var(--exposure, #1D4ED8);
+  color: var(--exposure-solid, #1D4ED8);
   border-color: rgba(29, 78, 216, 0.30);
 }
 .sim-chip--isolated {
@@ -837,13 +837,13 @@ export default {
 }
 
 .scenario-card:hover {
-  border-color: var(--exposure, #1D4ED8);
+  border-color: var(--exposure-solid, #1D4ED8);
   background: var(--surface, #FFFFFF);
 }
 
 .scenario-card.is-active {
   background: rgba(29, 78, 216, 0.10);
-  border-color: var(--exposure, #1D4ED8);
+  border-color: var(--exposure-solid, #1D4ED8);
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
 }
 
@@ -864,7 +864,7 @@ export default {
 }
 .badge--danger { background: rgba(220, 38, 38, 0.12); color: var(--danger, #DC2626); border: 1px solid rgba(220, 38, 38, 0.32); }
 .badge--warning { background: rgba(217, 119, 6, 0.12); color: var(--warn, #D97706); border: 1px solid rgba(217, 119, 6, 0.32); }
-.badge--primary { background: rgba(29, 78, 216, 0.10); color: var(--exposure, #1D4ED8); border: 1px solid rgba(29, 78, 216, 0.30); }
+.badge--primary { background: rgba(29, 78, 216, 0.10); color: var(--exposure-solid, #1D4ED8); border: 1px solid rgba(29, 78, 216, 0.30); }
 .badge--info { background: var(--track, #E9EDF2); color: var(--muted, #5A6577); border: 1px solid var(--border, #E5E8EE); }
 
 .scenario-code {
@@ -914,7 +914,7 @@ export default {
   font-size: 11px;
   font-weight: 600;
 }
-.json-badge--ok { background: rgba(15, 118, 110, 0.12); color: var(--mitigation, #0F766E); border: 1px solid rgba(15, 118, 110, 0.30); }
+.json-badge--ok { background: rgba(15, 118, 110, 0.12); color: var(--mitigation-solid, #0F766E); border: 1px solid rgba(15, 118, 110, 0.30); }
 .json-badge--err { background: rgba(220, 38, 38, 0.12); color: var(--danger, #DC2626); border: 1px solid rgba(220, 38, 38, 0.32); }
 
 .editor-toolbar {
@@ -943,7 +943,7 @@ export default {
 
 .json-editor:focus {
   background: var(--surface, #FFFFFF);
-  border-color: var(--exposure, #1D4ED8);
+  border-color: var(--exposure-solid, #1D4ED8);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
@@ -981,7 +981,7 @@ export default {
   height: 48px;
   border-radius: 14px;
   background: rgba(29, 78, 216, 0.10);
-  color: var(--exposure, #1D4ED8);
+  color: var(--exposure-solid, #1D4ED8);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1011,10 +1011,10 @@ export default {
   font-weight: 700;
   white-space: nowrap;
 }
-.outcome--success { background: rgba(15, 118, 110, 0.12); color: var(--mitigation, #0F766E); border: 1px solid rgba(15, 118, 110, 0.30); }
+.outcome--success { background: rgba(15, 118, 110, 0.12); color: var(--mitigation-solid, #0F766E); border: 1px solid rgba(15, 118, 110, 0.30); }
 .outcome--danger { background: rgba(220, 38, 38, 0.12); color: var(--danger, #DC2626); border: 1px solid rgba(220, 38, 38, 0.32); }
 .outcome--warning { background: rgba(217, 119, 6, 0.12); color: var(--warn, #D97706); border: 1px solid rgba(217, 119, 6, 0.32); }
-.outcome--info { background: rgba(29, 78, 216, 0.10); color: var(--exposure, #1D4ED8); border: 1px solid rgba(29, 78, 216, 0.30); }
+.outcome--info { background: rgba(29, 78, 216, 0.10); color: var(--exposure-solid, #1D4ED8); border: 1px solid rgba(29, 78, 216, 0.30); }
 .outcome--muted { background: var(--track, #E9EDF2); color: var(--muted, #5A6577); border: 1px solid var(--border, #E5E8EE); }
 
 .dispatch-banner {
@@ -1065,7 +1065,7 @@ export default {
   border-radius: 999px;
   background: var(--surface, #FFFFFF);
   border: 1px solid rgba(29, 78, 216, 0.30);
-  color: var(--exposure, #1D4ED8);
+  color: var(--exposure-solid, #1D4ED8);
   font-weight: 600;
 }
 
@@ -1123,8 +1123,8 @@ export default {
 }
 .delta--same { background: var(--track, #E9EDF2); color: var(--muted, #5A6577); }
 .delta--up { background: rgba(217, 119, 6, 0.12); color: var(--warn, #D97706); }
-.delta--down { background: rgba(15, 118, 110, 0.12); color: var(--mitigation, #0F766E); }
-.delta--changed { background: rgba(29, 78, 216, 0.10); color: var(--exposure, #1D4ED8); }
+.delta--down { background: rgba(15, 118, 110, 0.12); color: var(--mitigation-solid, #0F766E); }
+.delta--changed { background: rgba(29, 78, 216, 0.10); color: var(--exposure-solid, #1D4ED8); }
 
 .raw-json-details {
   border: 1px solid var(--border, #E5E8EE);
