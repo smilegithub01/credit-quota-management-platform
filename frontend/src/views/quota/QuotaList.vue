@@ -2,8 +2,14 @@
   <div class="quota-list-container">
     <div class="page-head">
       <div>
-        <h2 class="page-head__title">额度管理</h2>
-        <p class="page-head__desc">核定、占用与释放全行授信额度，实时掌握可用余额</p>
+        <div class="page-head__title-row">
+          <h2 class="page-head__title">额度管理</h2>
+          <span class="caliber-badge" :class="showDemoData ? 'caliber-badge--sim' : 'caliber-badge--story'">
+            <span class="caliber-badge__dot" />
+            {{ showDemoData ? '口径：含演练数据 (STORY + SIM)' : '口径：主账本 STORY · 不含 SIM 演练' }}
+          </span>
+        </div>
+        <p class="page-head__desc">核定、占用与释放全行授信额度，与工作台默认「仅主账本」同口径可对账</p>
       </div>
       <div class="page-head__actions">
         <el-dropdown trigger="click" @command="handleFxRecalculate">
@@ -69,22 +75,22 @@
 
     <div class="table-area">
       <el-table :data="quotaList" v-loading="loading" stripe empty-text="暂无数据" style="width: 100%">
-        <el-table-column prop="quotaId" label="额度ID" width="76" />
-        <el-table-column prop="customerId" :label="$t('message.quota.customer')" min-width="126" show-overflow-tooltip />
+        <el-table-column prop="quotaId" label="额度ID" width="76"><template #default="{ row }"><span class="mono-num">{{ row.quotaId }}</span></template></el-table-column>
+        <el-table-column prop="customerId" :label="$t('message.quota.customer')" min-width="126" show-overflow-tooltip><template #default="{ row }"><span class="mono-num">{{ row.customerId }}</span></template></el-table-column>
         <el-table-column prop="quotaType" :label="$t('message.quota.quotaType')" min-width="112" show-overflow-tooltip>
           <template #default="{ row }">{{ getQuotaTypeLabel(row.quotaType) }}</template>
         </el-table-column>
         <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" width="122" align="right">
-          <template #default="{ row }">¥{{ formatCurrency(row.totalQuota) }}</template>
+          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.totalQuota) }}</span></template>
         </el-table-column>
         <el-table-column prop="usedQuota" :label="$t('message.quota.usedQuota')" width="122" align="right">
-          <template #default="{ row }">¥{{ formatCurrency(row.usedQuota) }}</template>
+          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.usedQuota) }}</span></template>
         </el-table-column>
         <el-table-column prop="frozenQuota" :label="$t('message.quota.frozenQuota')" width="118" align="right">
-          <template #default="{ row }">¥{{ formatCurrency(row.frozenQuota) }}</template>
+          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.frozenQuota) }}</span></template>
         </el-table-column>
         <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="122" align="right">
-          <template #default="{ row }">¥{{ formatCurrency(row.availableQuota) }}</template>
+          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.availableQuota) }}</span></template>
         </el-table-column>
         <el-table-column label="额度构成" min-width="208">
           <template #default="{ row }">
@@ -289,7 +295,7 @@
           <el-tag :type="hierarchyData.allocationMode === 'PRE_ALLOCATED' ? 'warning' : 'success'">
             {{ hierarchyData.allocationMode === 'PRE_ALLOCATED' ? '预分配模式' : '共享上限模式' }}
           </el-tag>
-          <span style="font-size: 13px; color: #475569">直接子额度合计: ¥{{ formatCurrency(hierarchyData.totalChildQuota) }}（有效 {{ hierarchyData.activeChildCount }} 笔）</span>
+          <span class="hierarchy-summary tabular">直接子额度合计: ¥{{ formatCurrency(hierarchyData.totalChildQuota) }}（有效 {{ hierarchyData.activeChildCount }} 笔）</span>
         </div>
         <el-tree v-if="hierarchyData.tree" :data="[hierarchyData.tree]" :props="{ label: 'quotaType', children: 'children' }" default-expand-all>
           <template #default="{ data }">
@@ -894,12 +900,55 @@ export default {
 
 <style lang="scss" scoped>
 .quota-list-container {
+  color: var(--text, #0B1221);
+
+  .tabular { font-variant-numeric: tabular-nums; }
+  .mono-num {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
+  }
+
+  .page-head__title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .caliber-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .caliber-badge__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .caliber-badge--story {
+    color: var(--mitigation, #0F766E);
+    background: rgba(15, 118, 110, 0.10);
+    border: 1px solid rgba(15, 118, 110, 0.28);
+  }
+  .caliber-badge--sim {
+    color: var(--warn, #D97706);
+    background: rgba(217, 119, 6, 0.12);
+    border: 1px solid rgba(217, 119, 6, 0.32);
+  }
+
   .search-area {
-    background: #fff;
+    background: var(--surface, #FFFFFF);
     padding: 20px;
-    border-radius: 6px;
-    border: 1px solid #e5e6eb;
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
+    border-radius: var(--ld-radius-md, 12px);
+    border: 1px solid var(--border, #E5E8EE);
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
     margin-bottom: 20px;
   }
 
@@ -908,11 +957,29 @@ export default {
   }
 
   .table-area {
-    background: #fff;
+    background: var(--surface, #FFFFFF);
     padding: 20px;
-    border-radius: 6px;
-    border: 1px solid #e5e6eb;
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
+    border-radius: var(--ld-radius-md, 12px);
+    border: 1px solid var(--border, #E5E8EE);
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+
+    :deep(.el-table) {
+      --el-table-bg-color: var(--surface, #FFFFFF);
+      --el-table-tr-bg-color: var(--surface, #FFFFFF);
+      --el-table-header-bg-color: var(--bg, #F7F8FA);
+      --el-table-header-text-color: var(--muted, #5A6577);
+      --el-table-text-color: var(--text, #0B1221);
+      --el-table-border-color: var(--border, #E5E8EE);
+      --el-table-row-hover-bg-color: var(--track, #E9EDF2);
+    }
+    :deep(.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell) {
+      background: rgba(148, 163, 184, 0.06);
+    }
+  }
+
+  .hierarchy-summary {
+    font-size: 13px;
+    color: var(--muted, #5A6577);
   }
 
   .action-cell {
@@ -949,7 +1016,8 @@ export default {
     display: inline-block;
     font-size: 11px;
     line-height: 1.35;
-    color: var(--ld-ink-700);
+    color: var(--muted, #5A6577);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
@@ -977,8 +1045,8 @@ export default {
     padding: 12px 14px;
     margin-bottom: 12px;
     border-radius: 10px;
-    border: 1px solid var(--ft-border);
-    background: var(--ft-surface-subtle);
+    border: 1px solid var(--border, #E5E8EE);
+    background: var(--bg, #F7F8FA);
   }
 
   .guarantee-form-label {
@@ -1016,9 +1084,9 @@ export default {
       display: flex;
       justify-content: space-between;
       padding: 10px 0;
-      border-bottom: 1px solid #f2f3f5;
-      .detail-label { color: #86909c; }
-      .detail-value { color: #1d2129; }
+      border-bottom: 1px solid var(--border, #E5E8EE);
+      .detail-label { color: var(--muted, #5A6577); }
+      .detail-value { color: var(--text, #0B1221); font-variant-numeric: tabular-nums; }
     }
   }
 }
