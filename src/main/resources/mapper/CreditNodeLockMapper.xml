@@ -10,6 +10,7 @@
         <result property="lockStatus" column="lock_status"/>
         <result property="sourceRefNo" column="source_ref_no"/>
         <result property="lockReason" column="lock_reason"/>
+        <result property="cureDeadline" column="cure_deadline"/>
         <result property="lockedBy" column="locked_by"/>
         <result property="lockedTime" column="locked_time"/>
         <result property="unlockedBy" column="unlocked_by"/>
@@ -21,16 +22,16 @@
 
     <sql id="Base_Column_List">
         lock_id, quota_id, lock_source, lock_scope, lock_status, source_ref_no, lock_reason,
-        locked_by, locked_time, unlocked_by, unlocked_time, unlock_reason, created_time, updated_time
+        cure_deadline, locked_by, locked_time, unlocked_by, unlocked_time, unlock_reason, created_time, updated_time
     </sql>
 
     <insert id="insert" parameterType="com.bank.creditquota.entity.CreditNodeLock"
             useGeneratedKeys="true" keyProperty="lockId">
         INSERT INTO t_credit_node_lock (
-            quota_id, lock_source, lock_scope, lock_status, source_ref_no, lock_reason, locked_by
+            quota_id, lock_source, lock_scope, lock_status, source_ref_no, lock_reason, cure_deadline, locked_by
         ) VALUES (
             #{quotaId}, #{lockSource}, COALESCE(#{lockScope}, 'NEW_OCCUPY'),
-            COALESCE(#{lockStatus}, 'ACTIVE'), #{sourceRefNo}, #{lockReason}, #{lockedBy}
+            COALESCE(#{lockStatus}, 'ACTIVE'), #{sourceRefNo}, #{lockReason}, #{cureDeadline}, #{lockedBy}
         )
     </insert>
 
@@ -79,4 +80,21 @@
         FROM t_credit_node_lock
         WHERE quota_id = #{quotaId} AND lock_status = 'ACTIVE'
     </select>
+
+    <select id="selectExpiredActiveLocks" resultMap="CreditNodeLockResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_node_lock
+        WHERE lock_status = 'ACTIVE'
+          AND cure_deadline IS NOT NULL
+          AND cure_deadline &lt; #{asOfDate}
+        ORDER BY cure_deadline ASC, lock_id ASC
+    </select>
+
+    <update id="escalateLockScope">
+        UPDATE t_credit_node_lock
+        SET lock_scope = #{newScope},
+            lock_reason = CONCAT(COALESCE(lock_reason, ''), ' | ', #{reason}),
+            updated_time = NOW()
+        WHERE lock_id = #{lockId} AND lock_status = 'ACTIVE'
+    </update>
 </mapper>

@@ -10,6 +10,8 @@ import com.bank.creditquota.entity.CreditLedgerTxn;
 import com.bank.creditquota.entity.CreditOccupancy;
 import com.bank.creditquota.entity.CreditQuota;
 import com.bank.creditquota.entity.GroupRelationship;
+import com.bank.creditquota.entity.RiskWarning;
+import com.bank.creditquota.enums.DataRealm;
 import com.bank.creditquota.enums.FxRevalDimension;
 import com.bank.creditquota.enums.LedgerTxnType;
 import com.bank.creditquota.enums.LockSource;
@@ -17,6 +19,7 @@ import com.bank.creditquota.mapper.CreditLedgerTxnMapper;
 import com.bank.creditquota.mapper.CreditOccupancyMapper;
 import com.bank.creditquota.mapper.CreditQuotaMapper;
 import com.bank.creditquota.mapper.GroupRelationshipMapper;
+import com.bank.creditquota.mapper.RiskWarningMapper;
 import com.bank.creditquota.service.FxRevalService;
 import com.bank.creditquota.service.LedgerSupport;
 import com.bank.creditquota.service.LockBucketService;
@@ -51,6 +54,7 @@ public class FxRevalController {
     private final CreditOccupancyMapper creditOccupancyMapper;
     private final CreditLedgerTxnMapper creditLedgerTxnMapper;
     private final GroupRelationshipMapper groupRelationshipMapper;
+    private final RiskWarningMapper riskWarningMapper;
 
     @Autowired
     public FxRevalController(FxRevalService fxRevalService,
@@ -58,13 +62,26 @@ public class FxRevalController {
                              CreditQuotaMapper creditQuotaMapper,
                              @Autowired(required = false) CreditOccupancyMapper creditOccupancyMapper,
                              @Autowired(required = false) CreditLedgerTxnMapper creditLedgerTxnMapper,
-                             @Autowired(required = false) GroupRelationshipMapper groupRelationshipMapper) {
+                             @Autowired(required = false) GroupRelationshipMapper groupRelationshipMapper,
+                             @Autowired(required = false) RiskWarningMapper riskWarningMapper) {
         this.fxRevalService = fxRevalService;
         this.lockBucketService = lockBucketService;
         this.creditQuotaMapper = creditQuotaMapper;
         this.creditOccupancyMapper = creditOccupancyMapper;
         this.creditLedgerTxnMapper = creditLedgerTxnMapper;
         this.groupRelationshipMapper = groupRelationshipMapper;
+        this.riskWarningMapper = riskWarningMapper;
+    }
+
+    /** 兼容旧 6 参构造 */
+    public FxRevalController(FxRevalService fxRevalService,
+                             LockBucketService lockBucketService,
+                             CreditQuotaMapper creditQuotaMapper,
+                             CreditOccupancyMapper creditOccupancyMapper,
+                             CreditLedgerTxnMapper creditLedgerTxnMapper,
+                             GroupRelationshipMapper groupRelationshipMapper) {
+        this(fxRevalService, lockBucketService, creditQuotaMapper, creditOccupancyMapper,
+                creditLedgerTxnMapper, groupRelationshipMapper, null);
     }
 
     /**
@@ -132,9 +149,46 @@ public class FxRevalController {
             }
         }
 
-        // 2. 超占挂 FX_REVAL_BREACH 锁桶
+        // 2. 三档容差处理：第一档仅 WARN、第二档挂 FX_REVAL_BREACH + cure_deadline(T+5)、第三档硬锁 ALL_OUTFLOW
         String lockRef = FX_LOCK_REF_PREFIX + dimension.name() + "_" + targetId;
-        if (result.getBreachQuotaIds() != null) {
+        if (riskWarningMapper != null && result.getWarnQuotaIds() != null) {
+            for (Long quotaId : result.getWarnQuotaIds()) {
+                CreditQuota q = creditQuotaMapper.selectById(quotaId);
+                RiskWarning warning = new RiskWarning();
+                warning.setCustomerId(q != null ? q.getCustomerId() : null);
+                warning.setWarningType("FX_REVAL_WARN");
+                warning.setWarningCode("UQMS-FX-WARN-" + quotaId);
+                warning.setWarningTitle("汇率重估轻微超限预警");
+                warning.setWarningContent("quotaId=" + quotaId + " 汇率重估敞口超限处于 <=2% 且 <=50万 容差内，仅记账告警");
+                warning.setRiskLevel("MEDIUM");
+                warning.setWarningStatus("PENDING");
+                warning.setWarningDate(LocalDateTime.now());
+                warning.setCreatedBy(operator);
+                warning.setCreatedTime(LocalDateTime.now());
+                warning.setUpdatedTime(LocalDateTime.now());
+                riskWarningMapper.insert(warning);
+            }
+        }
+        if (result.getCureQuotaIds() != null) {
+            for (Long quotaId : result.getCureQuotaIds()) {
+                LocalDate deadline = result.getQuotaCureDeadlineMap() != null
+                        ? result.getQuotaCureDeadlineMap().get(quotaId)
+                        : FxRevalService.addBusinessDays(rateDate, 5);
+                lockBucketService.lock(quotaId, LockSource.FX_REVAL_BREACH, lockRef,
+                        "NEW_OCCUPY", "汇率重估敞口超限(2%-5%)，宽限期截止 " + deadline, operator, deadline);
+            }
+        }
+        if (result.getHardLockQuotaIds() != null) {
+            for (Long quotaId : result.getHardLockQuotaIds()) {
+                lockBucketService.lock(quotaId, LockSource.FX_REVAL_BREACH, lockRef,
+                        "ALL_OUTFLOW", "汇率重估敞口超限(>5%或限额无效)，执行硬锁", operator);
+            }
+        }
+        // 兼容仅填充 breachQuotaIds 未填充三档字段的旧调用/mock
+        boolean noTierLists = result.getWarnQuotaIds() == null
+                && result.getCureQuotaIds() == null
+                && result.getHardLockQuotaIds() == null;
+        if (noTierLists && result.getBreachQuotaIds() != null) {
             for (Long quotaId : result.getBreachQuotaIds()) {
                 lockBucketService.lock(quotaId, LockSource.FX_REVAL_BREACH, lockRef,
                         "NEW_OCCUPY", "汇率重估导致折算敞口超限", operator);
@@ -148,6 +202,9 @@ public class FxRevalController {
                         operator, "汇率重估后敞口回落至限额内");
             }
         }
+
+        // 4. 同步重算祖先集团敞口
+        recalculateAncestorGroupExposure(result.getQuotaDeltaExposureMap());
 
         return ResponseEntity.ok(ApiResponse.ok(result));
     }
@@ -165,6 +222,11 @@ public class FxRevalController {
         List<FxRevalExposureItem> items = new ArrayList<>();
         for (CreditQuota quota : quotas) {
             if (quota == null || quota.getQuotaId() == null) {
+                continue;
+            }
+            // 按 QuotaResolver realm=STORY 过滤，严禁混入 SIM 数据
+            String realm = quota.getDataRealm();
+            if (realm != null && !realm.isBlank() && !DataRealm.STORY.name().equalsIgnoreCase(realm.trim())) {
                 continue;
             }
             boolean hasFxLock = activeFxLockMap.computeIfAbsent(quota.getQuotaId(), id -> {
@@ -213,6 +275,42 @@ public class FxRevalController {
             }
         }
         return result;
+    }
+
+    /** 沿 parent_quota_id 链条同步重算祖先集团敞口 */
+    private void recalculateAncestorGroupExposure(Map<Long, BigDecimal> quotaDeltaExposureMap) {
+        if (quotaDeltaExposureMap == null || quotaDeltaExposureMap.isEmpty()) {
+            return;
+        }
+        Map<Long, BigDecimal> ancestorDeltas = new LinkedHashMap<>();
+        for (Map.Entry<Long, BigDecimal> entry : quotaDeltaExposureMap.entrySet()) {
+            BigDecimal delta = entry.getValue();
+            if (delta == null || delta.compareTo(BigDecimal.ZERO) == 0) {
+                continue;
+            }
+            CreditQuota current = creditQuotaMapper.selectById(entry.getKey());
+            int guard = 0;
+            while (current != null && current.getParentQuotaId() != null && guard++ < 10) {
+                CreditQuota parent = creditQuotaMapper.selectById(current.getParentQuotaId());
+                if (parent == null || parent.getQuotaId() == null) {
+                    break;
+                }
+                ancestorDeltas.merge(parent.getQuotaId(), delta, BigDecimal::add);
+                current = parent;
+            }
+        }
+        for (Map.Entry<Long, BigDecimal> entry : ancestorDeltas.entrySet()) {
+            CreditQuota ancestor = creditQuotaMapper.selectById(entry.getKey());
+            if (ancestor == null) {
+                continue;
+            }
+            LedgerSupport.ensureLedgerInitialized(ancestor);
+            BigDecimal nextConfExp = LedgerSupport.nz(ancestor.getConfirmedExposure()).add(entry.getValue()).max(BigDecimal.ZERO);
+            ancestor.setConfirmedExposure(nextConfExp);
+            LedgerSupport.refreshDerivedFields(ancestor);
+            ancestor.setUpdatedTime(LocalDateTime.now());
+            creditQuotaMapper.updateByIdWithVersion(ancestor);
+        }
     }
 
     private List<CreditQuota> safeList(List<CreditQuota> list) {

@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -62,6 +63,19 @@ public class LockBucketService {
                                String lockScope,
                                String reason,
                                String operator) {
+        return lock(quotaId, source, sourceRefNo, lockScope, reason, operator, null);
+    }
+
+    /**
+     * 带宽限期截止日（cure_deadline）的独立锁桶加锁重载。
+     */
+    public CreditNodeLock lock(Long quotaId,
+                               LockSource source,
+                               String sourceRefNo,
+                               String lockScope,
+                               String reason,
+                               String operator,
+                               LocalDate cureDeadline) {
         if (quotaId == null || source == null) {
             throw new BusinessException(UqmsErrorCode.B001.getCode() + ": quotaId 和 lockSource 不能为空");
         }
@@ -86,6 +100,7 @@ public class LockBucketService {
             lock.setLockStatus(STATUS_ACTIVE);
             lock.setSourceRefNo(sourceRefNo);
             lock.setLockReason(reason != null && !reason.isBlank() ? reason : source.getLabel());
+            lock.setCureDeadline(cureDeadline);
             lock.setLockedBy(operator != null && !operator.isBlank() ? operator : "SYSTEM");
             lock.setLockedTime(LocalDateTime.now());
             nodeLockMapper.insert(lock);
