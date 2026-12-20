@@ -5,14 +5,14 @@
       <div>
         <div class="page-head__title-row">
           <h2 class="page-head__title">工作台</h2>
-          <span class="caliber-badge" title="与「额度管理」默认「仅主账本」筛选口径一致">
+          <span class="caliber-badge caliber-badge--all" title="后端 /api/v1/dashboard/summary 执行全表 creditQuotaMapper.selectAll() 求和，包含父/子层级、SIM 演练及对照种子">
             <span class="caliber-badge__dot" />
-            口径：主账本 STORY · 不含 SIM 演练
+            口径：全表 SUM(total_quota) · 含子额度与演练
           </span>
         </div>
         <p class="page-head__desc">
           {{ greeting }}，{{ username }} · 今天是 {{ today }}
-          <span class="caliber-note">（含对照种子样本以账本实存为准；如需含演练数据请在「额度管理」切换）</span>
+          <span class="caliber-note">（工作台汇总取后端全表；主账本不含 SIM/DEMO_ 口径请在「额度管理」或授信总额卡片副注核对）</span>
         </p>
       </div>
       <div class="page-head__actions">
@@ -83,9 +83,10 @@
           </div>
           <div class="kpi__value tabular">{{ stat.value }}</div>
           <div class="kpi__meta">
-            <span class="kpi__hint tabular">{{ stat.hint }}</span>
+            <span class="kpi__hint tabular" :title="stat.hintTitle || stat.hint">{{ stat.hint }}</span>
             <span class="kpi__delta tabular" :class="stat.deltaCls" :title="stat.deltaTitle">{{ stat.delta }}</span>
           </div>
+          <div v-if="stat.caliberDetail" class="kpi__caliber tabular" :title="stat.hintTitle || stat.caliberDetail">{{ stat.caliberDetail }}</div>
           <div class="kpi__foot">
             <span class="snapshot-pill" :class="stat.verified ? 'snapshot-pill--ok' : 'snapshot-pill--live'">
               {{ stat.snapshotLabel }}
@@ -158,6 +159,7 @@ import {
   getDashboardSummary, getQuotaTrend, getRiskDistribution, getCustomerTypeDistribution
 } from '@/api/dashboard'
 import { getPostLoanSummary } from '@/api/postloan'
+import { getQuotaList } from '@/api/quota'
 import { getOperationLogList } from '@/api/system'
 import { formatDateTime } from '@/utils/export'
 import InsightBar from '@/components/ai/InsightBar.vue'
@@ -181,13 +183,24 @@ function getThemeChartPalette() {
     muted: readCssVar('--muted', '#5A6577'),
     border: readCssVar('--border', '#E5E8EE'),
     surface: readCssVar('--surface', '#FFFFFF'),
-    exposure: readCssVar('--exposure', '#1D4ED8'),
-    mitigation: readCssVar('--mitigation', '#0F766E'),
+    exposure: readCssVar('--exposure-solid', '#1D4ED8'),
+    mitigation: readCssVar('--mitigation-solid', '#0F766E'),
     warn: readCssVar('--warn', '#D97706'),
     danger: readCssVar('--danger', '#DC2626'),
     ai: readCssVar('--ai', '#5B4CE6'),
     track: readCssVar('--track', '#E9EDF2')
   }
+}
+
+function isDemoOrSimRow(row) {
+  if (!row) return false
+  if (String(row.dataRealm || '').trim().toUpperCase() === 'SIM') return true
+  return [row.quotaType, row.quotaSubtype, row.nodeCode, row.productCode, row.approvalNo, row.customerId, row.customerName]
+    .some(v => {
+      if (!v) return false
+      const u = String(v).trim().toUpperCase()
+      return u.startsWith('DEMO_') || u.startsWith('SIM_')
+    })
 }
 
 function formatLogLabel(row) {
@@ -258,10 +271,10 @@ export default {
     const postloan = ref({})
     const monitoringIndexCount = ref(0)
     const stats = ref([
-      { value: '-', label: '客户总数', icon: 'User', cls: 'blue', hint: '主账本实时统计', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '主账本核定总量', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '实时占用余额', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '剩余可动用金额', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false }
+      { value: '-', label: '客户总数', icon: 'User', cls: 'blue', hint: '全表客户记录数', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
+      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '全表 SUM(total_quota) · 含子额度与演练', caliberDetail: '公式：所有层级含 SIM/DEMO_', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
+      { value: '-', label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '全表 SUM(used_quota) · 含子额度与演练', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
+      { value: '-', label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '授信总额 − 已用额度（同全表口径）', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false }
     ])
     const recentLogs = ref([])
     const range = ref([])
@@ -338,8 +351,11 @@ export default {
     }
 
     const loadSummary = async () => {
-      const response = await getDashboardSummary()
-      const data = response.data || {}
+      const [summaryRes, quotaListRes] = await Promise.allSettled([
+        getDashboardSummary(),
+        getQuotaList({ page: 1, size: 500 })
+      ])
+      const data = summaryRes.status === 'fulfilled' ? (summaryRes.value.data || {}) : {}
       summary.value = data
       const totalQ = Number(data.totalQuota || 0)
       const usedQ = Number(data.usedQuota || 0)
@@ -348,16 +364,31 @@ export default {
       const verified = data.snapshotVerified === true
       const snapLabel = verified ? '快照已核验' : '实时快照'
 
+      let totalCaliberDetail = '公式：SUM(t_credit_quota.total_quota)，含父/子额度及 SIM/DEMO_'
+      let totalHintTitle = '来源：GET /api/v1/dashboard/summary（后端 creditQuotaMapper.selectAll() 全表求和，包含父子层级重复与 SIM/DEMO_ 演练数据）'
+      if (quotaListRes.status === 'fulfilled') {
+        const rows = (quotaListRes.value && quotaListRes.value.data && quotaListRes.value.data.list) || []
+        if (rows.length > 0) {
+          const mainRows = rows.filter(r => !isDemoOrSimRow(r))
+          const mainAllSum = mainRows.reduce((acc, r) => acc + Number(r.totalQuota || 0), 0)
+          const mainRootSum = mainRows
+            .filter(r => r.parentQuotaId === null || r.parentQuotaId === undefined || r.parentQuotaId === '')
+            .reduce((acc, r) => acc + Number(r.totalQuota || 0), 0)
+          totalCaliberDetail = `主账本全层 ${formatMoney(mainAllSum)} · 仅顶层 ${formatMoney(mainRootSum)}`
+          totalHintTitle = `全表 SUM(total_quota) = ${formatMoney(totalQ)}（含父子层级 + SIM/DEMO_）；主账本排除 SIM/DEMO_ 全层级 = ${formatMoney(mainAllSum)}；主账本仅顶层根额度 (parentQuotaId=null) = ${formatMoney(mainRootSum)}`
+        }
+      }
+
       const dCust = formatDelta(data.customerCountDelta, false)
       const dTotal = formatDelta(data.totalQuotaDelta, true)
       const dUsed = formatDelta(data.usedQuotaDelta, true)
       const dAvail = formatDelta(data.availableQuotaDelta, true)
 
       stats.value = [
-        { value: String(data.customerCount ?? 0), label: '客户总数', icon: 'User', cls: 'blue', hint: '主账本实时统计', delta: dCust.text, deltaCls: dCust.cls, deltaTitle: dCust.title, snapshotLabel: snapLabel, verified },
-        { value: formatMoney(totalQ), label: '授信总额', icon: 'Coin', cls: 'green', hint: '主账本核定总量', delta: dTotal.text, deltaCls: dTotal.cls, deltaTitle: dTotal.title, snapshotLabel: snapLabel, verified },
-        { value: formatMoney(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '整体使用率 ' + ratioPct, delta: dUsed.text, deltaCls: dUsed.cls, deltaTitle: dUsed.title, snapshotLabel: snapLabel, verified },
-        { value: formatMoney(availQ), label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '剩余可动用金额', delta: dAvail.text, deltaCls: dAvail.cls, deltaTitle: dAvail.title, snapshotLabel: snapLabel, verified }
+        { value: String(data.customerCount ?? 0), label: '客户总数', icon: 'User', cls: 'blue', hint: '全表客户记录数（含演练）', hintTitle: '来源：GET /api/v1/dashboard/summary customerInfoMapper.selectAll().size()', delta: dCust.text, deltaCls: dCust.cls, deltaTitle: dCust.title, snapshotLabel: snapLabel, verified },
+        { value: formatMoney(totalQ), label: '授信总额', icon: 'Coin', cls: 'green', hint: '全表 SUM(total_quota) · 含子额度与演练', hintTitle: totalHintTitle, caliberDetail: totalCaliberDetail, delta: dTotal.text, deltaCls: dTotal.cls, deltaTitle: dTotal.title, snapshotLabel: snapLabel, verified },
+        { value: formatMoney(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '全表使用率 ' + ratioPct + '（含子额度与演练）', hintTitle: '来源：GET /api/v1/dashboard/summary 全表 SUM(used_quota)', delta: dUsed.text, deltaCls: dUsed.cls, deltaTitle: dUsed.title, snapshotLabel: snapLabel, verified },
+        { value: formatMoney(availQ), label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '授信总额 − 已用额度（同全表口径）', hintTitle: '计算公式：summary.totalQuota - summary.usedQuota（含子额度与演练）', delta: dAvail.text, deltaCls: dAvail.cls, deltaTitle: dAvail.title, snapshotLabel: snapLabel, verified }
       ]
     }
     const loadQuotaTrend = async () => {
@@ -443,6 +474,18 @@ export default {
   flex-wrap: wrap;
 }
 
+.caliber-badge--all {
+  color: var(--warn, #D97706) !important;
+  background: rgba(217, 119, 6, 0.12) !important;
+  border-color: rgba(217, 119, 6, 0.34) !important;
+}
+.caliber-badge--all .caliber-badge__dot { background: var(--warn, #D97706) !important; }
+.kpi__caliber {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted, #5A6577);
+  line-height: 1.35;
+}
 .caliber-badge {
   display: inline-flex;
   align-items: center;
@@ -451,7 +494,7 @@ export default {
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--mitigation, #0F766E);
+  color: var(--mitigation-solid, #0F766E);
   background: rgba(15, 118, 110, 0.10);
   border: 1px solid rgba(15, 118, 110, 0.28);
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -460,7 +503,7 @@ export default {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--mitigation, #0F766E);
+  background: var(--mitigation-solid, #0F766E);
 }
 .caliber-note {
   color: var(--muted, #5A6577);
@@ -490,7 +533,7 @@ export default {
   &:hover {
     transform: translateY(-2px);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
-    border-color: var(--exposure, #1D4ED8);
+    border-color: var(--exposure-solid, #1D4ED8);
   }
   &:focus-visible { outline: 2px solid var(--exposure, #1D4ED8); outline-offset: 2px; }
   &__icon {
@@ -499,7 +542,7 @@ export default {
     font-size: 20px;
     &--amber { background: rgba(217, 119, 6, 0.14); color: var(--warn, #D97706); }
     &--red   { background: rgba(220, 38, 38, 0.14); color: var(--danger, #DC2626); }
-    &--blue  { background: rgba(29, 78, 216, 0.12); color: var(--exposure, #1D4ED8); }
+    &--blue  { background: rgba(29, 78, 216, 0.12); color: var(--exposure-solid, #1D4ED8); }
   }
   &__body { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
   &__label { font-size: 12px; color: var(--muted, #5A6577); margin-bottom: 5px; }
@@ -527,8 +570,8 @@ export default {
   &__icon {
     width: 34px; height: 34px; border-radius: 7px;
     display: flex; align-items: center; justify-content: center; font-size: 17px;
-    &.tint-blue  { background: rgba(29, 78, 216, 0.12); color: var(--exposure, #1D4ED8); }
-    &.tint-green { background: rgba(15, 118, 110, 0.12); color: var(--mitigation, #0F766E); }
+    &.tint-blue  { background: rgba(29, 78, 216, 0.12); color: var(--exposure-solid, #1D4ED8); }
+    &.tint-green { background: rgba(15, 118, 110, 0.12); color: var(--mitigation-solid, #0F766E); }
     &.tint-amber { background: rgba(217, 119, 6, 0.14); color: var(--warn, #D97706); }
     &.tint-red   { background: rgba(220, 38, 38, 0.14); color: var(--danger, #DC2626); }
   }
@@ -552,7 +595,7 @@ export default {
     &--empty { color: var(--muted, #5A6577); background: var(--track, #E9EDF2); }
     &--flat  { color: var(--muted, #5A6577); background: var(--track, #E9EDF2); }
     &--up    { color: var(--warn, #D97706); background: rgba(217, 119, 6, 0.14); }
-    &--down  { color: var(--mitigation, #0F766E); background: rgba(15, 118, 110, 0.14); }
+    &--down  { color: var(--mitigation-solid, #0F766E); background: rgba(15, 118, 110, 0.14); }
   }
   &__foot {
     margin-top: 8px;
@@ -572,7 +615,7 @@ export default {
   font-weight: 600;
   letter-spacing: 0.01em;
   &--ok {
-    color: var(--mitigation, #0F766E);
+    color: var(--mitigation-solid, #0F766E);
     background: rgba(15, 118, 110, 0.12);
     border: 1px solid rgba(15, 118, 110, 0.30);
   }

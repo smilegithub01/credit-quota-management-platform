@@ -505,11 +505,11 @@ onMounted(loadGroups)
   margin-bottom: 16px;
 }
 .hierarchy-card {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--border, #E5E8EE);
   border-radius: 8px;
   padding: 14px;
   margin-bottom: 16px;
-  background: #f8fafc;
+  background: var(--surface-sunken, #F8FAFC);
 }
 .hierarchy-card__head {
   display: flex;
@@ -525,7 +525,7 @@ onMounted(loadGroups)
   gap: 4px;
   margin-bottom: 8px;
 }
-.chain-label { font-size: 13px; color: #475569; }
+.chain-label { font-size: 13px; color: var(--muted, #5A6577); }
 .tree-node {
   display: flex;
   align-items: center;
@@ -534,7 +534,7 @@ onMounted(loadGroups)
 }
 .tree-node .muted { color: #64748b; }
 .tree-node .avail { color: #059669; font-weight: 600; }
-.section-title { margin: 16px 0 10px; font-size: 15px; color: #1e293b; }
+.section-title { margin: 16px 0 10px; font-size: 15px; color: var(--text, #0B1221); }
 .kpi-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -542,8 +542,8 @@ onMounted(loadGroups)
   margin-bottom: 16px;
 }
 .kpi-box {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--surface-sunken, #F8FAFC);
+  border: 1px solid var(--border, #E5E8EE);
   border-radius: 8px;
   padding: 12px 14px;
   display: flex;
@@ -551,6 +551,6 @@ onMounted(loadGroups)
   gap: 4px;
 }
 .kpi-box span { font-size: 12px; color: #64748b; }
-.kpi-box b { font-size: 18px; color: #0f172a; }
+.kpi-box b { font-size: 18px; color: var(--text, #0B1221); }
 .pagination-area { margin-top: 14px; display: flex; justify-content: flex-end; }
 </style>
