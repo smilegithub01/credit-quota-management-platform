@@ -9,17 +9,21 @@ import com.bank.creditquota.dto.QuotaHierarchyNodeDTO;
 import com.bank.creditquota.dto.QuotaRequestDTO;
 import com.bank.creditquota.dto.QuotaResponseDTO;
 import com.bank.creditquota.entity.*;
+import com.bank.creditquota.enums.DataRealm;
 import com.bank.creditquota.enums.LedgerTxnType;
+import com.bank.creditquota.enums.QuotaOpMode;
 import com.bank.creditquota.mapper.*;
 import com.bank.creditquota.service.LedgerSupport;
 import com.bank.creditquota.service.LockBucketService;
 import com.bank.creditquota.service.ProductQuotaConfigService;
+import com.bank.creditquota.service.QuotaResolver;
 import com.bank.creditquota.service.UnifiedCreditService;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -97,6 +101,12 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
     @Autowired(required = false)
     private LockBucketService lockBucketService;
+
+    @Autowired(required = false)
+    private QuotaResolver quotaResolver;
+
+    @Value("${uqms.sim.enabled:false}")
+    private boolean simEnabled = false;
 
     // 客户信息管理
     @Override
@@ -365,7 +375,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     // 统一额度管控
     @Override
     public boolean checkQuota(QuotaRequestDTO request) {
-        CreditQuota creditQuota = resolveTargetQuota(request);
+        CreditQuota creditQuota = resolveTargetQuotaSafely(request, QuotaOpMode.QUERY);
         if (creditQuota != null) {
             if (!"ACTIVE".equals(creditQuota.getQuotaStatus())) {
                 return false;
@@ -392,10 +402,17 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_occupy", request) : null;
 
         return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
-            CreditQuota creditQuota = resolveTargetQuota(request);
+            CreditQuota creditQuota;
+            try {
+                creditQuota = resolveTargetQuota(request, QuotaOpMode.NEW_OCCUPY);
+            } catch (BusinessException be) {
+                response.setSuccess(false);
+                response.setMessage(be.getMessage());
+                return response;
+            }
             if (creditQuota == null) {
                 response.setSuccess(false);
-                response.setMessage("客户额度记录不存在");
+                response.setMessage(UqmsErrorCode.B002.getCode() + ": 客户额度记录不存在");
                 return response;
             }
             LedgerSupport.ensureLedgerInitialized(creditQuota);
@@ -560,7 +577,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_release", request) : null;
 
         return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
-            CreditQuota creditQuota = resolveTargetQuota(request);
+            CreditQuota creditQuota = resolveTargetQuotaSafely(request, QuotaOpMode.RISK_REDUCE);
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
@@ -691,7 +708,14 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_preoccupy", request) : null;
 
         return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
-            CreditQuota creditQuota = resolveTargetQuota(request);
+            CreditQuota creditQuota;
+            try {
+                creditQuota = resolveTargetQuota(request, QuotaOpMode.NEW_OCCUPY);
+            } catch (BusinessException be) {
+                response.setSuccess(false);
+                response.setMessage(be.getMessage());
+                return response;
+            }
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
@@ -857,7 +881,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_cancel_preoccupy", request) : null;
 
         return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
-            CreditQuota creditQuota = resolveTargetQuota(request);
+            CreditQuota creditQuota = resolveTargetQuotaSafely(request, QuotaOpMode.RISK_REDUCE);
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
@@ -972,7 +996,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_freeze", request) : null;
 
         return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
-            CreditQuota creditQuota = resolveTargetQuota(request);
+            CreditQuota creditQuota = resolveTargetQuotaSafely(request, QuotaOpMode.QUERY);
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
@@ -1032,7 +1056,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_unfreeze", request) : null;
 
         return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
-            CreditQuota creditQuota = resolveTargetQuota(request);
+            CreditQuota creditQuota = resolveTargetQuotaSafely(request, QuotaOpMode.QUERY);
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
@@ -1097,7 +1121,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_enable", request) : null;
 
         return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
-            CreditQuota creditQuota = resolveTargetQuota(request);
+            CreditQuota creditQuota = resolveTargetQuotaSafely(request, QuotaOpMode.QUERY);
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
@@ -1134,7 +1158,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_disable", request) : null;
 
         return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
-            CreditQuota creditQuota = resolveTargetQuota(request);
+            CreditQuota creditQuota = resolveTargetQuotaSafely(request, QuotaOpMode.QUERY);
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
@@ -1167,7 +1191,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_adjust", request) : null;
 
         return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
-            CreditQuota creditQuota = resolveTargetQuota(request);
+            CreditQuota creditQuota = resolveTargetQuotaSafely(request, QuotaOpMode.QUERY);
             if (creditQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("客户额度记录不存在");
@@ -1266,7 +1290,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         String fallbackKey = lockQuotaIds.isEmpty() ? buildLockKey("quota_distribute_group", request) : null;
 
         return executeWithOrderedLocksAndTx(lockQuotaIds, fallbackKey, response, () -> {
-            CreditQuota groupQuota = resolveTargetQuota(request);
+            CreditQuota groupQuota = resolveTargetQuotaSafely(request, QuotaOpMode.QUERY);
             if (groupQuota == null) {
                 response.setSuccess(false);
                 response.setMessage("集团额度记录不存在");
@@ -1422,7 +1446,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
      */
     private Set<Long> collectLockQuotaIds(QuotaRequestDTO request, boolean includeAncestors) {
         TreeSet<Long> ids = new TreeSet<>();
-        CreditQuota target = resolveTargetQuota(request);
+        CreditQuota target = resolveTargetQuotaSafely(request, QuotaOpMode.QUERY);
         if (target != null && target.getQuotaId() != null) {
             ids.add(target.getQuotaId());
             if (includeAncestors && target.getParentQuotaId() != null) {
@@ -1764,10 +1788,15 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         return exceeded;
     }
 
-    /** 指标值是否超过阈值（阈值未配置时不判定） */
-    private boolean isExceeded(RiskMonitoringIndex index) {
-        return index.getIndexValue() != null && index.getThresholdValue() != null
-            && index.getIndexValue().compareTo(index.getThresholdValue()) > 0;
+    /** 指标值是否超过阈值（读取 compareOp：GT/LT，默认向后兼容 GT；阈值未配置时不判定） */
+    boolean isExceeded(RiskMonitoringIndex index) {
+        if (index == null || index.getIndexValue() == null || index.getThresholdValue() == null) {
+            return false;
+        }
+        if ("LT".equalsIgnoreCase(index.getCompareOp())) {
+            return index.getIndexValue().compareTo(index.getThresholdValue()) < 0;
+        }
+        return index.getIndexValue().compareTo(index.getThresholdValue()) > 0;
     }
 
     /** 超阈值自动生成预警；同客户同指标已有未处理预警时不重复生成 */
@@ -2062,7 +2091,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     @Override
     public QuotaResponseDTO checkQuotaDetailed(QuotaRequestDTO request) {
         QuotaResponseDTO response = new QuotaResponseDTO();
-        CreditQuota quota = resolveTargetQuota(request);
+        CreditQuota quota = resolveTargetQuotaSafely(request, QuotaOpMode.QUERY);
         if (quota == null) {
             response.setSuccess(false);
             response.setMessage("客户额度记录不存在");
@@ -2356,15 +2385,26 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
         return node;
     }
 
-    private CreditQuota resolveTargetQuota(QuotaRequestDTO request) {
-        if (request.getQuotaId() != null) {
-            CreditQuota byId = creditQuotaMapper.selectById(request.getQuotaId());
-            if (byId != null) {
-                return byId;
-            }
+    private CreditQuota resolveTargetQuota(QuotaRequestDTO request, QuotaOpMode opMode) {
+        DataRealm realm = DataRealm.fromStringOrDefault(request.getRealm());
+        return getQuotaResolver().resolve(
+                opMode, realm, request.getQuotaId(),
+                request.getCustomerId(), request.getQuotaType(), request.getCurrency());
+    }
+
+    private CreditQuota resolveTargetQuotaSafely(QuotaRequestDTO request, QuotaOpMode opMode) {
+        try {
+            return resolveTargetQuota(request, opMode);
+        } catch (BusinessException be) {
+            return null;
         }
-        return creditQuotaMapper.selectByCustomerIdAndQuotaType(
-            request.getCustomerId(), request.getQuotaType());
+    }
+
+    private QuotaResolver getQuotaResolver() {
+        if (quotaResolver != null) {
+            return quotaResolver;
+        }
+        return new QuotaResolver(creditQuotaMapper, customerInfoMapper, simEnabled);
     }
 
     private String buildLockKey(String prefix, QuotaRequestDTO request) {
