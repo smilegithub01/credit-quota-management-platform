@@ -6,6 +6,12 @@
         <p class="page-head__desc">集团成员汇总、多层额度管控树（集团→客户→产品）、批复台账与业务用信流水全景查询</p>
       </div>
       <div class="page-head__actions">
+        <el-switch
+          v-model="showDemoData"
+          active-text="含演练"
+          inactive-text="仅主账本"
+          @change="onDemoToggle"
+        />
         <el-button @click="refreshActiveTab">
           <el-icon><Refresh /></el-icon>刷新数据
         </el-button>
@@ -23,7 +29,7 @@
             clearable
             @keyup.enter="queryCustomerTree"
           />
-          <el-button type="primary" @click="queryCustomerTree">查客户额度树</el-button>
+          <el-button type="primary" :loading="hierarchyLoading" @click="queryCustomerTree">查客户额度树</el-button>
           <el-input-number
             v-model="hierarchyQuery.quotaId"
             :min="1"
@@ -31,8 +37,18 @@
             placeholder="或输入额度ID"
             style="width: 150px"
           />
-          <el-button @click="querySingleQuotaHierarchy">查单笔层级链</el-button>
+          <el-button :loading="hierarchyLoading" @click="querySingleQuotaHierarchy">查单笔层级链</el-button>
         </div>
+
+        <el-alert
+          v-if="hierarchyError"
+          type="warning"
+          :title="hierarchyError"
+          show-icon
+          closable
+          style="margin-bottom: 12px"
+          @close="hierarchyError = ''"
+        />
 
         <div v-if="singleHierarchy" class="hierarchy-card">
           <div class="hierarchy-card__head">
@@ -47,9 +63,10 @@
               v-for="anc in singleHierarchy.ancestors"
               :key="anc.quotaId"
               size="small"
-              style="margin-right: 6px"
+              style="margin-right: 6px; cursor: pointer"
+              @click="openDrilldown(anc.customerId)"
             >
-              #{{ anc.quotaId }} ({{ anc.quotaLevel }} · {{ anc.customerId }} · 可用 ¥{{ fmt(anc.availableQuota) }})
+              #{{ anc.quotaId }} ({{ levelLabel(anc.quotaLevel) }} · {{ anc.customerId }} · 可用 ¥{{ fmt(anc.availableQuota) }})
             </el-tag>
           </div>
           <el-tree
@@ -65,9 +82,9 @@
                 <b>#{{ data.quotaId }}</b>
                 <span>{{ data.customerName || data.customerId }}</span>
                 <span class="muted">({{ data.quotaType }})</span>
-                <span>总额 ¥{{ fmt(data.totalQuota) }}</span>
-                <span>已用 ¥{{ fmt(data.usedQuota) }}</span>
-                <span class="avail">可用 ¥{{ fmt(data.availableQuota) }}</span>
+                <span class="num">总额 ¥{{ fmt(data.totalQuota) }}</span>
+                <span class="num">已用 ¥{{ fmt(data.usedQuota) }}</span>
+                <span class="avail num">可用 ¥{{ fmt(data.availableQuota) }}</span>
                 <el-tag size="small" :type="data.quotaStatus === 'ACTIVE' ? 'success' : 'danger'">{{ data.quotaStatus }}</el-tag>
               </div>
             </template>
@@ -77,6 +94,9 @@
         <div v-if="customerTrees.length" class="hierarchy-card">
           <div class="hierarchy-card__head">
             <span>客户 {{ hierarchyQuery.customerId }} 名下额度树</span>
+            <el-button link type="primary" size="small" @click="openDrilldown(hierarchyQuery.customerId.trim())">
+              打开客户下钻
+            </el-button>
           </div>
           <el-tree
             :data="customerTrees"
@@ -89,58 +109,121 @@
                 <b>#{{ data.quotaId }}</b>
                 <span>{{ data.quotaType }}</span>
                 <el-tag size="small" effect="plain">{{ data.allocationMode === 'PRE_ALLOCATED' ? '预分配' : '共享上限' }}</el-tag>
-                <span>总额 ¥{{ fmt(data.totalQuota) }}</span>
-                <span>已用 ¥{{ fmt(data.usedQuota) }}</span>
-                <span class="avail">可用 ¥{{ fmt(data.availableQuota) }}</span>
+                <span class="num">总额 ¥{{ fmt(data.totalQuota) }}</span>
+                <span class="num">已用 ¥{{ fmt(data.usedQuota) }}</span>
+                <span class="avail num">可用 ¥{{ fmt(data.availableQuota) }}</span>
                 <el-tag size="small" :type="data.quotaStatus === 'ACTIVE' ? 'success' : 'danger'">{{ data.quotaStatus }}</el-tag>
               </div>
             </template>
           </el-tree>
         </div>
+        <el-empty
+          v-else-if="hierarchyEmptyText"
+          :description="hierarchyEmptyText"
+          :image-size="64"
+          style="margin-bottom: 16px"
+        />
 
-        <h4 class="section-title">集团与成员额度逐层汇总</h4>
-        <el-table :data="groupsData" v-loading="groupsLoading" stripe empty-text="暂无集团关系数据">
+        <div class="section-head">
+          <h4 class="section-title">集团与成员额度逐层汇总</h4>
+          <el-radio-group v-model="groupFilterType" size="small">
+            <el-radio-button label="ALL">全部 ({{ groupsData.length }})</el-radio-button>
+            <el-radio-button label="GROUP">仅集团 ({{ groupOnlyCount }})</el-radio-button>
+            <el-radio-button label="SINGLE">独立客户 ({{ singleOnlyCount }})</el-radio-button>
+          </el-radio-group>
+        </div>
+        <el-alert
+          v-if="groupsError"
+          type="error"
+          :title="groupsError"
+          show-icon
+          :closable="false"
+          style="margin-bottom: 12px"
+        />
+        <el-table
+          ref="groupsTableRef"
+          :data="filteredGroupsData"
+          row-key="groupId"
+          v-loading="groupsLoading"
+          stripe
+          empty-text="暂无集团或客户额度数据"
+          @row-click="onGroupRowClick"
+        >
           <el-table-column type="expand">
             <template #default="{ row }">
-              <el-table :data="row.members || []" size="small" border style="margin: 8px 24px; width: calc(100% - 48px)">
-                <el-table-column prop="customerId" label="成员编号" width="130" />
-                <el-table-column prop="customerName" label="成员名称" min-width="160" />
-                <el-table-column prop="relationshipType" label="关系类型" width="110" />
-                <el-table-column label="持股比例" width="100" align="right">
-                  <template #default="{ row: m }">{{ m.controlRatio != null ? m.controlRatio + '%' : '-' }}</template>
-                </el-table-column>
-                <el-table-column label="总额度" width="130" align="right">
-                  <template #default="{ row: m }">¥{{ fmt(m.totalQuota) }}</template>
-                </el-table-column>
-                <el-table-column label="已用额度" width="130" align="right">
-                  <template #default="{ row: m }">¥{{ fmt(m.usedQuota) }}</template>
-                </el-table-column>
-                <el-table-column label="可用额度" width="130" align="right">
-                  <template #default="{ row: m }">¥{{ fmt(m.availableQuota) }}</template>
-                </el-table-column>
-                <el-table-column label="操作" width="100">
-                  <template #default="{ row: m }">
-                    <el-button link type="primary" size="small" @click="openDrilldown(m.customerId)">下钻</el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
+              <div v-if="row.members && row.members.length" class="member-expand-box">
+                <div class="member-expand-tip">
+                  <span>{{ row.groupName }} 下属成员客户（点击“下钻”查看额度树与用信流水）</span>
+                </div>
+                <el-table :data="row.members" size="small" border>
+                  <el-table-column prop="customerId" label="成员编号" width="130" />
+                  <el-table-column prop="customerName" label="成员名称" min-width="160" />
+                  <el-table-column prop="relationshipType" label="关系类型" width="110">
+                    <template #default="{ row: m }">{{ m.relationshipType || '-' }}</template>
+                  </el-table-column>
+                  <el-table-column label="持股比例" width="95" align="right">
+                    <template #default="{ row: m }">{{ m.controlRatio != null ? m.controlRatio + '%' : '-' }}</template>
+                  </el-table-column>
+                  <el-table-column label="总额度" width="130" align="right">
+                    <template #default="{ row: m }"><span class="num">¥{{ fmt(m.totalQuota) }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="已用额度" width="130" align="right">
+                    <template #default="{ row: m }"><span class="num">¥{{ fmt(m.usedQuota) }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="可用额度" width="130" align="right">
+                    <template #default="{ row: m }"><span class="num">¥{{ fmt(m.availableQuota) }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="占用率" width="95" align="right">
+                    <template #default="{ row: m }">
+                      <span class="num" :class="{ 'over-limit': m.overLimit }">{{ fmtRate(m.usageRate) }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="操作" width="90" align="center">
+                    <template #default="{ row: m }">
+                      <el-button link type="primary" size="small" @click.stop="openDrilldown(m.customerId, row)">
+                        下钻
+                      </el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+              <el-empty
+                v-else
+                :description="row.groupType === 'GROUP' ? '该集团暂无有效成员客户关系' : '独立客户无下属成员，可直接点击右侧“客户下钻”'"
+                :image-size="48"
+              />
             </template>
           </el-table-column>
-          <el-table-column prop="groupId" label="集团编号" width="140" />
-          <el-table-column prop="groupName" label="集团名称" min-width="180" />
-          <el-table-column prop="memberCount" label="成员数" width="90" align="center" />
-          <el-table-column label="集团总额度" width="150" align="right">
-            <template #default="{ row }">¥{{ fmt(row.totalQuota) }}</template>
-          </el-table-column>
-          <el-table-column label="集团已用" width="150" align="right">
-            <template #default="{ row }">¥{{ fmt(row.usedQuota) }}</template>
-          </el-table-column>
-          <el-table-column label="集团可用" width="150" align="right">
-            <template #default="{ row }">¥{{ fmt(row.availableQuota) }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="110">
+          <el-table-column prop="groupId" label="编号" width="135" />
+          <el-table-column prop="groupName" label="集团 / 客户名称" min-width="180">
             <template #default="{ row }">
-              <el-button link type="primary" size="small" @click="openDrilldown(row.groupId)">集团下钻</el-button>
+              <span>{{ row.groupName }}</span>
+              <el-tag size="small" :type="row.groupType === 'GROUP' ? 'primary' : 'info'" style="margin-left: 8px">
+                {{ row.groupType === 'GROUP' ? '集团' : '独立客户' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="memberCount" label="成员数" width="80" align="center" />
+          <el-table-column label="汇总总额度" width="145" align="right">
+            <template #default="{ row }"><span class="num">¥{{ fmt(row.totalQuota) }}</span></template>
+          </el-table-column>
+          <el-table-column label="汇总已用" width="145" align="right">
+            <template #default="{ row }"><span class="num">¥{{ fmt(row.usedQuota) }}</span></template>
+          </el-table-column>
+          <el-table-column label="汇总可用" width="145" align="right">
+            <template #default="{ row }"><span class="num">¥{{ fmt(row.availableQuota) }}</span></template>
+          </el-table-column>
+          <el-table-column label="占用率" width="100" align="right">
+            <template #default="{ row }">
+              <span class="num" :class="{ 'over-limit': row.overLimit }">{{ fmtRate(row.usageRate) }}</span>
+              <el-tag v-if="row.overLimit" size="small" type="danger" style="margin-left: 4px">超限</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="120" align="center">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click.stop="openDrilldown(row.groupId, null)">
+                {{ row.groupType === 'GROUP' ? '集团下钻' : '客户下钻' }}
+              </el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -149,11 +232,11 @@
       <!-- Tab 2: 客户 / 批复 / 限额三层全景视图 -->
       <el-tab-pane label="三层全景视图" name="layers">
         <div class="kpi-strip" v-if="layersData.summary">
-          <div class="kpi-box"><span>客户总数</span><b>{{ layersData.summary.customerCount || 0 }}</b></div>
-          <div class="kpi-box"><span>授信批复数</span><b>{{ layersData.summary.approvalCount || 0 }}</b></div>
-          <div class="kpi-box"><span>有效额度数</span><b>{{ layersData.summary.quotaCount || 0 }}</b></div>
-          <div class="kpi-box"><span>全行授信总额</span><b>¥{{ fmt(layersData.summary.totalQuota) }}</b></div>
-          <div class="kpi-box"><span>全行已用</span><b>¥{{ fmt(layersData.summary.usedQuota) }}</b></div>
+          <div class="kpi-box"><span>客户总数</span><b class="num">{{ layersData.summary.customerCount || 0 }}</b></div>
+          <div class="kpi-box"><span>授信批复数</span><b class="num">{{ layersData.summary.approvalCount || 0 }}</b></div>
+          <div class="kpi-box"><span>有效额度数</span><b class="num">{{ layersData.summary.quotaCount || 0 }}</b></div>
+          <div class="kpi-box"><span>汇总授信总额</span><b class="num">¥{{ fmt(layersData.summary.totalQuota) }}</b></div>
+          <div class="kpi-box"><span>汇总已用</span><b class="num">¥{{ fmt(layersData.summary.usedQuota) }}</b></div>
         </div>
 
         <el-radio-group v-model="layerSubTab" style="margin-bottom: 12px">
@@ -162,50 +245,65 @@
           <el-radio-button label="customers">客户层明细</el-radio-button>
         </el-radio-group>
 
-        <el-table v-if="layerSubTab === 'quotas'" :data="layersData.quotas || []" v-loading="layersLoading" stripe>
+        <el-table v-if="layerSubTab === 'quotas'" :data="layersData.quotas || []" v-loading="layersLoading" stripe empty-text="暂无限额数据">
           <el-table-column prop="quotaId" label="额度ID" width="90" />
           <el-table-column prop="customerId" label="客户编号" width="130" />
           <el-table-column prop="customerName" label="客户名称" min-width="150" show-overflow-tooltip />
-          <el-table-column prop="quotaLevel" label="层级" width="100">
+          <el-table-column prop="quotaLevel" label="层级" width="90">
             <template #default="{ row }">{{ levelLabel(row.quotaLevel) }}</template>
           </el-table-column>
           <el-table-column prop="quotaType" label="额度类型" width="140" />
           <el-table-column label="总额度" width="135" align="right">
-            <template #default="{ row }">¥{{ fmt(row.totalQuota) }}</template>
+            <template #default="{ row }"><span class="num">¥{{ fmt(row.totalQuota) }}</span></template>
           </el-table-column>
           <el-table-column label="可用额度" width="135" align="right">
-            <template #default="{ row }">¥{{ fmt(row.availableQuota) }}</template>
+            <template #default="{ row }"><span class="num">¥{{ fmt(row.availableQuota) }}</span></template>
+          </el-table-column>
+          <el-table-column prop="dataRealm" label="数据域" width="85" align="center">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.isDemo ? 'warning' : 'success'">{{ row.dataRealm || 'STORY' }}</el-tag>
+            </template>
           </el-table-column>
           <el-table-column prop="quotaStatus" label="状态" width="95" />
-          <el-table-column label="操作" width="100">
+          <el-table-column label="操作" width="90" align="center">
             <template #default="{ row }">
               <el-button link type="primary" size="small" @click="openDrilldown(row.customerId)">下钻</el-button>
             </template>
           </el-table-column>
         </el-table>
 
-        <el-table v-else-if="layerSubTab === 'approvals'" :data="layersData.approvals || []" v-loading="layersLoading" stripe>
+        <el-table v-else-if="layerSubTab === 'approvals'" :data="layersData.approvals || []" v-loading="layersLoading" stripe empty-text="暂无批复数据">
           <el-table-column prop="applicationId" label="批复/申请ID" width="170" />
           <el-table-column prop="customerId" label="客户编号" width="130" />
+          <el-table-column prop="customerName" label="客户名称" min-width="150" show-overflow-tooltip />
           <el-table-column prop="applicationType" label="授信类型" width="130" />
           <el-table-column label="批复金额" width="140" align="right">
-            <template #default="{ row }">¥{{ fmt(row.applicationAmount) }}</template>
+            <template #default="{ row }"><span class="num">¥{{ fmt(row.applicationAmount) }}</span></template>
           </el-table-column>
           <el-table-column prop="status" label="状态" width="110" />
-          <el-table-column label="操作" width="100">
+          <el-table-column label="操作" width="90" align="center">
             <template #default="{ row }">
               <el-button link type="primary" size="small" @click="openDrilldown(row.customerId)">下钻</el-button>
             </template>
           </el-table-column>
         </el-table>
 
-        <el-table v-else :data="layersData.customers || []" v-loading="layersLoading" stripe>
-          <el-table-column prop="customerId" label="客户编号" width="140" />
-          <el-table-column prop="customerName" label="客户名称" min-width="170" />
-          <el-table-column prop="customerType" label="客户类型" width="120" />
-          <el-table-column prop="creditRating" label="信用评级" width="100" />
-          <el-table-column prop="status" label="状态" width="100" />
-          <el-table-column label="操作" width="100">
+        <el-table v-else :data="layersData.customers || []" v-loading="layersLoading" stripe empty-text="暂无客户数据">
+          <el-table-column prop="customerId" label="客户编号" width="130" />
+          <el-table-column prop="customerName" label="客户名称" min-width="170" show-overflow-tooltip />
+          <el-table-column prop="customerType" label="客户类型" width="110" />
+          <el-table-column prop="customerLevel" label="客户等级" width="100">
+            <template #default="{ row }">{{ row.customerLevel || '-' }}</template>
+          </el-table-column>
+          <el-table-column prop="quotaCount" label="额度数" width="80" align="center" />
+          <el-table-column label="授信总额" width="135" align="right">
+            <template #default="{ row }"><span class="num">¥{{ fmt(row.totalQuota) }}</span></template>
+          </el-table-column>
+          <el-table-column label="占用率" width="95" align="right">
+            <template #default="{ row }"><span class="num">{{ fmtRate(row.usageRate) }}</span></template>
+          </el-table-column>
+          <el-table-column prop="status" label="状态" width="95" />
+          <el-table-column label="操作" width="90" align="center">
             <template #default="{ row }">
               <el-button link type="primary" size="small" @click="openDrilldown(row.customerId)">下钻</el-button>
             </template>
@@ -253,16 +351,16 @@
           </el-form-item>
         </el-form>
 
-        <el-table :data="usageList" v-loading="usageLoading" stripe>
+        <el-table :data="usageList" v-loading="usageLoading" stripe empty-text="暂无符合条件的用信流水">
           <el-table-column prop="detailId" label="流水ID" width="90" />
           <el-table-column prop="quotaId" label="额度ID" width="90" />
           <el-table-column prop="customerId" label="客户编号" width="120" />
           <el-table-column prop="transactionType" label="交易类型" width="140" />
           <el-table-column label="交易金额" width="130" align="right">
-            <template #default="{ row }">¥{{ fmt(row.transactionAmount) }}</template>
+            <template #default="{ row }"><span class="num">¥{{ fmt(row.transactionAmount) }}</span></template>
           </el-table-column>
           <el-table-column label="交易后余额" width="135" align="right">
-            <template #default="{ row }">¥{{ fmt(row.afterBalance) }}</template>
+            <template #default="{ row }"><span class="num">¥{{ fmt(row.afterBalance) }}</span></template>
           </el-table-column>
           <el-table-column prop="businessSystem" label="来源系统" width="120" />
           <el-table-column prop="businessRefNo" label="业务参考号" min-width="150" show-overflow-tooltip />
@@ -287,58 +385,155 @@
     </el-tabs>
 
     <!-- 单一客户下钻抽屉 -->
-    <el-drawer v-model="drillVisible" title="客户授信全景下钻" size="620px">
-      <div v-if="drillData" v-loading="drillLoading">
-        <el-descriptions :column="2" border size="small" style="margin-bottom: 16px">
-          <el-descriptions-item label="客户编号">{{ drillData.customer?.customerId }}</el-descriptions-item>
-          <el-descriptions-item label="客户名称">{{ drillData.customer?.customerName }}</el-descriptions-item>
-          <el-descriptions-item label="客户类型">{{ drillData.customer?.customerType }}</el-descriptions-item>
-          <el-descriptions-item label="信用评级">{{ drillData.customer?.creditRating || '-' }}</el-descriptions-item>
-        </el-descriptions>
+    <el-drawer v-model="drillVisible" title="客户授信全景下钻" size="720px">
+      <div v-loading="drillLoading" style="min-height: 160px">
+        <el-alert
+          v-if="drillError"
+          type="error"
+          :title="drillError"
+          show-icon
+          :closable="false"
+          style="margin-bottom: 12px"
+        >
+          <template #default>
+            <el-button link type="primary" size="small" @click="openDrilldown(drillCustomerId, drillFromGroup)">重试</el-button>
+          </template>
+        </el-alert>
 
-        <h4 class="section-title">名下额度 ({{ (drillData.quotas || []).length }})</h4>
-        <el-table :data="drillData.quotas || []" size="small" border style="margin-bottom: 16px">
-          <el-table-column prop="quotaId" label="ID" width="70" />
-          <el-table-column prop="quotaLevel" label="层级" width="90" />
-          <el-table-column prop="quotaType" label="产品/类型" min-width="120" />
-          <el-table-column label="总额度" width="110" align="right">
-            <template #default="{ row }">¥{{ fmt(row.totalQuota) }}</template>
-          </el-table-column>
-          <el-table-column label="可用" width="110" align="right">
-            <template #default="{ row }">¥{{ fmt(row.availableQuota) }}</template>
-          </el-table-column>
-          <el-table-column prop="quotaStatus" label="状态" width="85" />
-        </el-table>
+        <template v-else-if="drillData">
+          <!-- 返回/面包屑导航 -->
+          <div class="drill-breadcrumb" v-if="drillFromGroup || (drillData.parentGroups && drillData.parentGroups.length)">
+            <span class="chain-label">路径：</span>
+            <el-button
+              v-if="drillFromGroup"
+              link
+              type="primary"
+              size="small"
+              @click="openDrilldown(drillFromGroup.groupId, null)"
+            >
+              ← 返回 {{ drillFromGroup.groupName || drillFromGroup.groupId }}
+            </el-button>
+            <span v-if="drillFromGroup" class="crumb-sep">/</span>
+            <span class="crumb-curr">{{ drillProfile.customerName }} ({{ drillProfile.customerId }})</span>
+          </div>
 
-        <h4 class="section-title">近期用信流水 ({{ (drillData.usageDetails || []).length }})</h4>
-        <el-table :data="drillData.usageDetails || []" size="small" border>
-          <el-table-column prop="transactionType" label="类型" width="120" />
-          <el-table-column label="金额" width="105" align="right">
-            <template #default="{ row }">¥{{ fmt(row.transactionAmount) }}</template>
-          </el-table-column>
-          <el-table-column prop="remark" label="备注" show-overflow-tooltip />
-        </el-table>
+          <el-descriptions :column="2" border size="small" style="margin-bottom: 14px">
+            <el-descriptions-item label="客户编号">{{ drillProfile.customerId || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="客户名称">{{ drillProfile.customerName || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="客户类型">{{ drillProfile.customerType || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="客户等级">{{ drillProfile.customerLevel || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="所属行业" :span="2">{{ drillProfile.industryType || '-' }}</el-descriptions-item>
+          </el-descriptions>
+
+          <!-- 所属集团 -->
+          <div v-if="drillData.parentGroups && drillData.parentGroups.length" class="parent-group-bar">
+            <span class="chain-label">所属集团：</span>
+            <el-tag
+              v-for="pg in drillData.parentGroups"
+              :key="pg.groupId"
+              size="small"
+              style="margin-right: 6px; cursor: pointer"
+              @click="openDrilldown(pg.groupId, null)"
+            >
+              {{ pg.groupName || pg.groupId }}
+              <template v-if="pg.relationshipType"> · {{ pg.relationshipType }}</template>
+              <template v-if="pg.controlRatio != null"> ({{ pg.controlRatio }}%)</template>
+            </el-tag>
+          </div>
+
+          <!-- 批复列表 -->
+          <h4 class="section-title">授信批复 ({{ (drillData.approvals || []).length }})</h4>
+          <el-table :data="drillData.approvals || []" size="small" border empty-text="该客户暂无批复记录" style="margin-bottom: 16px">
+            <el-table-column prop="applicationId" label="批复/申请编号" min-width="140" show-overflow-tooltip />
+            <el-table-column prop="applicationType" label="类型" width="105" />
+            <el-table-column label="批复金额" width="120" align="right">
+              <template #default="{ row }"><span class="num">¥{{ fmt(row.applicationAmount) }}</span></template>
+            </el-table-column>
+            <el-table-column prop="approveResult" label="审批结论" width="90" />
+            <el-table-column prop="status" label="状态" width="90" />
+          </el-table>
+
+          <!-- 额度树 -->
+          <h4 class="section-title">名下额度层级树 ({{ drillQuotaCount }})</h4>
+          <el-table
+            :data="drillQuotaTree"
+            row-key="quotaId"
+            :tree-props="{ children: 'children' }"
+            default-expand-all
+            size="small"
+            border
+            empty-text="该客户暂无关联额度记录"
+            style="margin-bottom: 16px"
+          >
+            <el-table-column prop="quotaId" label="ID" width="80" />
+            <el-table-column prop="quotaLevel" label="层级" width="75">
+              <template #default="{ row }">{{ levelLabel(row.quotaLevel) }}</template>
+            </el-table-column>
+            <el-table-column prop="quotaType" label="产品/类型" min-width="125" show-overflow-tooltip />
+            <el-table-column label="总额度" width="110" align="right">
+              <template #default="{ row }"><span class="num">¥{{ fmt(row.totalQuota) }}</span></template>
+            </el-table-column>
+            <el-table-column label="已用" width="105" align="right">
+              <template #default="{ row }"><span class="num">¥{{ fmt(row.usedQuota) }}</span></template>
+            </el-table-column>
+            <el-table-column label="可用" width="105" align="right">
+              <template #default="{ row }"><span class="num avail">¥{{ fmt(row.availableQuota) }}</span></template>
+            </el-table-column>
+            <el-table-column label="占用率" width="75" align="right">
+              <template #default="{ row }">
+                <span class="num" :class="{ 'over-limit': row.overLimit }">{{ fmtRate(row.usageRate) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="quotaStatus" label="状态" width="80" />
+          </el-table>
+
+          <!-- 近期用信流水 -->
+          <div class="section-head">
+            <h4 class="section-title">近期用信流水 ({{ drillUsages.length }})</h4>
+            <el-button link type="primary" size="small" @click="jumpToUsageTab(drillProfile.customerId)">
+              在流水中筛选全部 →
+            </el-button>
+          </div>
+          <el-table :data="drillUsages" size="small" border empty-text="该客户暂无近期用信流水">
+            <el-table-column prop="transactionType" label="类型" width="115" />
+            <el-table-column label="金额" width="110" align="right">
+              <template #default="{ row }"><span class="num">¥{{ fmt(row.transactionAmount) }}</span></template>
+            </el-table-column>
+            <el-table-column prop="businessRefNo" label="业务参考号" min-width="140" show-overflow-tooltip />
+            <el-table-column prop="businessSystem" label="来源系统" width="100" />
+            <el-table-column label="交易时间" width="150">
+              <template #default="{ row }">{{ formatDateTime(row.transactionTime) }}</template>
+            </el-table-column>
+          </el-table>
+        </template>
       </div>
     </el-drawer>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { getLayers, getGroups, getUsageDetails, getCustomerDrilldown } from '@/api/view'
 import { getQuotaHierarchy, getCustomerQuotaHierarchy } from '@/api/quota'
 import { exportCsv, formatDateTime } from '@/utils/export'
 
 const activeTab = ref('hierarchy')
 const layerSubTab = ref('quotas')
+const showDemoData = ref(false)
 
+const groupsTableRef = ref(null)
 const groupsData = ref([])
 const groupsLoading = ref(false)
+const groupsError = ref('')
+const groupFilterType = ref('ALL')
 
 const hierarchyQuery = reactive({
   customerId: '',
   quotaId: null
 })
+const hierarchyLoading = ref(false)
+const hierarchyError = ref('')
+const hierarchyEmptyText = ref('')
 const singleHierarchy = ref(null)
 const customerTrees = ref([])
 
@@ -358,52 +553,125 @@ const usagePage = reactive({ pageNum: 1, pageSize: 20, total: 0 })
 
 const drillVisible = ref(false)
 const drillLoading = ref(false)
+const drillError = ref('')
+const drillCustomerId = ref('')
+const drillFromGroup = ref(null)
 const drillData = ref(null)
 
 const fmt = (val) => Number(val || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmtRate = (val) => val == null ? '-' : `${Number(val).toFixed(2)}%`
 const levelLabel = (lv) => ({ GROUP: '集团', CUSTOMER: '客户', PRODUCT: '产品' }[lv] || lv || '-')
+
+const groupOnlyCount = computed(() => groupsData.value.filter(g => g.groupType === 'GROUP').length)
+const singleOnlyCount = computed(() => groupsData.value.filter(g => g.groupType !== 'GROUP').length)
+const filteredGroupsData = computed(() => {
+  if (groupFilterType.value === 'GROUP') return groupsData.value.filter(g => g.groupType === 'GROUP')
+  if (groupFilterType.value === 'SINGLE') return groupsData.value.filter(g => g.groupType !== 'GROUP')
+  return groupsData.value
+})
+
+const drillProfile = computed(() => {
+  const d = drillData.value || {}
+  const nested = d.customer || {}
+  return {
+    customerId: d.customerId || nested.customerId || drillCustomerId.value,
+    customerName: d.customerName || nested.customerName || '-',
+    customerType: d.customerType || nested.customerType || '-',
+    customerLevel: d.customerLevel || nested.customerLevel || '-',
+    industryType: d.industryType || nested.industryType || '-'
+  }
+})
+
+const drillQuotaTree = computed(() => {
+  const d = drillData.value || {}
+  return d.quotaTree || d.quotas || []
+})
+
+const countTreeNodes = (nodes) => {
+  if (!Array.isArray(nodes)) return 0
+  return nodes.reduce((sum, n) => sum + 1 + countTreeNodes(n.children), 0)
+}
+const drillQuotaCount = computed(() => countTreeNodes(drillQuotaTree.value))
+
+const drillUsages = computed(() => {
+  const d = drillData.value || {}
+  return d.usages || d.usageDetails || []
+})
+
+const onGroupRowClick = (row) => {
+  if (!row) return
+  if (row.groupType === 'GROUP' && groupsTableRef.value) {
+    groupsTableRef.value.toggleRowExpansion(row)
+  } else {
+    openDrilldown(row.groupId, null)
+  }
+}
 
 const loadGroups = async () => {
   groupsLoading.value = true
+  groupsError.value = ''
   try {
-    const res = await getGroups()
+    const res = await getGroups({ includeDemo: showDemoData.value })
     groupsData.value = (res.data && res.data.groups) || res.groups || []
   } catch (e) {
-    // 拦截器处理
+    groupsError.value = e?.response?.data?.message || e?.message || '集团与成员额度加载失败'
+    groupsData.value = []
   } finally {
     groupsLoading.value = false
   }
 }
 
 const queryCustomerTree = async () => {
-  if (!hierarchyQuery.customerId) return
+  const cid = (hierarchyQuery.customerId || '').trim()
+  if (!cid) return
+  hierarchyLoading.value = true
+  hierarchyError.value = ''
+  hierarchyEmptyText.value = ''
   singleHierarchy.value = null
+  customerTrees.value = []
   try {
-    const res = await getCustomerQuotaHierarchy(hierarchyQuery.customerId.trim())
-    customerTrees.value = res.data || res || []
+    const res = await getCustomerQuotaHierarchy(cid)
+    const list = Array.isArray(res) ? res : (res?.data || [])
+    customerTrees.value = Array.isArray(list) ? list : []
+    if (!customerTrees.value.length) {
+      hierarchyEmptyText.value = `客户 ${cid} 暂无额度树数据`
+    }
   } catch (e) {
-    // 拦截器处理
+    hierarchyError.value = e?.response?.data?.message || e?.message || `查询客户 ${cid} 额度树失败`
+  } finally {
+    hierarchyLoading.value = false
   }
 }
 
 const querySingleQuotaHierarchy = async () => {
   if (!hierarchyQuery.quotaId) return
+  hierarchyLoading.value = true
+  hierarchyError.value = ''
+  hierarchyEmptyText.value = ''
   customerTrees.value = []
+  singleHierarchy.value = null
   try {
     const res = await getQuotaHierarchy(hierarchyQuery.quotaId)
-    singleHierarchy.value = res.data || res
+    const payload = res?.data || res
+    if (payload && payload.currentQuota) {
+      singleHierarchy.value = payload
+    } else {
+      hierarchyEmptyText.value = `未找到额度 #${hierarchyQuery.quotaId} 的层级链`
+    }
   } catch (e) {
-    // 拦截器处理
+    hierarchyError.value = e?.response?.data?.message || e?.message || `查询额度 #${hierarchyQuery.quotaId} 层级链失败`
+  } finally {
+    hierarchyLoading.value = false
   }
 }
 
 const loadLayers = async () => {
   layersLoading.value = true
   try {
-    const res = await getLayers()
+    const res = await getLayers({ includeDemo: showDemoData.value })
     layersData.value = res.data || res || {}
   } catch (e) {
-    // 拦截器处理
+    layersData.value = {}
   } finally {
     layersLoading.value = false
   }
@@ -425,7 +693,8 @@ const loadUsage = async () => {
     usageList.value = payload.list || []
     usagePage.total = payload.total || 0
   } catch (e) {
-    // 拦截器处理
+    usageList.value = []
+    usagePage.total = 0
   } finally {
     usageLoading.value = false
   }
@@ -459,18 +728,35 @@ const exportUsage = () => {
   ])
 }
 
-const openDrilldown = async (customerId) => {
+const openDrilldown = async (customerId, fromGroup = null) => {
   if (!customerId) return
+  drillCustomerId.value = customerId
+  drillFromGroup.value = fromGroup
   drillVisible.value = true
   drillLoading.value = true
+  drillError.value = ''
+  drillData.value = null
   try {
-    const res = await getCustomerDrilldown(customerId)
+    const res = await getCustomerDrilldown(customerId, { includeDemo: showDemoData.value })
     drillData.value = res.data || res
   } catch (e) {
-    // 拦截器处理
+    drillError.value = e?.response?.data?.message || e?.message || `加载客户 ${customerId} 下钻数据失败`
   } finally {
     drillLoading.value = false
   }
+}
+
+const jumpToUsageTab = (customerId) => {
+  drillVisible.value = false
+  usageFilter.customerId = customerId || ''
+  usageFilter.quotaId = null
+  activeTab.value = 'usage'
+  searchUsage()
+}
+
+const onDemoToggle = () => {
+  if (activeTab.value === 'hierarchy') loadGroups()
+  else if (activeTab.value === 'layers') loadLayers()
 }
 
 const onTabChange = (name) => {
@@ -495,8 +781,13 @@ onMounted(loadGroups)
   align-items: center;
   margin-bottom: 16px;
 }
-.page-head__title { margin: 0 0 4px; font-size: 20px; }
-.page-head__desc { margin: 0; color: #64748b; font-size: 13px; }
+.page-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.page-head__title { margin: 0 0 4px; font-size: 20px; color: var(--text, #0f172a); }
+.page-head__desc { margin: 0; color: var(--muted, #64748b); font-size: 13px; }
 .toolbar-row {
   display: flex;
   flex-wrap: wrap;
@@ -505,11 +796,11 @@ onMounted(loadGroups)
   margin-bottom: 16px;
 }
 .hierarchy-card {
-  border: 1px solid var(--border, #E5E8EE);
+  border: 1px solid var(--border, #e2e8f0);
   border-radius: 8px;
   padding: 14px;
   margin-bottom: 16px;
-  background: var(--surface-sunken, #F8FAFC);
+  background: var(--surface, #f8fafc);
 }
 .hierarchy-card__head {
   display: flex;
@@ -517,24 +808,47 @@ onMounted(loadGroups)
   gap: 10px;
   font-weight: 600;
   margin-bottom: 8px;
+  color: var(--text, #0f172a);
 }
-.ancestor-chain {
+.ancestor-chain,
+.parent-group-bar,
+.drill-breadcrumb {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  margin-bottom: 8px;
+  gap: 6px;
+  margin-bottom: 10px;
 }
-.chain-label { font-size: 13px; color: var(--muted, #5A6577); }
+.chain-label { font-size: 13px; color: var(--muted, #475569); }
+.crumb-sep { color: var(--muted, #64748b); }
+.crumb-curr { font-size: 13px; font-weight: 600; color: var(--text, #0f172a); }
 .tree-node {
   display: flex;
   align-items: center;
   gap: 10px;
   font-size: 13px;
 }
-.tree-node .muted { color: #64748b; }
-.tree-node .avail { color: #059669; font-weight: 600; }
-.section-title { margin: 16px 0 10px; font-size: 15px; color: var(--text, #0B1221); }
+.tree-node .muted { color: var(--muted, #64748b); }
+.tree-node .avail,
+.avail { color: var(--mitigation, #059669); font-weight: 600; }
+.over-limit { color: var(--danger, #dc2626); font-weight: 600; }
+.num { font-variant-numeric: tabular-nums; }
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 14px 0 8px;
+}
+.section-title { margin: 14px 0 8px; font-size: 15px; color: var(--text, #1e293b); }
+.section-head .section-title { margin: 0; }
+.member-expand-box {
+  padding: 8px 20px 12px;
+}
+.member-expand-tip {
+  font-size: 12px;
+  color: var(--muted, #64748b);
+  margin-bottom: 8px;
+}
 .kpi-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -542,15 +856,15 @@ onMounted(loadGroups)
   margin-bottom: 16px;
 }
 .kpi-box {
-  background: var(--surface-sunken, #F8FAFC);
-  border: 1px solid var(--border, #E5E8EE);
+  background: var(--surface, #f8fafc);
+  border: 1px solid var(--border, #e2e8f0);
   border-radius: 8px;
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-.kpi-box span { font-size: 12px; color: #64748b; }
-.kpi-box b { font-size: 18px; color: var(--text, #0B1221); }
+.kpi-box span { font-size: 12px; color: var(--muted, #64748b); }
+.kpi-box b { font-size: 18px; color: var(--text, #0f172a); }
 .pagination-area { margin-top: 14px; display: flex; justify-content: flex-end; }
 </style>
