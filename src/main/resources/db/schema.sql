@@ -1002,3 +1002,23 @@ CREATE TABLE IF NOT EXISTS t_approval_action (
     -- 防自审数据库约束：MySQL >= 8.0.16 强制生效；confirmed_by IS NULL 时判定为 UNKNOWN 允许落库
     CONSTRAINT chk_approval_action_maker_checker CHECK (requested_by <> confirmed_by)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Maker-Checker双人复核动作表';
+
+-- 14. 日终对账差异池表（Stage C-1 / V005）
+CREATE TABLE IF NOT EXISTS t_recon_break (
+    break_id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '差异记录ID',
+    file_date DATE NOT NULL COMMENT '对账文件营业日期',
+    batch_no VARCHAR(64) NOT NULL COMMENT '对账批次号',
+    quota_id BIGINT NULL COMMENT '关联额度节点ID(对齐 t_credit_quota.quota_id)',
+    business_ref_no VARCHAR(100) NOT NULL COMMENT '业务参考号(对齐 t_credit_occupancy.business_ref_no)',
+    system_confirmed_amt DECIMAL(20,2) NOT NULL DEFAULT 0.00 COMMENT '本系统实占已确认金额(元)',
+    core_amt DECIMAL(20,2) NOT NULL DEFAULT 0.00 COMMENT '核心系统账面金额(元)',
+    diff_amt DECIMAL(20,2) NOT NULL DEFAULT 0.00 COMMENT '差异金额(元，core_amt - system_confirmed_amt)',
+    excluded_pre_occupied_amt DECIMAL(20,2) NOT NULL DEFAULT 0.00 COMMENT '剔除未入账预占金额(元)',
+    break_status VARCHAR(20) NOT NULL DEFAULT 'OPEN' COMMENT '差异状态(OPEN/RESOLVED/IGNORED)',
+    resolved_by VARCHAR(64) NULL COMMENT '处置/复核人账号',
+    resolved_action_id BIGINT NULL COMMENT '关联Maker-Checker复核动作ID(对齐 t_approval_action.action_id)',
+    created_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    UNIQUE KEY uk_recon_file_batch_ref (file_date, batch_no, business_ref_no),
+    INDEX idx_recon_status_date (break_status, file_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='日终对账差异池表';
