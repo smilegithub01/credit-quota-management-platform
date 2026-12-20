@@ -3,17 +3,19 @@
   <el-popover
     v-else
     placement="top"
-    :width="276"
-    trigger="click"
+    :width="292"
+    trigger="hover"
+    :show-after="120"
     popper-class="ai-fact-popover"
   >
     <template #reference>
       <button
         type="button"
         class="ai-fact-capsule tabular"
-        :title="`${fact.label}：点击查看计算口径与来源`"
+        :title="`${fact.label}：悬停查看公式、口径与溯源`"
       >
         <span class="ai-fact-val">{{ fact.displayValue || fact.rawValue }}</span>
+        <sup v-if="citationLabel" class="ai-fact-ref mono">[{{ citationLabel }}]</sup>
       </button>
     </template>
 
@@ -29,11 +31,15 @@
         </div>
         <div v-if="fact.formula" class="ai-fact-row">
           <span>口径公式</span>
-          <code class="ai-fact-code">{{ fact.formula }}</code>
+          <code class="ai-fact-code mono">{{ fact.formula }}</code>
         </div>
         <div v-if="fact.source" class="ai-fact-row">
           <span>数据来源</span>
           <b class="ai-fact-src">{{ fact.source }}</b>
+        </div>
+        <div v-if="citationLabel" class="ai-fact-row">
+          <span>溯源引用</span>
+          <b class="ai-fact-ref-badge mono">[{{ citationLabel }}]</b>
         </div>
         <div v-if="snapshotAt" class="ai-fact-row">
           <span>统计时点</span>
@@ -80,6 +86,11 @@ export default {
       return String(raw)
     })
 
+    const citationLabel = computed(() => {
+      if (!props.fact) return ''
+      return String(props.fact.citation || props.fact.sourceRef || props.fact.ref || '').trim()
+    })
+
     const formattedTime = computed(() => {
       if (!props.snapshotAt) return ''
       const dt = new Date(props.snapshotAt)
@@ -105,6 +116,7 @@ export default {
 
     return {
       rawValueText,
+      citationLabel,
       formattedTime,
       navigateDrill
     }
@@ -116,27 +128,34 @@ export default {
 .ai-fact-capsule {
   display: inline-flex;
   align-items: center;
+  gap: 3px;
   vertical-align: baseline;
   padding: 0 6px;
   margin: 0 1px;
   border-radius: 5px;
-  border: 1px solid var(--ft-primary-border);
-  background: var(--ft-primary-soft);
-  color: var(--ft-primary-hover);
+  border: 1px solid var(--border, var(--ft-primary-border, #e5e8ee));
+  background: var(--track, var(--ft-primary-soft, #e9edf2));
+  color: var(--exposure, var(--ft-primary-hover, #1d4ed8));
   font-size: 0.94em;
   font-weight: 600;
   line-height: 1.5;
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease;
+  transition: border-color 120ms ease, background 120ms ease;
 }
 
 .ai-fact-capsule:hover {
-  background: var(--ld-brand-100);
-  border-color: var(--ld-brand-500);
+  border-color: var(--ai, #5b4ce6);
+}
+
+.ai-fact-ref {
+  font-size: 0.72em;
+  font-weight: 600;
+  color: var(--ai, #5b4ce6);
+  line-height: 1;
 }
 
 .ai-fact-fallback {
-  color: var(--ld-ink-700);
+  color: var(--text, var(--ld-ink-700, #0b1221));
   font-weight: 500;
 }
 
@@ -145,7 +164,7 @@ export default {
   flex-direction: column;
   gap: 8px;
   font-size: 12px;
-  color: var(--ld-ink-700);
+  color: var(--text, var(--ld-ink-700, #0b1221));
 }
 
 .ai-fact-head {
@@ -153,15 +172,15 @@ export default {
   align-items: center;
   justify-content: space-between;
   padding-bottom: 6px;
-  border-bottom: 1px solid var(--ft-border);
-  color: var(--ld-ink-900);
+  border-bottom: 1px solid var(--border, var(--ft-border, #e5e8ee));
+  color: var(--text, var(--ld-ink-900, #0b1221));
 }
 
 .ai-fact-unit {
   font-size: 10.5px;
-  color: var(--ld-ink-500);
-  background: var(--ft-surface-subtle);
-  border: 1px solid var(--ft-border);
+  color: var(--muted, var(--ld-ink-500, #5a6577));
+  background: var(--bg, var(--ft-surface-subtle, #f7f8fa));
+  border: 1px solid var(--border, var(--ft-border, #e5e8ee));
   border-radius: 999px;
   padding: 1px 6px;
 }
@@ -181,12 +200,12 @@ export default {
 }
 
 .ai-fact-row span {
-  color: var(--ld-ink-500);
+  color: var(--muted, var(--ld-ink-500, #5a6577));
   flex-shrink: 0;
 }
 
 .ai-fact-row b {
-  color: var(--ld-ink-900);
+  color: var(--text, var(--ld-ink-900, #0b1221));
   font-weight: 600;
   text-align: right;
   word-break: break-all;
@@ -194,12 +213,17 @@ export default {
 
 .ai-fact-code {
   font-size: 10.5px;
-  background: #f1f5f9;
-  color: var(--ld-ink-900);
+  background: var(--bg, #f7f8fa);
+  border: 1px solid var(--border, #e5e8ee);
+  color: var(--text, var(--ld-ink-900, #0b1221));
   padding: 1px 5px;
   border-radius: 4px;
   word-break: break-all;
   text-align: right;
+}
+
+.ai-fact-ref-badge {
+  color: var(--ai, #5b4ce6);
 }
 
 .ai-fact-src {
@@ -211,9 +235,9 @@ export default {
   display: flex;
   justify-content: flex-end;
   padding-top: 4px;
-  border-top: 1px solid var(--ft-border);
+  border-top: 1px solid var(--border, var(--ft-border, #e5e8ee));
 }
 
 .tabular { font-variant-numeric: tabular-nums; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; }
+.mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; }
 </style>
