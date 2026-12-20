@@ -53,6 +53,14 @@
             <el-form-item>
               <el-button type="primary" @click="handleSearch">{{ $t('message.common.search') }}</el-button>
               <el-button @click="handleReset">{{ $t('message.common.reset') }}</el-button>
+              <el-switch
+                v-model="showDemoData"
+                inline-prompt
+                active-text="含演练"
+                inactive-text="仅主账本"
+                style="margin-left: 12px"
+                @change="handleSearch"
+              />
             </el-form-item>
           </el-col>
         </el-row>
@@ -82,12 +90,12 @@
           <template #default="{ row }">
             <QuotaCompositeBar
               :total-quota="row.totalQuota"
-              :nominal-limit="row.nominalLimit"
+              :nominal-limit="row.nominalLimit ?? row.exposureLimitAmt ?? row.totalQuota"
               :used-quota="row.usedQuota"
-              :exposure-used="row.exposureUsed"
+              :exposure-used="row.exposureUsed ?? row.exposureOccupied ?? row.usedQuota"
               :mitigant-deducted="row.mitigantDeducted"
               :frozen-quota="row.frozenQuota"
-              :available-quota="row.availableQuota"
+              :available-quota="row.availableExposure ?? row.availableQuota"
               compact
             />
           </template>
@@ -299,12 +307,12 @@
         <div class="detail-composite-wrap">
           <QuotaCompositeBar
             :total-quota="detailRow.totalQuota"
-            :nominal-limit="detailRow.nominalLimit"
+            :nominal-limit="detailRow.nominalLimit ?? detailRow.exposureLimitAmt ?? detailRow.totalQuota"
             :used-quota="detailRow.usedQuota"
-            :exposure-used="detailRow.exposureUsed"
+            :exposure-used="detailRow.exposureUsed ?? detailRow.exposureOccupied ?? detailRow.usedQuota"
             :mitigant-deducted="detailRow.mitigantDeducted"
             :frozen-quota="detailRow.frozenQuota"
-            :available-quota="detailRow.availableQuota"
+            :available-quota="detailRow.availableExposure ?? detailRow.availableQuota"
             show-legend
           />
         </div>
@@ -313,6 +321,8 @@
         <div class="detail-item"><span class="detail-label">额度类型</span><span class="detail-value">{{ getQuotaTypeLabel(detailRow.quotaType) }}</span></div>
         <div class="detail-item"><span class="detail-label">总额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.totalQuota) }}</span></div>
         <div class="detail-item"><span class="detail-label">已用额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.usedQuota) }}</span></div>
+        <div class="detail-item"><span class="detail-label">名义占用</span><span class="detail-value num">¥{{ formatCurrency(detailRow.nominalOccupied ?? detailRow.usedQuota) }}</span></div>
+        <div class="detail-item"><span class="detail-label">敞口占用</span><span class="detail-value num">¥{{ formatCurrency(detailRow.exposureOccupied ?? detailRow.exposureUsed ?? detailRow.usedQuota) }}</span></div>
         <div class="detail-item"><span class="detail-label">冻结额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.frozenQuota) }}</span></div>
         <div class="detail-item"><span class="detail-label">可用额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.availableQuota) }}</span></div>
         <div class="detail-item"><span class="detail-label">额度层级</span><span class="detail-value">{{ getQuotaLevelLabel(detailRow.quotaLevel) }}</span></div>
@@ -507,19 +517,54 @@ export default {
     const operationTip = computed(() => (OPERATION_META[operationType.value] || {}).tip || '')
     const operationNeedsAmount = computed(() => !!(OPERATION_META[operationType.value] || {}).needsAmount)
 
+    const showDemoData = ref(false)
+
+    const isDemoOrSimPrefix = (value) => {
+      if (!value) return false
+      const upper = String(value).trim().toUpperCase()
+      return upper.startsWith('DEMO_') || upper.startsWith('SIM_')
+    }
+
+    const isDemoOrSimRecord = (row) => {
+      if (!row) return false
+      if (String(row.dataRealm || '').trim().toUpperCase() === 'SIM') return true
+      return [
+        row.quotaType,
+        row.quotaSubtype,
+        row.nodeCode,
+        row.productCode,
+        row.approvalNo,
+        row.customerId,
+        row.customerName
+      ].some(isDemoOrSimPrefix)
+    }
+
     const getQuotaListData = async () => {
       loading.value = true
       try {
-        const params = {
-          page: pagination.currentPage,
-          size: pagination.pageSize
-        }
+        const params = showDemoData.value
+          ? {
+              page: pagination.currentPage,
+              size: pagination.pageSize
+            }
+          : {
+              page: 1,
+              size: Math.max(pagination.pageSize, 500)
+            }
         if (searchForm.customerId) params.customerId = searchForm.customerId
         if (searchForm.quotaType) params.quotaType = searchForm.quotaType
         if (searchForm.quotaStatus) params.quotaStatus = searchForm.quotaStatus
         const response = await getQuotaList(params)
-        quotaList.value = (response.data && response.data.list) || []
-        pagination.total = (response.data && response.data.total) || 0
+        const rawList = (response.data && response.data.list) || []
+        if (showDemoData.value) {
+          quotaList.value = rawList
+          pagination.total = (response.data && response.data.total) || rawList.length
+        } else {
+          const filtered = rawList.filter(row => !isDemoOrSimRecord(row))
+          pagination.total = filtered.length
+          const start = (pagination.currentPage - 1) * pagination.pageSize
+          quotaList.value = filtered.slice(start, start + pagination.pageSize)
+        }
       } catch (error) {
         // 错误提示由 request 拦截器统一处理
       } finally {
@@ -792,6 +837,7 @@ export default {
     })
 
     return {
+      showDemoData,
       searchForm,
       quotaList,
       loading,
