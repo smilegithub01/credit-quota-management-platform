@@ -24,13 +24,56 @@
         <result property="createdTime" column="created_time"/>
         <result property="updatedBy" column="updated_by"/>
         <result property="updatedTime" column="updated_time"/>
+        <!-- 批复 / 节点标识 -->
+        <result property="approvalId" column="approval_id"/>
+        <result property="approvalNo" column="approval_no"/>
+        <result property="nodeCode" column="node_code"/>
+        <result property="productCode" column="product_code"/>
+        <result property="riskCategory" column="risk_category"/>
+        <result property="revolvingType" column="revolving_type"/>
+        <result property="mitigantMode" column="mitigant_mode"/>
+        <!-- 限额比例 -->
+        <result property="exposureLimitAmt" column="exposure_limit_amt"/>
+        <result property="lowRiskLimitAmt" column="low_risk_limit_amt"/>
+        <result property="ccfRate" column="ccf_rate"/>
+        <result property="minMarginRatio" column="min_margin_ratio"/>
+        <result property="marginCheckScope" column="margin_check_scope"/>
+        <!-- 三时间轴 -->
+        <result property="singleBizMaxMaturity" column="single_biz_max_maturity"/>
+        <result property="maxTenorDays" column="max_tenor_days"/>
+        <result property="quotaCleanUpDate" column="quota_clean_up_date"/>
+        <!-- 四元账本列 -->
+        <result property="preOccupiedNominal" column="pre_occupied_nominal"/>
+        <result property="confirmedNominal" column="confirmed_nominal"/>
+        <result property="nominalOccupied" column="nominal_occupied"/>
+        <result property="mitigantDeducted" column="mitigant_deducted"/>
+        <result property="excessMitigantAmt" column="excess_mitigant_amt"/>
+        <result property="preOccupiedExposure" column="pre_occupied_exposure"/>
+        <result property="confirmedExposure" column="confirmed_exposure"/>
+        <result property="exposureOccupied" column="exposure_occupied"/>
+        <result property="overLimitAmt" column="over_limit_amt"/>
+        <result property="nominalOverLimitAmt" column="nominal_over_limit_amt"/>
+        <result property="availableExposure" column="available_exposure"/>
+        <result property="cumulativeDrawnNominal" column="cumulative_drawn_nominal"/>
+        <result property="cumulativeDrawnExposure" column="cumulative_drawn_exposure"/>
+        <result property="poolMitigantNetCny" column="pool_mitigant_net_cny"/>
+        <!-- 并发 / 版本 -->
+        <result property="lastEventVersion" column="last_event_version"/>
+        <result property="version" column="version"/>
     </resultMap>
 
     <sql id="Base_Column_List">
-        quota_id, customer_id, quota_type, quota_subtype, total_quota, used_quota, 
-        available_quota, frozen_quota, currency, quota_level, parent_quota_id, 
-        effective_date, expire_date, quota_status, guarantee_info, risk_control_measures, 
-        quota_manager, created_by, created_time, updated_by, updated_time
+        quota_id, customer_id, quota_type, quota_subtype, total_quota, used_quota,
+        available_quota, frozen_quota, currency, quota_level, parent_quota_id,
+        effective_date, expire_date, quota_status, guarantee_info, risk_control_measures,
+        quota_manager, created_by, created_time, updated_by, updated_time,
+        approval_id, approval_no, node_code, product_code, risk_category, revolving_type, mitigant_mode,
+        exposure_limit_amt, low_risk_limit_amt, ccf_rate, min_margin_ratio, margin_check_scope,
+        single_biz_max_maturity, max_tenor_days, quota_clean_up_date,
+        pre_occupied_nominal, confirmed_nominal, nominal_occupied, mitigant_deducted, excess_mitigant_amt,
+        pre_occupied_exposure, confirmed_exposure, exposure_occupied, over_limit_amt, nominal_over_limit_amt,
+        available_exposure, cumulative_drawn_nominal, cumulative_drawn_exposure, pool_mitigant_net_cny,
+        last_event_version, version
     </sql>
 
     <insert id="insert" parameterType="com.bank.creditquota.entity.CreditQuota"
@@ -38,70 +81,106 @@
         INSERT INTO t_credit_quota (
             customer_id, quota_type, quota_subtype, total_quota, used_quota,
             frozen_quota, currency, quota_level, parent_quota_id,
-            effective_date, expire_date, quota_status, guarantee_info, 
-            risk_control_measures, quota_manager, created_by, updated_by
+            effective_date, expire_date, quota_status, guarantee_info,
+            risk_control_measures, quota_manager, created_by, updated_by,
+            approval_id, approval_no, node_code, product_code, risk_category,
+            revolving_type, mitigant_mode,
+            exposure_limit_amt, low_risk_limit_amt, ccf_rate, min_margin_ratio, margin_check_scope,
+            single_biz_max_maturity, max_tenor_days, quota_clean_up_date,
+            pre_occupied_nominal, confirmed_nominal, nominal_occupied, mitigant_deducted, excess_mitigant_amt,
+            pre_occupied_exposure, confirmed_exposure, exposure_occupied, over_limit_amt, nominal_over_limit_amt,
+            available_exposure, cumulative_drawn_nominal, cumulative_drawn_exposure, pool_mitigant_net_cny,
+            last_event_version, version
         ) VALUES (
             #{customerId}, #{quotaType}, #{quotaSubtype}, #{totalQuota}, #{usedQuota},
             #{frozenQuota}, #{currency}, #{quotaLevel}, #{parentQuotaId},
             #{effectiveDate}, #{expireDate}, #{quotaStatus}, #{guaranteeInfo},
-            #{riskControlMeasures}, #{quotaManager}, #{createdBy}, #{updatedBy}
+            #{riskControlMeasures}, #{quotaManager}, #{createdBy}, #{updatedBy},
+            #{approvalId}, #{approvalNo}, #{nodeCode}, #{productCode}, #{riskCategory},
+            COALESCE(#{revolvingType}, 'REVOLVING'), COALESCE(#{mitigantMode}, 'NONE'),
+            #{exposureLimitAmt}, #{lowRiskLimitAmt}, COALESCE(#{ccfRate}, 1.000000),
+            COALESCE(#{minMarginRatio}, 0.000000), COALESCE(#{marginCheckScope}, 'SINGLE'),
+            #{singleBizMaxMaturity}, #{maxTenorDays}, #{quotaCleanUpDate},
+            COALESCE(#{preOccupiedNominal}, 0.00), COALESCE(#{confirmedNominal}, 0.00),
+            COALESCE(#{nominalOccupied}, 0.00), COALESCE(#{mitigantDeducted}, 0.00),
+            COALESCE(#{excessMitigantAmt}, 0.00),
+            COALESCE(#{preOccupiedExposure}, 0.00), COALESCE(#{confirmedExposure}, 0.00),
+            COALESCE(#{exposureOccupied}, 0.00), COALESCE(#{overLimitAmt}, 0.00),
+            COALESCE(#{nominalOverLimitAmt}, 0.00),
+            COALESCE(#{availableExposure}, 0.00), COALESCE(#{cumulativeDrawnNominal}, 0.00),
+            COALESCE(#{cumulativeDrawnExposure}, 0.00), COALESCE(#{poolMitigantNetCny}, 0.00),
+            COALESCE(#{lastEventVersion}, 0), COALESCE(#{version}, 0)
         )
     </insert>
+
+    <sql id="Update_Columns_Set">
+        <if test="customerId != null">customer_id = #{customerId},</if>
+        <if test="quotaType != null">quota_type = #{quotaType},</if>
+        <if test="quotaSubtype != null">quota_subtype = #{quotaSubtype},</if>
+        <if test="totalQuota != null">total_quota = #{totalQuota},</if>
+        <if test="usedQuota != null">used_quota = #{usedQuota},</if>
+        <if test="frozenQuota != null">frozen_quota = #{frozenQuota},</if>
+        <if test="currency != null">currency = #{currency},</if>
+        <if test="quotaLevel != null">quota_level = #{quotaLevel},</if>
+        <if test="parentQuotaId != null">parent_quota_id = #{parentQuotaId},</if>
+        <if test="effectiveDate != null">effective_date = #{effectiveDate},</if>
+        <if test="expireDate != null">expire_date = #{expireDate},</if>
+        <if test="quotaStatus != null">quota_status = #{quotaStatus},</if>
+        <if test="guaranteeInfo != null">guarantee_info = #{guaranteeInfo},</if>
+        <if test="riskControlMeasures != null">risk_control_measures = #{riskControlMeasures},</if>
+        <if test="quotaManager != null">quota_manager = #{quotaManager},</if>
+        <if test="updatedBy != null">updated_by = #{updatedBy},</if>
+        <if test="approvalId != null">approval_id = #{approvalId},</if>
+        <if test="approvalNo != null">approval_no = #{approvalNo},</if>
+        <if test="nodeCode != null">node_code = #{nodeCode},</if>
+        <if test="productCode != null">product_code = #{productCode},</if>
+        <if test="riskCategory != null">risk_category = #{riskCategory},</if>
+        <if test="revolvingType != null">revolving_type = #{revolvingType},</if>
+        <if test="mitigantMode != null">mitigant_mode = #{mitigantMode},</if>
+        <if test="exposureLimitAmt != null">exposure_limit_amt = #{exposureLimitAmt},</if>
+        <if test="lowRiskLimitAmt != null">low_risk_limit_amt = #{lowRiskLimitAmt},</if>
+        <if test="ccfRate != null">ccf_rate = #{ccfRate},</if>
+        <if test="minMarginRatio != null">min_margin_ratio = #{minMarginRatio},</if>
+        <if test="marginCheckScope != null">margin_check_scope = #{marginCheckScope},</if>
+        <if test="singleBizMaxMaturity != null">single_biz_max_maturity = #{singleBizMaxMaturity},</if>
+        <if test="maxTenorDays != null">max_tenor_days = #{maxTenorDays},</if>
+        <if test="quotaCleanUpDate != null">quota_clean_up_date = #{quotaCleanUpDate},</if>
+        <if test="preOccupiedNominal != null">pre_occupied_nominal = #{preOccupiedNominal},</if>
+        <if test="confirmedNominal != null">confirmed_nominal = #{confirmedNominal},</if>
+        <if test="nominalOccupied != null">nominal_occupied = #{nominalOccupied},</if>
+        <if test="mitigantDeducted != null">mitigant_deducted = #{mitigantDeducted},</if>
+        <if test="excessMitigantAmt != null">excess_mitigant_amt = #{excessMitigantAmt},</if>
+        <if test="preOccupiedExposure != null">pre_occupied_exposure = #{preOccupiedExposure},</if>
+        <if test="confirmedExposure != null">confirmed_exposure = #{confirmedExposure},</if>
+        <if test="exposureOccupied != null">exposure_occupied = #{exposureOccupied},</if>
+        <if test="overLimitAmt != null">over_limit_amt = #{overLimitAmt},</if>
+        <if test="nominalOverLimitAmt != null">nominal_over_limit_amt = #{nominalOverLimitAmt},</if>
+        <if test="availableExposure != null">available_exposure = #{availableExposure},</if>
+        <if test="cumulativeDrawnNominal != null">cumulative_drawn_nominal = #{cumulativeDrawnNominal},</if>
+        <if test="cumulativeDrawnExposure != null">cumulative_drawn_exposure = #{cumulativeDrawnExposure},</if>
+        <if test="poolMitigantNetCny != null">pool_mitigant_net_cny = #{poolMitigantNetCny},</if>
+        <if test="lastEventVersion != null">last_event_version = #{lastEventVersion},</if>
+    </sql>
 
     <update id="updateById" parameterType="com.bank.creditquota.entity.CreditQuota">
         UPDATE t_credit_quota
         <set>
-            <if test="customerId != null">
-                customer_id = #{customerId},
-            </if>
-            <if test="quotaType != null">
-                quota_type = #{quotaType},
-            </if>
-            <if test="quotaSubtype != null">
-                quota_subtype = #{quotaSubtype},
-            </if>
-            <if test="totalQuota != null">
-                total_quota = #{totalQuota},
-            </if>
-            <if test="usedQuota != null">
-                used_quota = #{usedQuota},
-            </if>
-            <if test="frozenQuota != null">
-                frozen_quota = #{frozenQuota},
-            </if>
-            <if test="currency != null">
-                currency = #{currency},
-            </if>
-            <if test="quotaLevel != null">
-                quota_level = #{quotaLevel},
-            </if>
-            <if test="parentQuotaId != null">
-                parent_quota_id = #{parentQuotaId},
-            </if>
-            <if test="effectiveDate != null">
-                effective_date = #{effectiveDate},
-            </if>
-            <if test="expireDate != null">
-                expire_date = #{expireDate},
-            </if>
-            <if test="quotaStatus != null">
-                quota_status = #{quotaStatus},
-            </if>
-            <if test="guaranteeInfo != null">
-                guarantee_info = #{guaranteeInfo},
-            </if>
-            <if test="riskControlMeasures != null">
-                risk_control_measures = #{riskControlMeasures},
-            </if>
-            <if test="quotaManager != null">
-                quota_manager = #{quotaManager},
-            </if>
-            <if test="updatedBy != null">
-                updated_by = #{updatedBy},
-            </if>
+            <include refid="Update_Columns_Set"/>
             updated_time = NOW()
         </set>
         WHERE quota_id = #{quotaId}
+    </update>
+
+    <!-- 附带乐观锁 version 条件更新；available_quota 为生成列，禁止直接 SET -->
+    <update id="updateByIdWithVersion" parameterType="com.bank.creditquota.entity.CreditQuota">
+        UPDATE t_credit_quota
+        <set>
+            <include refid="Update_Columns_Set"/>
+            version = COALESCE(version, 0) + 1,
+            updated_time = NOW()
+        </set>
+        WHERE quota_id = #{quotaId}
+          AND COALESCE(version, 0) = COALESCE(#{version}, 0)
     </update>
 
     <!-- available_quota 为生成列 (total_quota - used_quota)，禁止直接 SET（防 MySQL 3105）；只更新 used_quota -->
@@ -147,7 +226,7 @@
     </update>
 
     <update id="updateQuotaStatus">
-        UPDATE t_credit_quota 
+        UPDATE t_credit_quota
         SET quota_status = #{status},
             updated_time = NOW()
         WHERE quota_id = #{quotaId}

@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.bank.creditquota.mapper.CreditOccupancyMapper">
+    <resultMap id="CreditOccupancyResultMap" type="com.bank.creditquota.entity.CreditOccupancy">
+        <id property="occupancyId" column="occupancy_id"/>
+        <result property="occupancyNo" column="occupancy_no"/>
+        <result property="quotaId" column="quota_id"/>
+        <result property="approvalId" column="approval_id"/>
+        <result property="customerId" column="customer_id"/>
+        <result property="businessSystem" column="business_system"/>
+        <result property="businessRefNo" column="business_ref_no"/>
+        <result property="productCode" column="product_code"/>
+        <result property="occupancyStatus" column="occupancy_status"/>
+        <result property="revolvingType" column="revolving_type"/>
+        <result property="origCurrency" column="orig_currency"/>
+        <result property="origAmt" column="orig_amt"/>
+        <result property="fxRate" column="fx_rate"/>
+        <result property="cnyNominalAmt" column="cny_nominal_amt"/>
+        <result property="mitigantDeductedAmt" column="mitigant_deducted_amt"/>
+        <result property="ccfRate" column="ccf_rate"/>
+        <result property="exposureAmt" column="exposure_amt"/>
+        <result property="releasedNominalAmt" column="released_nominal_amt"/>
+        <result property="releasedExposureAmt" column="released_exposure_amt"/>
+        <result property="valueDate" column="value_date"/>
+        <result property="maturityDate" column="maturity_date"/>
+        <result property="preOccupyExpireAt" column="pre_occupy_expire_at"/>
+        <result property="renewalFromId" column="renewal_from_id"/>
+        <result property="renewalToId" column="renewal_to_id"/>
+        <result property="countryCode" column="country_code"/>
+        <result property="industryCode" column="industry_code"/>
+        <result property="relatedParty" column="is_related_party"/>
+        <result property="dimensionTagsJson" column="dimension_tags_json"/>
+        <result property="lastEventVersion" column="last_event_version"/>
+        <result property="version" column="version"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdTime" column="created_time"/>
+        <result property="updatedBy" column="updated_by"/>
+        <result property="updatedTime" column="updated_time"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        occupancy_id, occupancy_no, quota_id, approval_id, customer_id, business_system, business_ref_no,
+        product_code, occupancy_status, revolving_type, orig_currency, orig_amt, fx_rate,
+        cny_nominal_amt, mitigant_deducted_amt, ccf_rate, exposure_amt,
+        released_nominal_amt, released_exposure_amt, value_date, maturity_date, pre_occupy_expire_at,
+        renewal_from_id, renewal_to_id, country_code, industry_code, is_related_party, dimension_tags_json,
+        last_event_version, version, created_by, created_time, updated_by, updated_time
+    </sql>
+
+    <insert id="insert" parameterType="com.bank.creditquota.entity.CreditOccupancy"
+            useGeneratedKeys="true" keyProperty="occupancyId">
+        INSERT INTO t_credit_occupancy (
+            occupancy_no, quota_id, approval_id, customer_id, business_system, business_ref_no,
+            product_code, occupancy_status, revolving_type, orig_currency, orig_amt, fx_rate,
+            cny_nominal_amt, mitigant_deducted_amt, ccf_rate, exposure_amt,
+            released_nominal_amt, released_exposure_amt, value_date, maturity_date, pre_occupy_expire_at,
+            renewal_from_id, renewal_to_id, country_code, industry_code, is_related_party, dimension_tags_json,
+            last_event_version, version, created_by, updated_by
+        ) VALUES (
+            #{occupancyNo}, #{quotaId}, #{approvalId}, #{customerId}, #{businessSystem}, #{businessRefNo},
+            #{productCode}, #{occupancyStatus}, COALESCE(#{revolvingType}, 'REVOLVING'),
+            COALESCE(#{origCurrency}, 'CNY'), #{origAmt}, COALESCE(#{fxRate}, 1.000000),
+            #{cnyNominalAmt}, COALESCE(#{mitigantDeductedAmt}, 0.00), COALESCE(#{ccfRate}, 1.000000), #{exposureAmt},
+            COALESCE(#{releasedNominalAmt}, 0.00), COALESCE(#{releasedExposureAmt}, 0.00),
+            #{valueDate}, #{maturityDate}, #{preOccupyExpireAt},
+            #{renewalFromId}, #{renewalToId}, #{countryCode}, #{industryCode},
+            COALESCE(#{relatedParty}, 0), #{dimensionTagsJson},
+            COALESCE(#{lastEventVersion}, 0), COALESCE(#{version}, 0), #{createdBy}, #{updatedBy}
+        )
+    </insert>
+
+    <update id="updateByIdWithVersion" parameterType="com.bank.creditquota.entity.CreditOccupancy">
+        UPDATE t_credit_occupancy
+        <set>
+            <if test="occupancyStatus != null">occupancy_status = #{occupancyStatus},</if>
+            <if test="mitigantDeductedAmt != null">mitigant_deducted_amt = #{mitigantDeductedAmt},</if>
+            <if test="exposureAmt != null">exposure_amt = #{exposureAmt},</if>
+            <if test="releasedNominalAmt != null">released_nominal_amt = #{releasedNominalAmt},</if>
+            <if test="releasedExposureAmt != null">released_exposure_amt = #{releasedExposureAmt},</if>
+            <if test="renewalToId != null">renewal_to_id = #{renewalToId},</if>
+            <if test="lastEventVersion != null">last_event_version = #{lastEventVersion},</if>
+            <if test="updatedBy != null">updated_by = #{updatedBy},</if>
+            version = COALESCE(version, 0) + 1,
+            updated_time = NOW()
+        </set>
+        WHERE occupancy_id = #{occupancyId}
+          AND COALESCE(version, 0) = COALESCE(#{version}, 0)
+    </update>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="CreditOccupancyResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_occupancy
+        WHERE occupancy_id = #{occupancyId}
+    </select>
+
+    <select id="selectByOccupancyNo" resultMap="CreditOccupancyResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_occupancy
+        WHERE occupancy_no = #{occupancyNo}
+    </select>
+
+    <select id="selectByBusinessSystemAndRefNo" resultMap="CreditOccupancyResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_occupancy
+        WHERE business_system = #{businessSystem} AND business_ref_no = #{businessRefNo}
+    </select>
+
+    <select id="selectByQuotaIdAndStatus" resultMap="CreditOccupancyResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_occupancy
+        WHERE quota_id = #{quotaId} AND occupancy_status = #{occupancyStatus}
+        ORDER BY occupancy_id ASC
+    </select>
+
+    <select id="selectExpiredPreOccupies" resultMap="CreditOccupancyResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_credit_occupancy
+        WHERE occupancy_status = 'PRE_OCCUPIED'
+          AND pre_occupy_expire_at IS NOT NULL
+          AND pre_occupy_expire_at &lt;= #{deadline}
+        ORDER BY occupancy_id ASC
+    </select>
+</mapper>

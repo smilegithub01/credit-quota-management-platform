@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.bank.creditquota.mapper.MitigantLedgerMapper">
+    <resultMap id="MitigantLedgerResultMap" type="com.bank.creditquota.entity.MitigantLedger">
+        <id property="mitigantId" column="mitigant_id"/>
+        <result property="mitigantNo" column="mitigant_no"/>
+        <result property="customerId" column="customer_id"/>
+        <result property="quotaId" column="quota_id"/>
+        <result property="mitigantType" column="mitigant_type"/>
+        <result property="poolMode" column="pool_mode"/>
+        <result property="origCurrency" column="orig_currency"/>
+        <result property="origFaceAmt" column="orig_face_amt"/>
+        <result property="haircutRate" column="haircut_rate"/>
+        <result property="fxRate" column="fx_rate"/>
+        <result property="netCnyAmt" column="net_cny_amt"/>
+        <result property="allocatedCnyAmt" column="allocated_cny_amt"/>
+        <result property="availableCnyAmt" column="available_cny_amt"/>
+        <result property="maturityDate" column="maturity_date"/>
+        <result property="valuationDate" column="valuation_date"/>
+        <result property="mitigantStatus" column="mitigant_status"/>
+        <result property="externalRefNo" column="external_ref_no"/>
+        <result property="remark" column="remark"/>
+        <result property="version" column="version"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdTime" column="created_time"/>
+        <result property="updatedBy" column="updated_by"/>
+        <result property="updatedTime" column="updated_time"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        mitigant_id, mitigant_no, customer_id, quota_id, mitigant_type, pool_mode,
+        orig_currency, orig_face_amt, haircut_rate, fx_rate, net_cny_amt,
+        allocated_cny_amt, available_cny_amt, maturity_date, valuation_date,
+        mitigant_status, external_ref_no, remark, version,
+        created_by, created_time, updated_by, updated_time
+    </sql>
+
+    <insert id="insert" parameterType="com.bank.creditquota.entity.MitigantLedger"
+            useGeneratedKeys="true" keyProperty="mitigantId">
+        INSERT INTO t_mitigant_ledger (
+            mitigant_no, customer_id, quota_id, mitigant_type, pool_mode,
+            orig_currency, orig_face_amt, haircut_rate, fx_rate, net_cny_amt,
+            allocated_cny_amt, available_cny_amt, maturity_date, valuation_date,
+            mitigant_status, external_ref_no, remark, version, created_by, updated_by
+        ) VALUES (
+            #{mitigantNo}, #{customerId}, #{quotaId}, #{mitigantType}, #{poolMode},
+            #{origCurrency}, #{origFaceAmt}, #{haircutRate}, #{fxRate}, #{netCnyAmt},
+            #{allocatedCnyAmt}, #{availableCnyAmt}, #{maturityDate}, #{valuationDate},
+            #{mitigantStatus}, #{externalRefNo}, #{remark}, IFNULL(#{version}, 0), #{createdBy}, #{updatedBy}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="com.bank.creditquota.entity.MitigantLedger">
+        UPDATE t_mitigant_ledger
+        <set>
+            <if test="quotaId != null">quota_id = #{quotaId},</if>
+            <if test="mitigantType != null">mitigant_type = #{mitigantType},</if>
+            <if test="poolMode != null">pool_mode = #{poolMode},</if>
+            <if test="origCurrency != null">orig_currency = #{origCurrency},</if>
+            <if test="origFaceAmt != null">orig_face_amt = #{origFaceAmt},</if>
+            <if test="haircutRate != null">haircut_rate = #{haircutRate},</if>
+            <if test="fxRate != null">fx_rate = #{fxRate},</if>
+            <if test="netCnyAmt != null">net_cny_amt = #{netCnyAmt},</if>
+            <if test="allocatedCnyAmt != null">allocated_cny_amt = #{allocatedCnyAmt},</if>
+            <if test="availableCnyAmt != null">available_cny_amt = #{availableCnyAmt},</if>
+            <if test="maturityDate != null">maturity_date = #{maturityDate},</if>
+            <if test="valuationDate != null">valuation_date = #{valuationDate},</if>
+            <if test="mitigantStatus != null">mitigant_status = #{mitigantStatus},</if>
+            <if test="externalRefNo != null">external_ref_no = #{externalRefNo},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updatedBy != null">updated_by = #{updatedBy},</if>
+            version = version + 1,
+            updated_time = NOW()
+        </set>
+        WHERE mitigant_id = #{mitigantId}
+    </update>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="MitigantLedgerResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_mitigant_ledger WHERE mitigant_id = #{mitigantId}
+    </select>
+
+    <select id="selectByMitigantNo" parameterType="java.lang.String" resultMap="MitigantLedgerResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_mitigant_ledger WHERE mitigant_no = #{mitigantNo}
+    </select>
+
+    <select id="selectByExternalRefNo" parameterType="java.lang.String" resultMap="MitigantLedgerResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_mitigant_ledger
+        WHERE external_ref_no = #{externalRefNo}
+        ORDER BY mitigant_id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectByQuotaId" parameterType="java.lang.Long" resultMap="MitigantLedgerResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_mitigant_ledger
+        WHERE quota_id = #{quotaId}
+        ORDER BY mitigant_id ASC
+    </select>
+
+    <select id="selectByCustomerId" parameterType="java.lang.String" resultMap="MitigantLedgerResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_mitigant_ledger
+        WHERE customer_id = #{customerId}
+        ORDER BY mitigant_id ASC
+    </select>
+
+    <select id="selectByStatus" parameterType="java.lang.String" resultMap="MitigantLedgerResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM t_mitigant_ledger
+        WHERE mitigant_status = #{mitigantStatus}
+        ORDER BY mitigant_id ASC
+    </select>
+
+    <update id="updateNetAndStatus">
+        UPDATE t_mitigant_ledger
+        SET net_cny_amt = #{netCnyAmt},
+            available_cny_amt = #{availableCnyAmt},
+            mitigant_status = #{mitigantStatus},
+            updated_by = #{updatedBy},
+            version = version + 1,
+            updated_time = NOW()
+        WHERE mitigant_id = #{mitigantId}
+    </update>
+</mapper>

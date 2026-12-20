@@ -61,6 +61,7 @@ class MultiLayerQuotaControlTest {
     void setUp() {
         when(redissonClient.getLock(anyString())).thenReturn(lock);
         when(lock.isHeldByCurrentThread()).thenReturn(true);
+        when(creditQuotaMapper.updateByIdWithVersion(any(CreditQuota.class))).thenReturn(1);
     }
 
     private CreditQuota buildQuota(Long id, String customerId, String type, String level, Long parentId,
@@ -213,7 +214,8 @@ class MultiLayerQuotaControlTest {
         assertEquals("INACTIVE", parent.getQuotaStatus());
         assertEquals("INACTIVE", child1.getQuotaStatus());
         assertEquals("INACTIVE", grandChild.getQuotaStatus());
-        verify(creditQuotaMapper, times(3)).updateById(any(CreditQuota.class));
+        verify(creditQuotaMapper, times(1)).updateByIdWithVersion(any(CreditQuota.class));
+        verify(creditQuotaMapper, times(2)).updateById(any(CreditQuota.class));
     }
 
     @Test
