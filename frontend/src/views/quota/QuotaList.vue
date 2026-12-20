@@ -933,7 +933,7 @@ export default {
     background: currentColor;
   }
   .caliber-badge--story {
-    color: var(--mitigation, #0F766E);
+    color: var(--mitigation-solid, #0F766E);
     background: rgba(15, 118, 110, 0.10);
     border: 1px solid rgba(15, 118, 110, 0.28);
   }
