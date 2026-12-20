@@ -32,6 +32,13 @@ public class FxRevalService {
     private static final String BASE_CURRENCY = "CNY";
     private static final BigDecimal ZERO_AMT = new BigDecimal("0.00");
     private static final BigDecimal ONE_RATE = new BigDecimal("1.000000");
+    public static final String TIER_WARN_ONLY = "WARN_ONLY";
+    public static final String TIER_CURE_REQUIRED = "CURE_REQUIRED";
+    public static final String TIER_HARD_LOCK = "HARD_LOCK";
+    private static final BigDecimal WARN_ABS_LIMIT_CNY = new BigDecimal("500000.00");
+    private static final BigDecimal WARN_RATIO_LIMIT = new BigDecimal("0.02");
+    private static final BigDecimal CURE_RATIO_LIMIT = new BigDecimal("0.05");
+    private static final int CURE_BUSINESS_DAYS = 5;
 
     private final FxRateMapper fxRateMapper;
 
@@ -85,7 +92,7 @@ public class FxRevalService {
      * 按三个维度（APPROVAL / CUSTOMER / GROUP）执行手动汇率重算编排：
      * 1. 只读扫描目标维度下 fx_rate != 最新牌价 的外币记录（CNY 或汇率未变直接跳过，确保连点幂等）；
      * 2. 计算每笔 delta_nominal、delta_mitigant、delta_exposure 及受影响的去重 quotaId / mitigantId 升序集合；
-     * 3. 判定重算后是否被动超占（需要挂/摘 FX_REVAL_BREACH 锁桶）并生成 FX_REVAL 审计流水 DTO。
+     * 3. 判定重算后是否被动超占（三档容差分级）并生成 FX_REVAL 审计流水 DTO。
      */
     public FxRevalResult orchestrateManualReval(FxRevalDimension dimension,
                                                 String targetId,
@@ -195,19 +202,52 @@ public class FxRevalService {
             auditTxns.add(txn);
         }
 
-        // 判定被动超占（挂 FX_REVAL_BREACH 锁）与可摘锁节点
+        // 判定三档容差分级（比例分母取 limit_amt，判空/0）与可摘锁节点
         Set<Long> breachQuotaIds = new TreeSet<>();
+        Set<Long> warnQuotaIds = new TreeSet<>();
+        Set<Long> cureQuotaIds = new TreeSet<>();
+        Set<Long> hardLockQuotaIds = new TreeSet<>();
+        Map<Long, String> quotaTierMap = new LinkedHashMap<>();
+        Map<Long, LocalDate> quotaCureDeadlineMap = new LinkedHashMap<>();
         Set<Long> unlockCandidateQuotaIds = new TreeSet<>();
+
         for (Map.Entry<Long, BigDecimal> entry : quotaDeltaExposureMap.entrySet()) {
             Long quotaId = entry.getKey();
             BigDecimal totalDelta = entry.getValue().setScale(2, RoundingMode.HALF_UP);
             QuotaLimitSnapshot snap = quotaSnapshotMap.get(quotaId);
-            if (snap == null || snap.limitAmt == null || snap.currentOccupied == null) {
+            if (snap == null || snap.currentOccupied == null) {
                 continue;
             }
             BigDecimal projectedExposure = snap.currentOccupied.add(totalDelta).max(ZERO_AMT).setScale(2, RoundingMode.HALF_UP);
+            // 分母判空/0：若限额缺失或<=0 且投影敞口>0，直接按第三档硬锁处理
+            if (snap.limitAmt == null || snap.limitAmt.compareTo(BigDecimal.ZERO) <= 0) {
+                if (projectedExposure.compareTo(ZERO_AMT) > 0) {
+                    hardLockQuotaIds.add(quotaId);
+                    breachQuotaIds.add(quotaId);
+                    quotaTierMap.put(quotaId, TIER_HARD_LOCK);
+                }
+                continue;
+            }
             if (projectedExposure.compareTo(snap.limitAmt) > 0) {
-                breachQuotaIds.add(quotaId);
+                BigDecimal overAmt = projectedExposure.subtract(snap.limitAmt).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal ratio = overAmt.divide(snap.limitAmt, 6, RoundingMode.HALF_UP);
+                if (ratio.compareTo(WARN_RATIO_LIMIT) <= 0 && overAmt.compareTo(WARN_ABS_LIMIT_CNY) <= 0) {
+                    // 第一档：<=2% 且 <=50万 -> 仅记账 + WARN（breachQuotaIds 兼容保留，Controller 按三档分流不挂锁）
+                    warnQuotaIds.add(quotaId);
+                    breachQuotaIds.add(quotaId);
+                    quotaTierMap.put(quotaId, TIER_WARN_ONLY);
+                } else if (ratio.compareTo(CURE_RATIO_LIMIT) <= 0) {
+                    // 第二档：(2%, 5%] -> 挂 FX_REVAL_BREACH 并写 cure_deadline（T+5 工作日）
+                    cureQuotaIds.add(quotaId);
+                    breachQuotaIds.add(quotaId);
+                    quotaTierMap.put(quotaId, TIER_CURE_REQUIRED);
+                    quotaCureDeadlineMap.put(quotaId, addBusinessDays(effectiveDate, CURE_BUSINESS_DAYS));
+                } else {
+                    // 第三档：>5% -> 硬锁（ALL_OUTFLOW）
+                    hardLockQuotaIds.add(quotaId);
+                    breachQuotaIds.add(quotaId);
+                    quotaTierMap.put(quotaId, TIER_HARD_LOCK);
+                }
             } else if (snap.hasActiveFxRevalLock) {
                 unlockCandidateQuotaIds.add(quotaId);
             }
@@ -224,11 +264,30 @@ public class FxRevalService {
         result.setAffectedQuotaIds(new ArrayList<>(affectedQuotaIds));
         result.setAffectedMitigantIds(new ArrayList<>(affectedMitigantIds));
         result.setBreachQuotaIds(new ArrayList<>(breachQuotaIds));
+        result.setWarnQuotaIds(new ArrayList<>(warnQuotaIds));
+        result.setCureQuotaIds(new ArrayList<>(cureQuotaIds));
+        result.setHardLockQuotaIds(new ArrayList<>(hardLockQuotaIds));
+        result.setQuotaTierMap(quotaTierMap);
+        result.setQuotaCureDeadlineMap(quotaCureDeadlineMap);
         result.setUnlockCandidateQuotaIds(new ArrayList<>(unlockCandidateQuotaIds));
         result.setQuotaDeltaExposureMap(quotaDeltaExposureMap);
         result.setLockSource(LockSource.FX_REVAL_BREACH);
         result.setAuditTxns(auditTxns);
         return result;
+    }
+
+    /** 计算 T+N 工作日（跳过周六/周日） */
+    public static LocalDate addBusinessDays(LocalDate startDate, int businessDays) {
+        LocalDate date = startDate != null ? startDate : LocalDate.now();
+        int added = 0;
+        while (added < businessDays) {
+            date = date.plusDays(1);
+            switch (date.getDayOfWeek()) {
+                case SATURDAY, SUNDAY -> { }
+                default -> added++;
+            }
+        }
+        return date;
     }
 
     private boolean matchesDimension(FxRevalExposureItem item, FxRevalDimension dimension, String targetId) {
