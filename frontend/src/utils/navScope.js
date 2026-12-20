@@ -10,7 +10,7 @@
  *   - 其他或未设置: 保留演练台入口
  */
 
-export const NAV_SCOPE = (process.env.VUE_APP_NAV_SCOPE || 'all').trim().toLowerCase()
+export const NAV_SCOPE = (process.env.VUE_APP_NAV_SCOPE || 'ledger').trim().toLowerCase()
 
 export const isLedgerScope = NAV_SCOPE === 'ledger'
 
