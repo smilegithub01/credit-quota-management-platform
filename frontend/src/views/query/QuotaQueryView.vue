@@ -155,7 +155,35 @@
                 <div class="member-expand-tip">
                   <span>{{ row.groupName }} 下属成员客户（点击“下钻”查看额度树与用信流水）</span>
                 </div>
-                <el-table :data="row.members" size="small" border>
+                <el-table :data="row.members" row-key="customerId" size="small" border>
+                  <el-table-column type="expand">
+                    <template #default="{ row: m }">
+                      <div v-if="m.products && m.products.length" class="product-expand-box">
+                        <el-table :data="m.products" size="small" border>
+                          <el-table-column prop="quotaId" label="额度ID" width="80" />
+                          <el-table-column prop="quotaLevel" label="层级" width="86">
+                            <template #default="{ row: p }">{{ levelLabel(p.quotaLevel) }}</template>
+                          </el-table-column>
+                          <el-table-column prop="quotaType" label="产品/额度类型" min-width="140" />
+                          <el-table-column label="总额度" width="125" align="right">
+                            <template #default="{ row: p }"><span class="num">¥{{ fmt(p.totalQuota) }}</span></template>
+                          </el-table-column>
+                          <el-table-column label="已用额度" width="125" align="right">
+                            <template #default="{ row: p }"><span class="num">¥{{ fmt(p.usedQuota) }}</span></template>
+                          </el-table-column>
+                          <el-table-column label="占用率" width="90" align="right">
+                            <template #default="{ row: p }"><span class="num" :class="{ 'over-limit': p.overLimit }">{{ fmtRate(p.usageRate) }}</span></template>
+                          </el-table-column>
+                          <el-table-column prop="dataRealm" label="数据域" width="80" align="center">
+                            <template #default="{ row: p }">
+                              <el-tag size="small" :type="p.isDemo ? 'warning' : 'success'">{{ p.dataRealm || 'STORY' }}</el-tag>
+                            </template>
+                          </el-table-column>
+                        </el-table>
+                      </div>
+                      <span v-else class="muted" style="font-size: 12px">该成员暂无产品额度明细</span>
+                    </template>
+                  </el-table-column>
                   <el-table-column prop="customerId" label="成员编号" width="130" />
                   <el-table-column prop="customerName" label="成员名称" min-width="160" />
                   <el-table-column prop="relationshipType" label="关系类型" width="110">
@@ -200,6 +228,9 @@
               <span>{{ row.groupName }}</span>
               <el-tag size="small" :type="row.groupType === 'GROUP' ? 'primary' : 'info'" style="margin-left: 8px">
                 {{ row.groupType === 'GROUP' ? '集团' : '独立客户' }}
+              </el-tag>
+              <el-tag v-if="row.isDemo" size="small" type="warning" style="margin-left: 4px">
+                演练(SIM)
               </el-tag>
             </template>
           </el-table-column>

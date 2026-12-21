@@ -60,6 +60,16 @@
         <el-table-column prop="customerType" :label="$t('message.customer.customerType')" width="96">
           <template #default="{ row }">{{ getCustomerTypeLabel(row.customerType) }}</template>
         </el-table-column>
+        <el-table-column label="集团角色" width="84" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="getGroupRoleTagType(row.customerId)">
+              {{ getGroupRoleLabel(row.customerId) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="所属集团" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ getParentGroupName(row.customerId) }}</template>
+        </el-table-column>
         <el-table-column prop="customerLevel" :label="$t('message.customer.customerLevel')" width="86" />
         <el-table-column prop="registeredCapital" :label="$t('message.customer.registeredCapital')" width="118" align="right">
           <template #default="{ row }">¥{{ formatCurrency(row.registeredCapital) }}</template>
@@ -181,6 +191,26 @@
             </el-form-item>
           </el-col>
         </el-row>
+        <el-form-item
+          v-if="customerForm.customerType === 'ENTERPRISE' || customerForm.customerType === 'FINANCIAL' || customerForm.customerType === 'GOVERNMENT'"
+          label="所属集团"
+        >
+          <el-select
+            v-model="selectedParentGroupId"
+            :disabled="isViewMode"
+            clearable
+            filterable
+            placeholder="留空则为独立客户"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="grp in groupOptions"
+              :key="grp.customerId"
+              :label="`${grp.customerName} (${grp.customerId})${grp.isDemo ? ' [演练]' : ''}`"
+              :value="grp.customerId"
+            />
+          </el-select>
+        </el-form-item>
         <el-form-item :label="$t('message.customer.address')" prop="address">
           <el-input v-model="customerForm.address" :disabled="isViewMode" />
         </el-form-item>
@@ -197,7 +227,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
-import { getCustomerList, createCustomer, updateCustomer, deleteCustomer } from '@/api/customer'
+import { getCustomerList, createCustomer, updateCustomer, deleteCustomer, getGroupOptions, getCustomerGroupRoles, bindCustomerParentGroup } from '@/api/customer'
 import { exportCsv, formatDateTime } from '@/utils/export'
 import { clearCustomerNameCache } from '@/api/risk'
 
@@ -243,7 +273,8 @@ export default {
       { value: 'ENTERPRISE', label: '企业' },
       { value: 'INDIVIDUAL', label: '个人' },
       { value: 'FINANCIAL', label: '金融机构' },
-      { value: 'GOVERNMENT', label: '政府机构' }
+      { value: 'GOVERNMENT', label: '政府机构' },
+      { value: 'GROUP', label: '集团' }
     ]
 
     const customerStatusOptions = [
@@ -256,6 +287,9 @@ export default {
     const dialogMode = ref('create')
     const customerFormRef = ref(null)
     const customerForm = ref(emptyForm())
+    const groupOptions = ref([])
+    const customerRoleMap = ref({})
+    const selectedParentGroupId = ref('')
 
     const isViewMode = computed(() => dialogMode.value === 'view')
     const dialogTitle = computed(() => {
@@ -284,6 +318,7 @@ export default {
         const response = await getCustomerList(params)
         customerList.value = (response.data && response.data.list) || []
         pagination.total = (response.data && response.data.total) || 0
+        await loadGroupMeta()
       } catch (error) {
         // 错误提示由 request 拦截器统一处理
       } finally {
@@ -304,21 +339,57 @@ export default {
       getCustomerListData()
     }
 
+    const loadGroupMeta = async () => {
+      try {
+        const [optRes, roleRes] = await Promise.all([
+          getGroupOptions({ includeDemo: true }),
+          getCustomerGroupRoles({ includeDemo: true })
+        ])
+        groupOptions.value = (optRes && optRes.data) || []
+        customerRoleMap.value = (roleRes && roleRes.data) || {}
+      } catch (e) {
+        // 集团元信息失败不阻塞主列表
+      }
+    }
+
+    const getGroupRoleLabel = (cid) => {
+      const info = customerRoleMap.value[cid]
+      return (info && info.groupRoleLabel) || '独立'
+    }
+
+    const getGroupRoleTagType = (cid) => {
+      const role = customerRoleMap.value[cid]?.groupRole
+      if (role === 'GROUP') return 'primary'
+      if (role === 'MEMBER') return 'success'
+      return 'info'
+    }
+
+    const getParentGroupName = (cid) => {
+      const info = customerRoleMap.value[cid]
+      if (!info || !info.parentGroupId) return '-'
+      return info.parentGroupName || info.parentGroupId
+    }
+
     const handleCreate = () => {
       dialogMode.value = 'create'
       customerForm.value = emptyForm()
+      selectedParentGroupId.value = ''
+      loadGroupMeta()
       dialogVisible.value = true
     }
 
     const handleView = (row) => {
       dialogMode.value = 'view'
       customerForm.value = { ...emptyForm(), ...row, registeredDate: row.registeredDate || '' }
+      selectedParentGroupId.value = customerRoleMap.value[row.customerId]?.parentGroupId || ''
       dialogVisible.value = true
     }
 
     const handleEdit = (row) => {
       dialogMode.value = 'edit'
       customerForm.value = { ...emptyForm(), ...row, registeredDate: row.registeredDate || '' }
+      selectedParentGroupId.value = customerRoleMap.value[row.customerId]?.parentGroupId || ''
+      loadGroupMeta()
       dialogVisible.value = true
     }
 
@@ -355,6 +426,13 @@ export default {
         } else {
           await updateCustomer(payload.customerId, payload)
           ElMessage.success('更新成功')
+        }
+        if (payload.customerType !== 'GROUP' && payload.customerType !== 'INDIVIDUAL') {
+          await bindCustomerParentGroup(payload.customerId, {
+            parentCustomerId: selectedParentGroupId.value || null,
+            relationshipType: 'CONTROL',
+            controlRatio: 100
+          })
         }
         clearCustomerNameCache()
         dialogVisible.value = false
@@ -437,6 +515,11 @@ export default {
       dialogTitle,
       isViewMode,
       customerForm,
+      groupOptions,
+      selectedParentGroupId,
+      getGroupRoleLabel,
+      getGroupRoleTagType,
+      getParentGroupName,
       customerFormRef,
       customerRules,
       handleSearch,

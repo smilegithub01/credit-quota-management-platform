@@ -182,8 +182,24 @@
       <el-form ref="quotaFormRef" :model="quotaForm" :rules="quotaRules" label-width="110px">
         <el-row :gutter="20">
           <el-col :span="12">
-            <el-form-item :label="$t('message.quota.customer')" prop="customerId">
-              <el-input v-model="quotaForm.customerId" :disabled="formMode !== 'create'" placeholder="客户编号" />
+            <el-form-item :label="quotaForm.quotaLevel === 'GROUP' ? '所属集团' : $t('message.quota.customer')" prop="customerId">
+              <el-select
+                v-if="quotaForm.quotaLevel === 'GROUP'"
+                v-model="quotaForm.customerId"
+                :disabled="formMode !== 'create'"
+                filterable
+                clearable
+                placeholder="请选择集团客户节点"
+                style="width: 100%"
+              >
+                <el-option
+                  v-for="grp in groupOptions"
+                  :key="grp.customerId"
+                  :label="`${grp.customerName} (${grp.customerId})${grp.isDemo ? ' [演练]' : ''}`"
+                  :value="grp.customerId"
+                />
+              </el-select>
+              <el-input v-else v-model="quotaForm.customerId" :disabled="formMode !== 'create'" placeholder="客户编号" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -391,6 +407,7 @@ import {
 } from '@/api/quota'
 import { getActiveProductQuotas } from '@/api/productQuota'
 import { exportCsv, formatDateTime } from '@/utils/export'
+import { getGroupOptions, validateGroupQuota } from '@/api/customer'
 import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
 import { canMutateQuota } from '@/utils/roleView'
 
@@ -503,6 +520,13 @@ export default {
     const formMode = ref('create')
     const quotaFormRef = ref(null)
     const quotaForm = ref(emptyQuotaForm())
+    const groupOptions = ref([])
+    const loadGroupOptions = async () => {
+      try {
+        const res = await getGroupOptions({ includeDemo: true })
+        groupOptions.value = (res && res.data) || []
+      } catch (e) { /* 静默 */ }
+    }
 
     const quotaRules = {
       customerId: [{ required: true, message: '请输入客户编号', trigger: 'blur' }],
@@ -621,6 +645,7 @@ export default {
     const handleCreate = () => {
       formMode.value = 'create'
       quotaForm.value = emptyQuotaForm()
+      loadGroupOptions()
       formVisible.value = true
     }
 
@@ -642,6 +667,14 @@ export default {
       saving.value = true
       try {
         const payload = { ...quotaForm.value }
+        if (payload.quotaLevel === 'GROUP' || payload.parentQuotaId) {
+          await validateGroupQuota({
+            customerId: payload.customerId,
+            quotaLevel: payload.quotaLevel,
+            parentQuotaId: payload.parentQuotaId || null,
+            requestedUsedAmt: Number(payload.usedQuota || 0)
+          })
+        }
         if (formMode.value === 'create') {
           payload.availableQuota = payload.totalQuota
           payload.usedQuota = 0
@@ -890,6 +923,7 @@ export default {
       formVisible,
       formMode,
       quotaForm,
+      groupOptions,
       quotaFormRef,
       quotaRules,
       operationVisible,
