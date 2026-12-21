@@ -197,4 +197,24 @@ router.beforeEach(async (to) => {
   return true
 })
 
+// 发版后若浏览器仍停留在旧版 index.html，点击懒加载路由会触发 ChunkLoadError；自动强刷一次拉取新分包
+const CHUNK_RELOAD_KEY = 'uqms_chunk_reload_at'
+router.onError((err, to) => {
+  const msg = String((err && (err.message || err.name)) || '')
+  const isChunkErr =
+    /ChunkLoadError|Loading chunk \d+ failed|Failed to fetch dynamically imported module|Importing a module script failed/i.test(msg)
+  if (!isChunkErr) return
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0)
+    const now = Date.now()
+    if (now - last < 15000) return
+    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(now))
+  } catch (e) {
+    // 忽略 sessionStorage 异常
+  }
+  const targetHash = to && to.fullPath ? `#${to.fullPath}` : window.location.hash
+  window.location.href = `${window.location.pathname}${window.location.search}${targetHash}`
+  window.location.reload()
+})
+
 export default router
