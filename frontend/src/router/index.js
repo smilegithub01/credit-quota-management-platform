@@ -116,6 +116,26 @@ const routes = [
     component: () => import('../views/system/OperationLogs.vue')
   },
   {
+    path: '/lifecycle',
+    name: 'lifecycleCenter',
+    component: () => import('../views/lifecycle/LifecycleCenter.vue')
+  },
+  {
+    path: '/recon',
+    name: 'reconCenter',
+    component: () => import('../views/recon/ReconCenter.vue')
+  },
+  {
+    path: '/alerts',
+    name: 'alertCenter',
+    component: () => import('../views/alerts/AlertCenter.vue')
+  },
+  {
+    path: '/rules',
+    name: 'ruleCenter',
+    component: () => import('../views/rules/RuleCenter.vue')
+  },
+  {
     path: '/demo',
     name: 'demo',
     component: () => import('../views/demo/DemoCenter.vue')

@@ -99,6 +99,92 @@
     <!-- 主动风险洞察条（异步只读，不阻塞看板渲染） -->
     <InsightBar page="dashboard" :filter-hash="insightFilterHash" />
 
+    <!-- 融合原型工作台布局：我的待办（运维复核 / 风险预警双页签）+ 主账本额度概览 -->
+    <el-row :gutter="16" class="fusion-row">
+      <el-col :xs="24" :lg="15">
+        <div class="panel chart-panel">
+          <div class="panel__head">
+            <h3 class="panel__title">客户额度概览 <small class="muted-inline">（主账本不含 SIM/DEMO_）</small></h3>
+            <el-link type="primary" :underline="false" @click="$router.push('/quota')">
+              全部台账 <el-icon><Right /></el-icon>
+            </el-link>
+          </div>
+          <div class="panel__body log-body">
+            <el-table :data="overviewQuotas" size="small" empty-text="主账本暂无额度记录" style="width: 100%">
+              <el-table-column label="客户 / 层级" min-width="150">
+                <template #default="{ row }">
+                  <div class="ov-name">{{ row.customerName || row.customerId }}</div>
+                  <div class="ov-sub">{{ row.quotaLevel || 'QUOTA' }} · #{{ row.quotaId }}</div>
+                </template>
+              </el-table-column>
+              <el-table-column label="敞口 / 缓释 / 可用" min-width="220">
+                <template #default="{ row }">
+                  <QuotaCompositeBar
+                    :total-quota="row.totalQuota"
+                    :nominal-limit="row.nominalLimit ?? row.exposureLimitAmt ?? row.totalQuota"
+                    :used-quota="row.usedQuota"
+                    :exposure-used="row.exposureUsed ?? row.exposureOccupied ?? row.usedQuota"
+                    :mitigant-deducted="row.mitigantDeducted"
+                    :frozen-quota="row.frozenQuota"
+                    :available-quota="row.availableExposure ?? row.availableQuota"
+                  />
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" width="90" align="right">
+                <template #default="{ row }">
+                  <el-tag size="small" :type="row.quotaStatus === 'ACTIVE' ? 'success' : 'warning'" effect="plain">
+                    {{ row.quotaStatus || 'ACTIVE' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </div>
+      </el-col>
+      <el-col :xs="24" :lg="9">
+        <div class="panel chart-panel">
+          <div class="panel__head">
+            <h3 class="panel__title">我的待办</h3>
+            <el-link type="primary" :underline="false" @click="$router.push(todoTab === 'review' ? '/approval' : '/alerts')">
+              查看全部 <el-icon><Right /></el-icon>
+            </el-link>
+          </div>
+          <div class="panel__body todo-body">
+            <el-tabs v-model="todoTab" class="todo-tabs">
+              <el-tab-pane :label="`运维复核 (${summary.pendingApprovals ?? 0})`" name="review">
+                <div class="todo-item" @click="$router.push('/approval')">
+                  <div>
+                    <div class="todo-title">待复核运维工单</div>
+                    <div class="todo-desc">调剂 / 解冻 / 差错调账 / 白名单 / 补录</div>
+                  </div>
+                  <el-button size="small" type="primary" plain>去处理</el-button>
+                </div>
+                <div class="todo-item" @click="$router.push('/recon')">
+                  <div>
+                    <div class="todo-title">日终对账差错池</div>
+                    <div class="todo-desc">核对核心回执并提交复核调账</div>
+                  </div>
+                  <el-button size="small" plain>查看</el-button>
+                </div>
+              </el-tab-pane>
+              <el-tab-pane :label="`风险预警 (${highAlertCount})`" name="alert">
+                <div v-if="alertPreview.length === 0" class="todo-empty">当前主账本暂无超限或高使用率预警</div>
+                <div v-for="item in alertPreview" :key="item.quotaId" class="todo-item" @click="$router.push('/alerts')">
+                  <div>
+                    <div class="todo-title">{{ item.customerName || item.customerId }} (#{{ item.quotaId }})</div>
+                    <div class="todo-desc tabular">{{ item.desc }}</div>
+                  </div>
+                  <el-tag size="small" :type="item.high ? 'danger' : 'warning'" effect="plain">
+                    {{ item.high ? '超限/高危' : '关注' }}
+                  </el-tag>
+                </div>
+              </el-tab-pane>
+            </el-tabs>
+          </div>
+        </div>
+      </el-col>
+    </el-row>
+
     <!-- 趋势 + 风险分布 -->
     <el-row :gutter="16" class="chart-row">
       <el-col :xs="24" :lg="16">
@@ -163,6 +249,7 @@ import { getQuotaList } from '@/api/quota'
 import { getOperationLogList } from '@/api/system'
 import { formatDateTime } from '@/utils/export'
 import InsightBar from '@/components/ai/InsightBar.vue'
+import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
 import { isLedgerScope } from '@/utils/navScope'
 
 const CUSTOMER_TYPE_LABELS = {
@@ -264,7 +351,7 @@ function formatDelta(rawDelta, isMoney = true) {
 
 export default {
   name: 'Dashboard',
-  components: { InsightBar },
+  components: { InsightBar, QuotaCompositeBar },
   setup() {
     const store = useStore()
     const summary = ref({})
@@ -277,6 +364,23 @@ export default {
       { value: '-', label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '授信总额 − 已用额度（同全表口径）', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false }
     ])
     const recentLogs = ref([])
+    const todoTab = ref('review')
+    const overviewQuotas = ref([])
+    const alertPreview = computed(() => {
+      return overviewQuotas.value
+        .map((r) => {
+          const total = Number(r.totalQuota || 0)
+          const used = Number(r.exposureUsed ?? r.exposureOccupied ?? r.usedQuota ?? 0)
+          if (total <= 0) return null
+          const pct = (used / total) * 100
+          if (used > total) return { quotaId: r.quotaId, customerId: r.customerId, customerName: r.customerName, desc: `使用率 ${pct.toFixed(1)}%（已超限）`, high: true }
+          if (pct >= 85) return { quotaId: r.quotaId, customerId: r.customerId, customerName: r.customerName, desc: `使用率 ${pct.toFixed(1)}%`, high: pct >= 95 }
+          return null
+        })
+        .filter(Boolean)
+        .slice(0, 3)
+    })
+    const highAlertCount = computed(() => alertPreview.value.length)
     const range = ref([])
     const insightFilterHash = computed(() => {
       if (!Array.isArray(range.value) || range.value.length !== 2) return ''
@@ -370,6 +474,7 @@ export default {
         const rows = (quotaListRes.value && quotaListRes.value.data && quotaListRes.value.data.list) || []
         if (rows.length > 0) {
           const mainRows = rows.filter(r => !isDemoOrSimRow(r))
+          overviewQuotas.value = mainRows.slice(0, 5)
           const mainAllSum = mainRows.reduce((acc, r) => acc + Number(r.totalQuota || 0), 0)
           const mainRootSum = mainRows
             .filter(r => r.parentQuotaId === null || r.parentQuotaId === undefined || r.parentQuotaId === '')
@@ -452,7 +557,7 @@ export default {
       themeObserver?.disconnect()
       quotaTrendChart?.dispose(); riskDistributionChart?.dispose(); customerTypeChart?.dispose()
     })
-    return { stats, summary, postloan, recentLogs, range, insightFilterHash, today, greeting, username, isAdmin, isLedgerScope, formatDateTime, formatLogLabel }
+    return { stats, summary, postloan, recentLogs, todoTab, overviewQuotas, alertPreview, highAlertCount, range, insightFilterHash, today, greeting, username, isAdmin, isLedgerScope, formatDateTime, formatLogLabel }
   }
 }
 </script>
@@ -664,4 +769,23 @@ export default {
 @media (min-width: 768px) and (max-width: 991px) {
   .action-strip { grid-template-columns: repeat(3, 1fr); }
 }
+
+.fusion-row { margin-top: 16px; }
+.muted-inline { font-size: 12px; font-weight: 400; color: var(--muted, #5a6577); }
+.ov-name { font-weight: 600; color: var(--text, #0b1221); font-size: 13px; }
+.ov-sub { font-size: 11px; color: var(--muted, #5a6577); font-family: var(--font-mono, ui-monospace, monospace); }
+.todo-body { padding-top: 2px; }
+.todo-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border, #e5e8ee);
+  cursor: pointer;
+}
+.todo-item:last-child { border-bottom: none; }
+.todo-title { font-size: 13px; font-weight: 600; color: var(--text, #0b1221); }
+.todo-desc { font-size: 12px; color: var(--muted, #5a6577); margin-top: 2px; }
+.todo-empty { padding: 20px 0; text-align: center; font-size: 12.5px; color: var(--muted, #5a6577); }
 </style>

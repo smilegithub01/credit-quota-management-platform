@@ -19,8 +19,11 @@ export const ROLE_VIEW_CONFIG = {
       '/dashboard',
       '/preflight',
       '/quota',
+      '/lifecycle',
       '/query',
       '/customer',
+      '/alerts',
+      '/rules',
       '/approval'
     ],
     recommendedRoutes: ['/preflight', '/quota', '/customer'],
@@ -45,14 +48,17 @@ export const ROLE_VIEW_CONFIG = {
     allowedRoutes: [
       '/dashboard',
       '/approval',
+      '/recon',
+      '/alerts',
+      '/lifecycle',
       '/query',
       '/quota'
     ],
-    recommendedRoutes: ['/approval', '/query', '/quota'],
+    recommendedRoutes: ['/approval', '/recon', '/query', '/quota'],
     quickActions: [
-      { label: '审批流程', path: '/approval', primary: true },
-      { label: '多维查询视图', path: '/query' },
-      { label: '额度管理台账', path: '/quota' }
+      { label: '运维复核', path: '/approval', primary: true },
+      { label: '对账差错中心', path: '/recon' },
+      { label: '多维查询视图', path: '/query' }
     ],
     focusMetrics: ['待我审批件数', '超限 / 冻结状态', '三时间轴期限']
   },
@@ -72,6 +78,10 @@ export const ROLE_VIEW_CONFIG = {
       '/risk',
       '/risk/monitor',
       '/risk/warning',
+      '/alerts',
+      '/rules',
+      '/recon',
+      '/lifecycle',
       '/postloan/collateral',
       '/postloan/inspection',
       '/postloan/classification',

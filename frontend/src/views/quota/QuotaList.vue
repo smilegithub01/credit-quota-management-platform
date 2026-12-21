@@ -182,6 +182,22 @@
       <el-form ref="quotaFormRef" :model="quotaForm" :rules="quotaRules" label-width="110px">
         <el-row :gutter="20">
           <el-col :span="12">
+            <el-form-item :label="$t('message.quota.quotaLevel')" prop="quotaLevel">
+              <el-select v-model="quotaForm.quotaLevel" style="width: 100%">
+                <el-option v-for="item in quotaLevelOptions" :key="item.value" :label="item.label" :value="item.value" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="$t('message.quota.quotaStatus')" prop="quotaStatus">
+              <el-select v-model="quotaForm.quotaStatus" style="width: 100%">
+                <el-option v-for="item in quotaStatusOptions" :key="item.value" :label="item.label" :value="item.value" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="20">
+          <el-col :span="12">
             <el-form-item :label="quotaForm.quotaLevel === 'GROUP' ? '所属集团' : $t('message.quota.customer')" prop="customerId">
               <el-select
                 v-if="quotaForm.quotaLevel === 'GROUP'"
@@ -222,22 +238,6 @@
                 <el-option label="人民币 CNY" value="CNY" />
                 <el-option label="美元 USD" value="USD" />
                 <el-option label="欧元 EUR" value="EUR" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item :label="$t('message.quota.quotaLevel')" prop="quotaLevel">
-              <el-select v-model="quotaForm.quotaLevel" style="width: 100%">
-                <el-option v-for="item in quotaLevelOptions" :key="item.value" :label="item.label" :value="item.value" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item :label="$t('message.quota.quotaStatus')" prop="quotaStatus">
-              <el-select v-model="quotaForm.quotaStatus" style="width: 100%">
-                <el-option v-for="item in quotaStatusOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
           </el-col>

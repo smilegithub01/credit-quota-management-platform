@@ -2,8 +2,11 @@
   <div class="quota-query-view">
     <div class="page-head">
       <div>
-        <h2 class="page-head__title">多维查询视图</h2>
-        <p class="page-head__desc">集团成员汇总、多层额度管控树（集团→客户→产品）、批复台账与业务用信流水全景查询</p>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+          <h2 class="page-head__title">多维查询视图</h2>
+          <DemoOnlyBadge label="可新增授信试算仅演示" title="仅展示预占 / 审批预留 / 可新增授信试算口径，不落授信账本" />
+        </div>
+        <p class="page-head__desc">双层限额（客户限额 + 授信额度）· 独享/共享 · 集团成员汇总、多层额度树与用信流水下钻</p>
       </div>
       <div class="page-head__actions">
         <el-switch
@@ -547,6 +550,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { getLayers, getGroups, getUsageDetails, getCustomerDrilldown } from '@/api/view'
 import { getQuotaHierarchy, getCustomerQuotaHierarchy } from '@/api/quota'
 import { exportCsv, formatDateTime } from '@/utils/export'
+import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
 
 const activeTab = ref('hierarchy')
 const layerSubTab = ref('quotas')

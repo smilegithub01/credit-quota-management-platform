@@ -25,32 +25,48 @@
             background-color="transparent"
             router
           >
-            <div class="menu-section" v-if="!collapsed"><span>业务办理</span></div>
+            <div class="menu-section" v-if="!collapsed"><span>额度管理</span></div>
             <el-menu-item v-if="isMenuAllowed('/dashboard')" index="/dashboard">
               <el-icon><Odometer /></el-icon><template #title>工作台</template>
             </el-menu-item>
-            <el-menu-item v-if="isMenuAllowed('/preflight')" index="/preflight">
-              <el-icon><Aim /></el-icon><template #title><span>业务前预检试算</span><span v-if="isRouteRecommended('/preflight')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
-            </el-menu-item>
             <el-menu-item v-if="isMenuAllowed('/quota')" index="/quota">
-              <el-icon><Coin /></el-icon><template #title><span>额度管理</span><span v-if="isRouteRecommended('/quota')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
+              <el-icon><Coin /></el-icon><template #title><span>额度台账</span><span v-if="isRouteRecommended('/quota')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
             </el-menu-item>
-            <el-menu-item v-if="isMenuAllowed('/quota/product-config')" index="/quota/product-config">
-              <el-icon><Setting /></el-icon><template #title><span>产品额度配置</span><span v-if="isRouteRecommended('/quota/product-config')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
+            <el-menu-item v-if="isMenuAllowed('/lifecycle')" index="/lifecycle">
+              <el-icon><Refresh /></el-icon><template #title><span>生命周期</span></template>
             </el-menu-item>
             <el-menu-item v-if="isMenuAllowed('/query')" index="/query">
               <el-icon><DataAnalysis /></el-icon><template #title><span>多维查询视图</span><span v-if="isRouteRecommended('/query')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
             </el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/preflight')" index="/preflight">
+              <el-icon><Aim /></el-icon><template #title><span>业务前预检试算</span><span v-if="isRouteRecommended('/preflight')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
+            </el-menu-item>
             <el-menu-item v-if="isMenuAllowed('/customer')" index="/customer">
               <el-icon><User /></el-icon><template #title><span>客户管理</span><span v-if="isRouteRecommended('/customer')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
             </el-menu-item>
+
+            <div class="menu-section" v-if="!collapsed"><span>风险管控</span></div>
+            <el-menu-item v-if="isMenuAllowed('/alerts')" index="/alerts">
+              <el-icon><Bell /></el-icon><template #title><span>预警中心</span></template>
+            </el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/rules')" index="/rules">
+              <el-icon><Operation /></el-icon><template #title><span>规则管理</span></template>
+            </el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/quota/product-config')" index="/quota/product-config">
+              <el-icon><Setting /></el-icon><template #title><span>产品额度配置</span><span v-if="isRouteRecommended('/quota/product-config')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
+            </el-menu-item>
+
+            <div class="menu-section" v-if="!collapsed"><span>运营管理</span></div>
             <el-menu-item v-if="isMenuAllowed('/approval')" index="/approval">
               <el-icon><DocumentChecked /></el-icon>
               <span v-if="collapsed && pendingApprovals" class="collapsed-dot"></span>
               <template #title>
-                <span>审批流程</span>
+                <span>运维复核</span>
                 <span v-if="pendingApprovals" class="menu-badge">{{ pendingApprovals }}</span>
               </template>
+            </el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/recon')" index="/recon">
+              <el-icon><List /></el-icon><template #title><span>对账差错中心</span></template>
             </el-menu-item>
 
             <template v-if="!isLedgerScope && showRiskOrPostloanSection">
@@ -130,16 +146,23 @@
             </button>
           </div>
           <el-menu :default-active="activeMenu" background-color="transparent" router @select="drawerVisible = false">
+            <div class="menu-section"><span>额度管理</span></div>
             <el-menu-item v-if="isMenuAllowed('/dashboard')" index="/dashboard"><el-icon><Odometer /></el-icon><template #title>工作台</template></el-menu-item>
-            <el-menu-item v-if="isMenuAllowed('/preflight')" index="/preflight"><el-icon><Aim /></el-icon><template #title><span>业务前预检试算</span><span v-if="isRouteRecommended('/preflight')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
-            <el-menu-item v-if="isMenuAllowed('/quota')" index="/quota"><el-icon><Coin /></el-icon><template #title><span>额度管理</span><span v-if="isRouteRecommended('/quota')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
-            <el-menu-item v-if="isMenuAllowed('/quota/product-config')" index="/quota/product-config"><el-icon><Setting /></el-icon><template #title><span>产品额度配置</span><span v-if="isRouteRecommended('/quota/product-config')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/quota')" index="/quota"><el-icon><Coin /></el-icon><template #title><span>额度台账</span><span v-if="isRouteRecommended('/quota')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/lifecycle')" index="/lifecycle"><el-icon><Refresh /></el-icon><template #title>生命周期</template></el-menu-item>
             <el-menu-item v-if="isMenuAllowed('/query')" index="/query"><el-icon><DataAnalysis /></el-icon><template #title><span>多维查询视图</span><span v-if="isRouteRecommended('/query')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/preflight')" index="/preflight"><el-icon><Aim /></el-icon><template #title><span>业务前预检试算</span><span v-if="isRouteRecommended('/preflight')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
             <el-menu-item v-if="isMenuAllowed('/customer')" index="/customer"><el-icon><User /></el-icon><template #title><span>客户管理</span><span v-if="isRouteRecommended('/customer')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
+            <div class="menu-section"><span>风险管控</span></div>
+            <el-menu-item v-if="isMenuAllowed('/alerts')" index="/alerts"><el-icon><Bell /></el-icon><template #title>预警中心</template></el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/rules')" index="/rules"><el-icon><Operation /></el-icon><template #title>规则管理</template></el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/quota/product-config')" index="/quota/product-config"><el-icon><Setting /></el-icon><template #title><span>产品额度配置</span><span v-if="isRouteRecommended('/quota/product-config')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
+            <div class="menu-section"><span>运营管理</span></div>
             <el-menu-item v-if="isMenuAllowed('/approval')" index="/approval">
               <el-icon><DocumentChecked /></el-icon>
-              <template #title>审批流程<span v-if="pendingApprovals" class="menu-badge">{{ pendingApprovals }}</span></template>
+              <template #title>运维复核<span v-if="pendingApprovals" class="menu-badge">{{ pendingApprovals }}</span></template>
             </el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/recon')" index="/recon"><el-icon><List /></el-icon><template #title>对账差错中心</template></el-menu-item>
             <template v-if="!isLedgerScope && showRiskOrPostloanSection">
               <div class="menu-section"><span>贷后管理</span></div>
               <el-menu-item v-if="isMenuAllowed('/postloan/collateral')" index="/postloan/collateral"><el-icon><Files /></el-icon><template #title>押品台账</template></el-menu-item>
@@ -308,14 +331,18 @@ import { currentTheme, toggleTheme } from '@/utils/theme'
 const TITLES = {
   '/dashboard': '工作台',
   '/preflight': '事前试算与规则预检',
-  '/quota': '额度管理',
+  '/quota': '额度台账',
+  '/lifecycle': '额度生命周期',
   '/quota/product-config': '产品额度配置',
   '/query': '多维查询视图',
   '/customer': '客户管理',
+  '/alerts': '预警中心',
+  '/rules': '规则管理',
+  '/recon': '对账差错中心',
   '/risk': '风险总览',
   '/risk/monitor': '风险监控',
   '/risk/warning': '风险预警',
-  '/approval': '审批流程',
+  '/approval': '运维复核',
   '/postloan/collateral': '押品台账',
   '/postloan/inspection': '贷后检查',
   '/postloan/classification': '五级分类',
@@ -329,13 +356,17 @@ const TITLES = {
 }
 
 const SECTIONS = {
-  '/dashboard': '业务办理',
-  '/preflight': '业务办理',
-  '/quota': '业务办理',
-  '/quota/product-config': '业务办理',
-  '/query': '业务办理',
-  '/customer': '业务办理',
-  '/approval': '业务办理',
+  '/dashboard': '额度管理',
+  '/preflight': '额度管理',
+  '/quota': '额度管理',
+  '/lifecycle': '额度管理',
+  '/query': '额度管理',
+  '/customer': '额度管理',
+  '/alerts': '风险管控',
+  '/rules': '风险管控',
+  '/quota/product-config': '风险管控',
+  '/approval': '运营管理',
+  '/recon': '运营管理',
   '/postloan/collateral': '贷后管理',
   '/postloan/inspection': '贷后管理',
   '/postloan/classification': '贷后管理',
