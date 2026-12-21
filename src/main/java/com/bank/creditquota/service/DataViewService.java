@@ -53,6 +53,20 @@ public class DataViewService {
             customerNames.put(c.getCustomerId(), c.getCustomerName());
         }
 
+        // ---- 客户角色映射（集团 / 成员 / 独立） ----
+        Set<String> activeGroupParents = new HashSet<>();
+        Map<String, GroupRelationship> primaryParentByChild = new LinkedHashMap<>();
+        for (GroupRelationship gr : groupRelationshipMapper.selectAll()) {
+            if (!"ACTIVE".equals(gr.getStatus())) {
+                continue;
+            }
+            if (!includeDemo && isDemoRelationship(gr)) {
+                continue;
+            }
+            activeGroupParents.add(gr.getParentCustomerId());
+            primaryParentByChild.putIfAbsent(gr.getChildCustomerId(), gr);
+        }
+
         // ---- 客户维度：客户 + 其额度汇总 + 批复数 ----
         List<Map<String, Object>> customerRows = new ArrayList<>();
         for (CustomerInfo c : customers) {
@@ -82,6 +96,21 @@ public class DataViewService {
             row.put("usageRate", ReportMetrics.usageRate(used, total));
             row.put("overLimit", ReportMetrics.isOverLimit(used, total));
             row.put("applicationCount", apps.size());
+            boolean isGroupCust = "GROUP".equalsIgnoreCase(c.getCustomerType()) || activeGroupParents.contains(c.getCustomerId());
+            GroupRelationship pRel = primaryParentByChild.get(c.getCustomerId());
+            if (isGroupCust) {
+                row.put("groupRole", "GROUP");
+                row.put("parentGroupId", null);
+                row.put("parentGroupName", null);
+            } else if (pRel != null) {
+                row.put("groupRole", "MEMBER");
+                row.put("parentGroupId", pRel.getParentCustomerId());
+                row.put("parentGroupName", customerNames.getOrDefault(pRel.getParentCustomerId(), pRel.getParentCustomerId()));
+            } else {
+                row.put("groupRole", "SINGLE");
+                row.put("parentGroupId", null);
+                row.put("parentGroupName", null);
+            }
             customerRows.add(row);
         }
         result.put("customers", customerRows);
@@ -212,8 +241,13 @@ public class DataViewService {
             customerNames.put(c.getCustomerId(), c.getCustomerName());
         }
 
-        // parentId -> 成员列表
+        // parentId -> 成员列表（同时把 customer_type='GROUP' 的客户即使暂无成员也识别为集团）
         Map<String, List<GroupRelationship>> childrenByParent = new LinkedHashMap<>();
+        for (CustomerInfo c : customers) {
+            if ("GROUP".equalsIgnoreCase(c.getCustomerType())) {
+                childrenByParent.computeIfAbsent(c.getCustomerId(), k -> new ArrayList<>());
+            }
+        }
         for (GroupRelationship g : groupRelationshipMapper.selectAll()) {
             if (!"ACTIVE".equals(g.getStatus())) {
                 continue;
@@ -254,23 +288,43 @@ public class DataViewService {
                 member.put("customerName", customerNames.getOrDefault(childId, childId));
                 member.put("relationshipType", rel.getRelationshipType());
                 member.put("controlRatio", rel.getControlRatio());
+                member.put("isDemo", isDemoPrefix(childId));
+                member.put("dataRealm", isDemoPrefix(childId) ? "SIM" : "STORY");
+                member.put("products", customerProductQuotas(childId, includeDemo));
                 members.add(member);
                 groupTotal = ReportMetrics.add(groupTotal, (BigDecimal) summary.get("totalQuota"));
                 groupUsed = ReportMetrics.add(groupUsed, (BigDecimal) summary.get("usedQuota"));
             }
-            // 集团自身额度也计入集团汇总
-            Map<String, Object> parentSummary = summaryByCustomer.get(parentId);
-            if (parentSummary != null) {
-                groupTotal = ReportMetrics.add(groupTotal, (BigDecimal) parentSummary.get("totalQuota"));
-                groupUsed = ReportMetrics.add(groupUsed, (BigDecimal) parentSummary.get("usedQuota"));
+            // 若集团母体存在 GROUP 层级共享限额，以集团限额作为分母核算占用率 = 成员占用合计 / 集团限额
+            BigDecimal groupLimitFromNode = BigDecimal.ZERO;
+            boolean hasGroupLimitNode = false;
+            for (CreditQuota pq : filterQuotas(creditQuotaMapper.selectByCustomerId(parentId), includeDemo)) {
+                if ("GROUP".equalsIgnoreCase(pq.getQuotaLevel())) {
+                    groupLimitFromNode = ReportMetrics.add(groupLimitFromNode, pq.getTotalQuota());
+                    hasGroupLimitNode = true;
+                }
             }
+            BigDecimal effectiveGroupTotal = hasGroupLimitNode && groupLimitFromNode.compareTo(BigDecimal.ZERO) > 0
+                    ? groupLimitFromNode
+                    : groupTotal;
+            if (!hasGroupLimitNode) {
+                Map<String, Object> parentSummary = summaryByCustomer.get(parentId);
+                if (parentSummary != null) {
+                    effectiveGroupTotal = ReportMetrics.add(effectiveGroupTotal, (BigDecimal) parentSummary.get("totalQuota"));
+                    groupUsed = ReportMetrics.add(groupUsed, (BigDecimal) parentSummary.get("usedQuota"));
+                }
+            }
+            boolean isDemoGroup = isDemoPrefix(parentId);
+            group.put("isDemo", isDemoGroup);
+            group.put("dataRealm", isDemoGroup ? "SIM" : "STORY");
             group.put("memberCount", members.size());
             group.put("members", members);
-            group.put("totalQuota", groupTotal);
+            group.put("groupLimitQuota", hasGroupLimitNode ? groupLimitFromNode : null);
+            group.put("totalQuota", effectiveGroupTotal);
             group.put("usedQuota", groupUsed);
-            group.put("availableQuota", ReportMetrics.subtract(groupTotal, groupUsed));
-            group.put("usageRate", ReportMetrics.usageRate(groupUsed, groupTotal));
-            group.put("overLimit", ReportMetrics.isOverLimit(groupUsed, groupTotal));
+            group.put("availableQuota", ReportMetrics.subtract(effectiveGroupTotal, groupUsed));
+            group.put("usageRate", ReportMetrics.usageRate(groupUsed, effectiveGroupTotal));
+            group.put("overLimit", ReportMetrics.isOverLimit(groupUsed, effectiveGroupTotal));
             groups.add(group);
         }
 
@@ -284,6 +338,8 @@ public class DataViewService {
             group.put("groupId", c.getCustomerId());
             group.put("groupName", c.getCustomerName());
             group.put("groupType", "SINGLE");
+            group.put("isDemo", isDemoCustomer(c));
+            group.put("dataRealm", isDemoCustomer(c) ? "SIM" : "STORY");
             group.put("memberCount", 0);
             group.put("members", Collections.emptyList());
             groups.add(group);
@@ -401,6 +457,35 @@ public class DataViewService {
         }
         result.put("usages", usages);
         return result;
+    }
+
+    /** 单个客户的产品层级额度明细（集团 → 成员 → 产品 三层下钻） */
+    private List<Map<String, Object>> customerProductQuotas(String customerId, boolean includeDemo) {
+        List<Map<String, Object>> products = new ArrayList<>();
+        for (CreditQuota q : filterQuotas(creditQuotaMapper.selectByCustomerId(customerId), includeDemo)) {
+            if ("GROUP".equalsIgnoreCase(q.getQuotaLevel())) {
+                continue;
+            }
+            BigDecimal total = q.getTotalQuota() == null ? BigDecimal.ZERO : q.getTotalQuota();
+            BigDecimal used = q.getUsedQuota() == null ? BigDecimal.ZERO : q.getUsedQuota();
+            BigDecimal avail = q.getAvailableQuota() == null ? ReportMetrics.subtract(total, used) : q.getAvailableQuota();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("quotaId", q.getQuotaId());
+            row.put("parentQuotaId", q.getParentQuotaId());
+            row.put("quotaLevel", q.getQuotaLevel());
+            row.put("quotaType", q.getQuotaType());
+            row.put("quotaSubtype", q.getQuotaSubtype());
+            row.put("totalQuota", total);
+            row.put("usedQuota", used);
+            row.put("availableQuota", avail);
+            row.put("usageRate", ReportMetrics.usageRate(used, total));
+            row.put("overLimit", ReportMetrics.isOverLimit(used, total));
+            row.put("quotaStatus", q.getQuotaStatus());
+            row.put("dataRealm", resolveDataRealm(q));
+            row.put("isDemo", isDemoQuota(q));
+            products.add(row);
+        }
+        return products;
     }
 
     /** 单个客户的额度/批复汇总，供集团维度复用 */
