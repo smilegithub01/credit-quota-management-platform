@@ -7,10 +7,13 @@
 --   - 不会污染 STORY 主账本汇总口径，默认“仅主账本”模式下自动隔离，
 --     在多维查询视图切换“含演练”或客户管理筛选“集团”时可见真实演示数据。
 -- 幂等性: 使用 INSERT IGNORE / WHERE NOT EXISTS，可安全重复执行。
+-- 字符集: 显式指定 SET NAMES utf8mb4，避免未配置默认 utf8mb4 的客户端导入中文乱码。
 -- 执行前备份提醒:
---   mysqldump -u <user> -p <db_name> t_customer_info t_group_relationship t_credit_quota \
+--   mysqldump -u <user> -p --default-character-set=utf8mb4 <db_name> t_customer_info t_group_relationship t_credit_quota \
 --     > backup_before_v010.sql
 -- ============================================================================
+
+SET NAMES utf8mb4;
 
 -- 1. 集团母体客户（customer_type = 'GROUP'）
 INSERT INTO t_customer_info (
