@@ -86,3 +86,39 @@ export function createCustomerAffiliate(data) {
     data
   })
 }
+
+// 获取可选集团母体列表（含演练集团开关）
+export function getGroupOptions(params = {}) {
+  return request({
+    url: '/groups/options',
+    method: 'get',
+    params
+  })
+}
+
+// 获取客户集团角色映射（GROUP / MEMBER / SINGLE）
+export function getCustomerGroupRoles(params = {}) {
+  return request({
+    url: '/groups/customer-roles',
+    method: 'get',
+    params
+  })
+}
+
+// 绑定/变更/解除企业客户所属集团（parentCustomerId 为空表示独立客户）
+export function bindCustomerParentGroup(childCustomerId, data) {
+  return request({
+    url: `/groups/members/${encodeURIComponent(childCustomerId)}`,
+    method: 'put',
+    data
+  })
+}
+
+// 新建/挂接集团额度前置校验（超限硬拦截）
+export function validateGroupQuota(data) {
+  return request({
+    url: '/groups/quotas/validate',
+    method: 'post',
+    data
+  })
+}
