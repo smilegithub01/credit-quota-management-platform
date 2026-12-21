@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bank.creditquota.mapper.ControlRulePolicyMapper">
+
+    <resultMap id="PolicyResultMap" type="com.bank.creditquota.entity.ControlRulePolicy">
+        <id column="rule_code" property="ruleCode"/>
+        <result column="rule_name" property="ruleName"/>
+        <result column="category" property="category"/>
+        <result column="control_level" property="controlLevel"/>
+        <result column="threshold_value" property="thresholdValue"/>
+        <result column="threshold_unit" property="thresholdUnit"/>
+        <result column="share_mode" property="shareMode"/>
+        <result column="requires_review" property="requiresReview"/>
+        <result column="enabled" property="enabled"/>
+        <result column="description" property="description"/>
+        <result column="updated_by" property="updatedBy"/>
+        <result column="created_time" property="createdTime"/>
+        <result column="updated_time" property="updatedTime"/>
+    </resultMap>
+
+    <select id="selectAll" resultMap="PolicyResultMap">
+        SELECT rule_code, rule_name, category, control_level,
+               threshold_value, threshold_unit, share_mode,
+               requires_review, enabled, description, updated_by,
+               created_time, updated_time
+          FROM t_control_rule_policy
+         WHERE 1 = 1
+        <if test="category != null and category != ''">
+           AND category = #{category}
+        </if>
+        <if test="controlLevel != null and controlLevel != ''">
+           AND control_level = #{controlLevel}
+        </if>
+         ORDER BY category ASC, rule_code ASC
+    </select>
+
+    <select id="selectByCode" resultMap="PolicyResultMap">
+        SELECT rule_code, rule_name, category, control_level,
+               threshold_value, threshold_unit, share_mode,
+               requires_review, enabled, description, updated_by,
+               created_time, updated_time
+          FROM t_control_rule_policy
+         WHERE rule_code = #{ruleCode}
+    </select>
+
+    <update id="updatePolicy">
+        UPDATE t_control_rule_policy
+           SET control_level   = #{controlLevel},
+               threshold_value = #{thresholdValue},
+               share_mode      = #{shareMode},
+               enabled         = #{enabled},
+               description     = #{description},
+               updated_by      = #{updatedBy}
+         WHERE rule_code = #{ruleCode}
+    </update>
+
+</mapper>
