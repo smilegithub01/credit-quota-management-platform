@@ -2,9 +2,28 @@
   <div class="fusion-page">
     <div class="page-head">
       <div>
-        <h2 class="page-head__title">规则管理（控制与规则合并）</h2>
+        <div class="page-head__title-row">
+          <h2 class="page-head__title">规则管理（控制与规则合并）</h2>
+          <el-tag
+            v-if="ruleSource === 'live'"
+            size="small"
+            type="success"
+            effect="plain"
+          >
+            实时策略库 · {{ controlRules.length }} 条
+          </el-tag>
+          <el-tag
+            v-else-if="ruleSource === 'offline'"
+            size="small"
+            type="warning"
+            effect="dark"
+            class="offline-badge"
+          >
+            离线口径
+          </el-tag>
+        </div>
         <p class="page-head__desc">
-          按强弱控分级（刚性拦截 / 柔性提示 / 白名单）统一展示额度控制规则与产品额度配置口径。
+          按强弱控分级（刚性拦截 / 柔性提示 / 白名单）统一展示额度控制规则与产品额度配置口径，只读展示不直接改写账本。
         </p>
       </div>
       <div class="page-head__actions">
@@ -13,36 +32,81 @@
       </div>
     </div>
 
+    <div v-if="ruleSource === 'offline'" class="offline-banner" role="status">
+      <strong>离线口径</strong>
+      <span>融合策略接口（/api/v1/fusion/rules）暂不可用，当前回退展示内置默认 7 条规则口径；恢复后刷新即可同步 t_control_rule_policy 最新 10 条策略。</span>
+    </div>
+
     <div class="panel">
       <el-tabs v-model="activeTab">
-        <el-tab-pane label="强弱控分级矩阵" name="matrix">
+        <el-tab-pane :label="`强弱控分级矩阵 (${controlRules.length})`" name="matrix">
           <div class="level-strip">
             <div class="level-chip level-chip--block">
-              <strong>刚性拦截 (BLOCK)</strong>
+              <strong>刚性拦截 (HARD_BLOCK)</strong>
               <span>硬约束未通过时直接拒绝提交或预占</span>
             </div>
             <div class="level-chip level-chip--warn">
-              <strong>柔性提示 (WARN)</strong>
+              <strong>柔性提示 (SOFT_WARN)</strong>
               <span>生成预警并记录跟踪，不阻断合法还款</span>
             </div>
             <div class="level-chip level-chip--allow">
-              <strong>白名单 (ALLOW)</strong>
+              <strong>白名单 (WHITELIST)</strong>
               <span>豁免须走运维复核（Maker-Checker）留痕</span>
             </div>
           </div>
 
-          <el-table :data="controlRules" size="small">
-            <el-table-column label="规则码" width="160">
+          <el-table :data="controlRules" v-loading="rulesLoading" size="small">
+            <el-table-column label="规则编码" width="195">
               <template #default="{ row }"><span class="mono-cell">{{ row.code }}</span></template>
             </el-table-column>
-            <el-table-column label="控制环节" prop="stage" width="130" />
-            <el-table-column label="检查项与口径" prop="desc" min-width="240" />
-            <el-table-column label="分级策略" width="120">
+            <el-table-column label="规则名称" prop="name" min-width="145" />
+            <el-table-column label="分类" width="110">
+              <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
+            </el-table-column>
+            <el-table-column label="分级策略" width="118">
               <template #default="{ row }">
-                <el-tag size="small" :type="levelTag(row.mode)" effect="plain">{{ modeLabel(row.mode) }}</el-tag>
+                <el-tag size="small" :type="levelTag(row.controlLevel)" effect="plain">
+                  {{ modeLabel(row.controlLevel) }}
+                </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="验证入口" width="110" align="right">
+            <el-table-column label="阈值" width="96" align="right">
+              <template #default="{ row }">
+                <span class="tabular-cell">{{ formatThreshold(row) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="共享/独享" width="92" align="center">
+              <template #default="{ row }">
+                <el-tag
+                  v-if="row.shareMode"
+                  size="small"
+                  :type="row.shareMode === 'SHARED' ? 'info' : 'primary'"
+                  effect="plain"
+                >
+                  {{ shareModeLabel(row.shareMode) }}
+                </el-tag>
+                <span v-else class="muted-dash">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="复核/状态" width="132">
+              <template #default="{ row }">
+                <div class="status-meta">
+                  <span v-if="row.requiresReview !== null" class="review-chip">
+                    {{ row.requiresReview ? '需运维复核' : '自动生效' }}
+                  </span>
+                  <el-tag
+                    v-if="row.enabled !== null"
+                    size="small"
+                    :type="row.enabled ? 'success' : 'info'"
+                    effect="plain"
+                  >
+                    {{ row.enabled ? '启用' : '停用' }}
+                  </el-tag>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="检查项与口径" prop="desc" min-width="220" show-overflow-tooltip />
+            <el-table-column label="验证入口" width="90" align="right">
               <template #default="{ row }">
                 <el-button link type="primary" size="small" @click="$router.push(row.path)">查看 →</el-button>
               </template>
@@ -81,16 +145,61 @@
 import { ref, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { getActiveProductQuotas } from '@/api/productQuota'
+import { getFusionRules } from '@/api/fusion'
 
+// 离线兜底口径：仅在 /api/v1/fusion/rules 请求失败或返回空数组时启用，页面同步显式标注「离线口径」
 const CONTROL_RULES = [
-  { code: 'CP_GATE_BLOCK', stage: '用信前门控', desc: '批复生效前提条件（CP）未落实前禁止正式占用', mode: 'BLOCK', path: '/preflight' },
-  { code: 'EXPIRY_STOP_NEW', stage: '到期控制', desc: '批复到期后自动停止新增预占与提款，允许还款释放', mode: 'BLOCK', path: '/lifecycle' },
-  { code: 'LIMIT_EXPOSURE', stage: '敞口余额', desc: '校验 敞口 = 名义 − 低风险缓释 后的可用敞口余额', mode: 'BLOCK', path: '/preflight' },
-  { code: 'TEMP_EXPIRED_LOCK', stage: '临时额度', desc: '临时额度到期后存量超基础额不动存量，仅挂锁停新增', mode: 'BLOCK', path: '/lifecycle' },
-  { code: 'RESERVE_TIMEOUT', stage: '预占超时', desc: '核心预占超过阈值未收到回执时提示核实，不盲目释放', mode: 'WARN', path: '/alerts' },
-  { code: 'USAGE_RATIO_WARN', stage: '使用率监测', desc: '授信使用率达到 85% / 95% 时分别触发关注与重点预警', mode: 'WARN', path: '/alerts' },
-  { code: 'OPS_WHITELIST', stage: '白名单豁免', desc: '特殊情形白名单/调账/解冻须经 Maker-Checker 双人运维复核', mode: 'ALLOW', path: '/approval' }
+  { code: 'CP_GATE_BLOCK', name: '用信前门控', category: 'LIMIT_CHECK', controlLevel: 'HARD_BLOCK', thresholdValue: null, thresholdUnit: null, shareMode: null, requiresReview: true, enabled: true, desc: '批复生效前提条件（CP）未落实前禁止正式占用', path: '/preflight' },
+  { code: 'EXPIRY_STOP_NEW', name: '到期控制', category: 'LIFECYCLE', controlLevel: 'HARD_BLOCK', thresholdValue: null, thresholdUnit: null, shareMode: null, requiresReview: true, enabled: true, desc: '批复到期后自动停止新增预占与提款，允许还款释放', path: '/lifecycle' },
+  { code: 'LIMIT_EXPOSURE', name: '敞口余额', category: 'LIMIT_CHECK', controlLevel: 'HARD_BLOCK', thresholdValue: null, thresholdUnit: null, shareMode: null, requiresReview: true, enabled: true, desc: '校验 敞口 = 名义 − 低风险缓释 后的可用敞口余额', path: '/preflight' },
+  { code: 'TEMP_EXPIRED_LOCK', name: '临时额度', category: 'LIFECYCLE', controlLevel: 'HARD_BLOCK', thresholdValue: null, thresholdUnit: null, shareMode: null, requiresReview: true, enabled: true, desc: '临时额度到期后存量超基础额不动存量，仅挂锁停新增', path: '/lifecycle' },
+  { code: 'RESERVE_TIMEOUT', name: '预占超时', category: 'ALERT_THRESHOLD', controlLevel: 'SOFT_WARN', thresholdValue: 30, thresholdUnit: 'MINUTES', shareMode: null, requiresReview: false, enabled: true, desc: '核心预占超过阈值未收到回执时提示核实，不盲目释放', path: '/alerts' },
+  { code: 'USAGE_RATIO_WARN', name: '使用率监测', category: 'ALERT_THRESHOLD', controlLevel: 'SOFT_WARN', thresholdValue: null, thresholdUnit: null, shareMode: null, requiresReview: false, enabled: true, desc: '授信使用率达到预警阈值时分别触发关注与重点预警', path: '/alerts' },
+  { code: 'OPS_WHITELIST', name: '白名单豁免', category: 'LIMIT_CHECK', controlLevel: 'WHITELIST', thresholdValue: null, thresholdUnit: null, shareMode: null, requiresReview: true, enabled: false, desc: '特殊情形白名单/调账/解冻须经 Maker-Checker 双人运维复核', path: '/approval' }
 ]
+
+const CATEGORY_LABELS = {
+  LIMIT_CHECK: '限额校验',
+  ALERT_THRESHOLD: '预警阈值',
+  LIFECYCLE: '生命周期',
+  RECON: '对账控制',
+  SHARE_MODE: '共享/独享'
+}
+
+const ROUTE_BY_CATEGORY = {
+  LIMIT_CHECK: '/preflight',
+  ALERT_THRESHOLD: '/alerts',
+  LIFECYCLE: '/lifecycle',
+  RECON: '/recon',
+  SHARE_MODE: '/lifecycle'
+}
+
+const normalizeControlLevel = (raw) => {
+  const val = String(raw || '').toUpperCase()
+  if (val === 'HARD_BLOCK' || val === 'BLOCK') return 'HARD_BLOCK'
+  if (val === 'SOFT_WARN' || val === 'WARN') return 'SOFT_WARN'
+  if (val === 'WHITELIST' || val === 'ALLOW') return 'WHITELIST'
+  return 'HARD_BLOCK'
+}
+
+const mapPolicyRow = (item) => {
+  const level = normalizeControlLevel(item.controlLevel)
+  const category = String(item.category || 'LIMIT_CHECK').toUpperCase()
+  const fallbackPath = level === 'WHITELIST' ? '/approval' : (ROUTE_BY_CATEGORY[category] || '/preflight')
+  return {
+    code: item.ruleCode || '—',
+    name: item.ruleName || item.ruleCode || '—',
+    category,
+    controlLevel: level,
+    thresholdValue: item.thresholdValue !== undefined ? item.thresholdValue : null,
+    thresholdUnit: item.thresholdUnit || null,
+    shareMode: item.shareMode || null,
+    requiresReview: typeof item.requiresReview === 'boolean' ? item.requiresReview : null,
+    enabled: typeof item.enabled === 'boolean' ? item.enabled : null,
+    desc: item.description || '—',
+    path: item.ruleCode === 'WHITELIST_TEMP_BYPASS' ? '/approval' : fallbackPath
+  }
+}
 
 export default {
   name: 'RuleCenter',
@@ -98,11 +207,52 @@ export default {
     const store = useStore()
     const activeTab = ref('matrix')
     const loading = ref(false)
+    const rulesLoading = ref(false)
     const productRules = ref([])
+    const controlRules = ref(CONTROL_RULES)
+    const ruleSource = ref('loading') // 'loading' | 'live' | 'offline'
     const isAdmin = computed(() => store.getters.isAdmin)
 
-    const levelTag = (mode) => (mode === 'BLOCK' ? 'danger' : mode === 'WARN' ? 'warning' : 'success')
-    const modeLabel = (mode) => (mode === 'BLOCK' ? '刚性拦截' : mode === 'WARN' ? '柔性提示' : '白名单')
+    const levelTag = (level) => {
+      const normalized = normalizeControlLevel(level)
+      return normalized === 'HARD_BLOCK' ? 'danger' : normalized === 'SOFT_WARN' ? 'warning' : 'success'
+    }
+    const modeLabel = (level) => {
+      const normalized = normalizeControlLevel(level)
+      return normalized === 'HARD_BLOCK' ? '刚性拦截' : normalized === 'SOFT_WARN' ? '柔性提示' : '白名单'
+    }
+    const categoryLabel = (category) => CATEGORY_LABELS[String(category || '').toUpperCase()] || category || '—'
+    const shareModeLabel = (mode) => (mode === 'SHARED' ? '共享' : mode === 'EXCLUSIVE' ? '独享' : mode)
+    const formatThreshold = (row) => {
+      if (row.thresholdValue === null || row.thresholdValue === undefined || row.thresholdValue === '') return '—'
+      const num = Number(row.thresholdValue)
+      const valText = Number.isNaN(num) ? String(row.thresholdValue) : (Number.isInteger(num) ? String(num) : String(num))
+      if (row.thresholdUnit === 'PCT') return `${valText}%`
+      if (row.thresholdUnit === 'DAYS') return `${valText} 天`
+      if (row.thresholdUnit === 'MINUTES') return `${valText} 分钟`
+      return valText
+    }
+
+    const loadRules = async () => {
+      rulesLoading.value = true
+      try {
+        const res = await getFusionRules()
+        const data = res?.data
+        const list = Array.isArray(data) ? data : (data?.records || data?.list || [])
+        if (list.length > 0) {
+          controlRules.value = list.map(mapPolicyRow)
+          ruleSource.value = 'live'
+        } else {
+          controlRules.value = CONTROL_RULES
+          ruleSource.value = 'offline'
+        }
+      } catch (e) {
+        controlRules.value = CONTROL_RULES
+        ruleSource.value = 'offline'
+      } finally {
+        rulesLoading.value = false
+      }
+    }
 
     const loadProducts = async () => {
       loading.value = true
@@ -117,16 +267,24 @@ export default {
       }
     }
 
-    onMounted(loadProducts)
+    onMounted(() => {
+      loadRules()
+      loadProducts()
+    })
 
     return {
       activeTab,
       loading,
+      rulesLoading,
       productRules,
-      controlRules: CONTROL_RULES,
+      controlRules,
+      ruleSource,
       isAdmin,
       levelTag,
-      modeLabel
+      modeLabel,
+      categoryLabel,
+      shareModeLabel,
+      formatThreshold
     }
   }
 }
@@ -144,6 +302,13 @@ export default {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
+}
+
+.page-head__title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
@@ -166,6 +331,23 @@ export default {
   gap: 10px;
 }
 
+.offline-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--warn, #d97706);
+  background: var(--surface, #ffffff);
+  color: var(--text, #0b1221);
+  font-size: 12.5px;
+}
+
+.offline-banner strong {
+  color: var(--warn, #d97706);
+  flex-shrink: 0;
+}
+
 .panel {
   background: var(--surface, #ffffff);
   border: 1px solid var(--border, #e5e8ee);
@@ -184,7 +366,7 @@ export default {
   padding: 12px 14px;
   border-radius: 10px;
   border: 1px solid var(--border, #e5e8ee);
-  background: var(--surface-sunken, #f8fafc);
+  background: var(--surface-sunken, var(--bg, #f8fafc));
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -215,6 +397,27 @@ export default {
 .mono-cell {
   font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
   font-size: 12px;
+}
+
+.tabular-cell {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.muted-dash {
+  color: var(--muted, #5a6577);
+}
+
+.status-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.review-chip {
+  font-size: 11.5px;
+  color: var(--muted, #5a6577);
+  white-space: nowrap;
 }
 
 @media (max-width: 900px) {
