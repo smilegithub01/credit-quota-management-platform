@@ -1,5 +1,10 @@
 <template>
   <div class="approval-list-container">
+    <DemoOnlyBadge
+      mode="banner"
+      label="运维复核 · 业务审批仅用于演示"
+      text="UQMS 审批已收敛为运维复核（调剂 / 解冻 / 差错调账 / 白名单 / 补录）。如涉及授信审批或业务审批中心流转，仅用于演示展示。"
+    />
     <div class="search-area">
       <el-form :model="searchForm" inline label-width="90px">
         <el-row :gutter="20">
@@ -198,6 +203,7 @@ import {
   completeApprovalNode
 } from '@/api/approval'
 import { exportCsv, formatDateTime } from '@/utils/export'
+import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
 
 const emptyStartForm = () => ({
   processName: '',
@@ -208,6 +214,7 @@ const emptyStartForm = () => ({
 
 export default {
   name: 'ApprovalList',
+  components: { DemoOnlyBadge },
   setup() {
     const searchForm = reactive({
       businessType: '',
