@@ -190,13 +190,17 @@ export default {
         { id: 'ai-rules', group: 'AI 协驾（无副作用）', label: '说明预检规则口径与锁保护机制', hint: '规则库', icon: 'InfoFilled', action: () => openCopilotWithPrompt('说明预检规则口径') }
       )
       list.push(
-        { id: 'go-preflight', group: '核心工作台', label: '业务前预检试算（Dry-run）', hint: '/preflight', icon: 'Aim', action: () => router.push('/preflight') },
-        { id: 'go-dashboard', group: '核心工作台', label: '工作台总览', hint: '/dashboard', icon: 'Odometer', action: () => router.push('/dashboard') },
-        { id: 'go-query', group: '核心工作台', label: '多维查询视图（三层穿透）', hint: '/query', icon: 'DataAnalysis', action: () => router.push('/query') },
-        { id: 'go-quota', group: '业务办理', label: '额度管理台账', hint: '/quota', icon: 'Coin', action: () => router.push('/quota') },
-        { id: 'go-product-cfg', group: '业务办理', label: '产品额度配置中心', hint: '/quota/product-config', icon: 'Setting', action: () => router.push('/quota/product-config') },
-        { id: 'go-customer', group: '业务办理', label: '客户管理', hint: '/customer', icon: 'User', action: () => router.push('/customer') },
-        { id: 'go-approval', group: '业务办理', label: '审批流程', hint: '/approval', icon: 'DocumentChecked', action: () => router.push('/approval') }
+        { id: 'go-dashboard', group: '额度管理', label: '工作台总览', hint: '/dashboard', icon: 'Odometer', action: () => router.push('/dashboard') },
+        { id: 'go-quota', group: '额度管理', label: '额度台账', hint: '/quota', icon: 'Coin', action: () => router.push('/quota') },
+        { id: 'go-lifecycle', group: '额度管理', label: '额度生命周期', hint: '/lifecycle', icon: 'Refresh', action: () => router.push('/lifecycle') },
+        { id: 'go-query', group: '额度管理', label: '多维查询视图（三层穿透）', hint: '/query', icon: 'DataAnalysis', action: () => router.push('/query') },
+        { id: 'go-preflight', group: '额度管理', label: '业务前预检试算（仅试算）', hint: '/preflight', icon: 'Aim', action: () => router.push('/preflight') },
+        { id: 'go-customer', group: '额度管理', label: '客户管理', hint: '/customer', icon: 'User', action: () => router.push('/customer') },
+        { id: 'go-alerts', group: '风险管控', label: '预警中心', hint: '/alerts', icon: 'Bell', action: () => router.push('/alerts') },
+        { id: 'go-rules', group: '风险管控', label: '规则管理', hint: '/rules', icon: 'Operation', action: () => router.push('/rules') },
+        { id: 'go-product-cfg', group: '风险管控', label: '产品额度配置', hint: '/quota/product-config', icon: 'Setting', action: () => router.push('/quota/product-config') },
+        { id: 'go-approval', group: '运营管理', label: '运维复核', hint: '/approval', icon: 'DocumentChecked', action: () => router.push('/approval') },
+        { id: 'go-recon', group: '运营管理', label: '对账差错中心', hint: '/recon', icon: 'List', action: () => router.push('/recon') }
       )
       if (!isLedgerScope) {
         list.push(
