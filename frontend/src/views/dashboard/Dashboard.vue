@@ -5,14 +5,14 @@
       <div>
         <div class="page-head__title-row">
           <h2 class="page-head__title">工作台</h2>
-          <span class="caliber-badge caliber-badge--all" title="后端 /api/v1/dashboard/summary 执行全表 creditQuotaMapper.selectAll() 求和，包含父/子层级、SIM 演练及对照种子">
+          <span class="caliber-badge" title="后端 /api/v1/dashboard/summary 执行统一全表账本汇总，数据不区分演示，功能才区分">
             <span class="caliber-badge__dot" />
-            口径：全表 SUM(total_quota) · 含子额度与演练
+            统一账本口径 · 全表汇总
           </span>
         </div>
         <p class="page-head__desc">
           {{ greeting }}，{{ username }} · 今天是 {{ today }}
-          <span class="caliber-note">（工作台汇总取后端全表；主账本不含 SIM/DEMO_ 口径请在「额度管理」或授信总额卡片副注核对）</span>
+          <span class="caliber-note">（全站数据统一取同一套账本口径；涉及演示功能入口已单独标注「仅用于演示」）</span>
         </p>
       </div>
       <div class="page-head__actions">
@@ -99,18 +99,18 @@
     <!-- 主动风险洞察条（异步只读，不阻塞看板渲染） -->
     <InsightBar page="dashboard" :filter-hash="insightFilterHash" />
 
-    <!-- 融合原型工作台布局：我的待办（运维复核 / 风险预警双页签）+ 主账本额度概览 -->
+    <!-- 融合原型工作台布局：我的待办（运维复核 / 风险预警双页签）+ 统一账本额度概览 -->
     <el-row :gutter="16" class="fusion-row">
       <el-col :xs="24" :lg="15">
         <div class="panel chart-panel">
           <div class="panel__head">
-            <h3 class="panel__title">客户额度概览 <small class="muted-inline">（主账本不含 SIM/DEMO_）</small></h3>
+            <h3 class="panel__title">客户额度概览 <small class="muted-inline">（统一账本）</small></h3>
             <el-link type="primary" :underline="false" @click="$router.push('/quota')">
               全部台账 <el-icon><Right /></el-icon>
             </el-link>
           </div>
           <div class="panel__body log-body">
-            <el-table :data="overviewQuotas" size="small" empty-text="主账本暂无额度记录" style="width: 100%">
+            <el-table :data="overviewQuotas" size="small" empty-text="暂无额度记录" style="width: 100%">
               <el-table-column label="客户 / 层级" min-width="150">
                 <template #default="{ row }">
                   <div class="ov-name">{{ row.customerName || row.customerId }}</div>
@@ -168,7 +168,7 @@
                 </div>
               </el-tab-pane>
               <el-tab-pane :label="`风险预警 (${highAlertCount})`" name="alert">
-                <div v-if="alertPreview.length === 0" class="todo-empty">当前主账本暂无超限或高使用率预警</div>
+                <div v-if="alertPreview.length === 0" class="todo-empty">当前统一账本暂无超限或高使用率预警</div>
                 <div v-for="item in alertPreview" :key="item.quotaId" class="todo-item" @click="$router.push('/alerts')">
                   <div>
                     <div class="todo-title">{{ item.customerName || item.customerId }} (#{{ item.quotaId }})</div>
@@ -463,24 +463,23 @@ export default {
       summary.value = data
       const totalQ = Number(data.totalQuota || 0)
       const usedQ = Number(data.usedQuota || 0)
-      const availQ = data.availableQuota !== undefined ? Number(data.availableQuota) : Math.max(0, totalQ - usedQ)
+      const hasAvailQ = data.availableQuota !== undefined && data.availableQuota !== null && data.availableQuota !== ''
+      const availQ = hasAvailQ ? Number(data.availableQuota) : null
       const ratioPct = totalQ > 0 ? ((usedQ / totalQ) * 100).toFixed(1) + '%' : '0.0%'
       const verified = data.snapshotVerified === true
       const snapLabel = verified ? '快照已核验' : '实时快照'
 
-      let totalCaliberDetail = '公式：SUM(t_credit_quota.total_quota)，含父/子额度及 SIM/DEMO_'
-      let totalHintTitle = '来源：GET /api/v1/dashboard/summary（后端 creditQuotaMapper.selectAll() 全表求和，包含父子层级重复与 SIM/DEMO_ 演练数据）'
+      let totalCaliberDetail = '统一账本全表 SUM(total_quota)'
+      let totalHintTitle = '来源：GET /api/v1/dashboard/summary（后端全表求和，统一账本口径）'
       if (quotaListRes.status === 'fulfilled') {
         const rows = (quotaListRes.value && quotaListRes.value.data && quotaListRes.value.data.list) || []
         if (rows.length > 0) {
-          const mainRows = rows.filter(r => !isDemoOrSimRow(r))
-          overviewQuotas.value = mainRows.slice(0, 5)
-          const mainAllSum = mainRows.reduce((acc, r) => acc + Number(r.totalQuota || 0), 0)
-          const mainRootSum = mainRows
+          overviewQuotas.value = rows.slice(0, 5)
+          const rootSum = rows
             .filter(r => r.parentQuotaId === null || r.parentQuotaId === undefined || r.parentQuotaId === '')
             .reduce((acc, r) => acc + Number(r.totalQuota || 0), 0)
-          totalCaliberDetail = `主账本全层 ${formatMoney(mainAllSum)} · 仅顶层 ${formatMoney(mainRootSum)}`
-          totalHintTitle = `全表 SUM(total_quota) = ${formatMoney(totalQ)}（含父子层级 + SIM/DEMO_）；主账本排除 SIM/DEMO_ 全层级 = ${formatMoney(mainAllSum)}；主账本仅顶层根额度 (parentQuotaId=null) = ${formatMoney(mainRootSum)}`
+          totalCaliberDetail = `顶层根额度 ${formatMoney(rootSum)} · 全层含子项 ${formatMoney(totalQ)}`
+          totalHintTitle = `统一账本全表 SUM(total_quota) = ${formatMoney(totalQ)}；仅顶层根额度 (parentQuotaId=null) = ${formatMoney(rootSum)}`
         }
       }
 
@@ -490,10 +489,10 @@ export default {
       const dAvail = formatDelta(data.availableQuotaDelta, true)
 
       stats.value = [
-        { value: String(data.customerCount ?? 0), label: '客户总数', icon: 'User', cls: 'blue', hint: '全表客户记录数（含演练）', hintTitle: '来源：GET /api/v1/dashboard/summary customerInfoMapper.selectAll().size()', delta: dCust.text, deltaCls: dCust.cls, deltaTitle: dCust.title, snapshotLabel: snapLabel, verified },
-        { value: formatMoney(totalQ), label: '授信总额', icon: 'Coin', cls: 'green', hint: '全表 SUM(total_quota) · 含子额度与演练', hintTitle: totalHintTitle, caliberDetail: totalCaliberDetail, delta: dTotal.text, deltaCls: dTotal.cls, deltaTitle: dTotal.title, snapshotLabel: snapLabel, verified },
-        { value: formatMoney(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '全表使用率 ' + ratioPct + '（含子额度与演练）', hintTitle: '来源：GET /api/v1/dashboard/summary 全表 SUM(used_quota)', delta: dUsed.text, deltaCls: dUsed.cls, deltaTitle: dUsed.title, snapshotLabel: snapLabel, verified },
-        { value: formatMoney(availQ), label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '授信总额 − 已用额度（同全表口径）', hintTitle: '计算公式：summary.totalQuota - summary.usedQuota（含子额度与演练）', delta: dAvail.text, deltaCls: dAvail.cls, deltaTitle: dAvail.title, snapshotLabel: snapLabel, verified }
+        { value: String(data.customerCount ?? 0), label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', hintTitle: '来源：GET /api/v1/dashboard/summary customerInfoMapper.selectAll().size()', delta: dCust.text, deltaCls: dCust.cls, deltaTitle: dCust.title, snapshotLabel: snapLabel, verified },
+        { value: formatMoney(totalQ), label: '授信总额', icon: 'Coin', cls: 'green', hint: '统一账本 SUM(total_quota)', hintTitle: totalHintTitle, caliberDetail: totalCaliberDetail, delta: dTotal.text, deltaCls: dTotal.cls, deltaTitle: dTotal.title, snapshotLabel: snapLabel, verified },
+        { value: formatMoney(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '统一账本使用率 ' + ratioPct, hintTitle: '来源：GET /api/v1/dashboard/summary 全表 SUM(used_quota)', delta: dUsed.text, deltaCls: dUsed.cls, deltaTitle: dUsed.title, snapshotLabel: snapLabel, verified },
+        { value: availQ === null ? '—' : formatMoney(availQ), label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: availQ === null ? '后端暂未返回可用总额' : '后端返回可用额度（统一账本）', hintTitle: '来源：GET /api/v1/dashboard/summary availableQuota（缺失时诚实显示 —）', delta: dAvail.text, deltaCls: dAvail.cls, deltaTitle: dAvail.title, snapshotLabel: snapLabel, verified }
       ]
     }
     const loadQuotaTrend = async () => {
