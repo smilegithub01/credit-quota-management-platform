@@ -87,6 +87,10 @@ public class AiFactsBuilder {
     public List<AiFactDTO> build(String page, String customerId, String filterHash) {
         BigDecimal totalQuota;
         BigDecimal usedQuota;
+        BigDecimal frozenQuota;
+        BigDecimal availableQuota;
+        BigDecimal frozenOrExpiredUnavailable;
+        BigDecimal usageRatePct;
         long customerCount;
         long warningCount;
         String sourceLabel;
@@ -95,12 +99,14 @@ public class AiFactsBuilder {
         if (customerId != null && !customerId.isBlank()) {
             String cid = customerId.trim();
             customerQuotas = creditQuotaMapper.selectByCustomerId(cid);
-            totalQuota = customerQuotas.stream()
-                    .map(q -> q.getTotalQuota() != null ? q.getTotalQuota() : BigDecimal.ZERO)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-            usedQuota = customerQuotas.stream()
-                    .map(q -> q.getUsedQuota() != null ? q.getUsedQuota() : BigDecimal.ZERO)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            QuotaBalanceCalculator.QuotaBalance b = QuotaBalanceCalculator.summarize(
+                    QuotaBalanceCalculator.filterTopLevel(customerQuotas), java.time.LocalDate.now());
+            totalQuota = b.limit();
+            usedQuota = b.exposureOccupied();
+            frozenQuota = b.frozenOccupied();
+            availableQuota = b.available();
+            frozenOrExpiredUnavailable = b.frozenOrExpiredUnavailable();
+            usageRatePct = b.utilizationRate();
             customerCount = customerInfoMapper.selectById(cid) != null ? 1L : 0L;
             List<RiskWarning> warnings = riskWarningMapper.selectByCustomerId(cid);
             warningCount = warnings.stream()
@@ -110,16 +116,20 @@ public class AiFactsBuilder {
         } else {
             Map<String, Object> summary = dashboardService.summary();
             totalQuota = toBigDecimal(summary.get("totalQuota"));
-            usedQuota = toBigDecimal(summary.get("usedQuota"));
+            usedQuota = toBigDecimal(summary.get("exposureOccupied") != null
+                    ? summary.get("exposureOccupied") : summary.get("usedQuota"));
+            frozenQuota = toBigDecimal(summary.get("frozenQuota"));
+            availableQuota = summary.containsKey("availableQuota")
+                    ? toBigDecimal(summary.get("availableQuota"))
+                    : totalQuota.subtract(usedQuota).subtract(frozenQuota).max(BigDecimal.ZERO);
+            frozenOrExpiredUnavailable = toBigDecimal(summary.get("frozenOrExpiredUnavailable"));
+            usageRatePct = summary.containsKey("usageRate")
+                    ? toBigDecimal(summary.get("usageRate")).setScale(2, RoundingMode.HALF_UP)
+                    : QuotaBalanceCalculator.utilizationRate(usedQuota, totalQuota);
             customerCount = toLong(summary.get("customerCount"));
             warningCount = toLong(summary.get("unhandledWarnings"));
             sourceLabel = "/api/v1/dashboard/summary";
         }
-
-        BigDecimal availableQuota = totalQuota.subtract(usedQuota);
-        BigDecimal usageRatePct = totalQuota.compareTo(BigDecimal.ZERO) > 0
-                ? usedQuota.multiply(new BigDecimal("100")).divide(totalQuota, 2, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
         BigDecimal headroom60 = totalQuota.multiply(watchThreshold)
                 .subtract(usedQuota)
@@ -165,7 +175,7 @@ public class AiFactsBuilder {
                         .displayValue(formatCurrency(availableQuota))
                         .rawValue(availableQuota.setScale(2, RoundingMode.HALF_UP))
                         .unit("元")
-                        .formula("total_quota - used_quota")
+                        .formula("max(0, limit - exposure_occupied - frozen_occupied) [excl. frozen/expired]")
                         .source(sourceLabel)
                         .drillPath(quotaDrill)
                         .build(),
@@ -175,7 +185,7 @@ public class AiFactsBuilder {
                         .displayValue(usageRatePct.toPlainString() + "%")
                         .rawValue(usageRatePct)
                         .unit("%")
-                        .formula("used_quota / total_quota * 100")
+                        .formula("exposure_occupied / limit * 100")
                         .source(sourceLabel)
                         .drillPath(quotaDrill)
                         .build(),
@@ -216,6 +226,26 @@ public class AiFactsBuilder {
                         .rawValue(headroom80)
                         .unit("元")
                         .formula("total_quota * " + warningThreshold.toPlainString() + " - used_quota")
+                        .source(sourceLabel)
+                        .drillPath(quotaDrill)
+                        .build(),
+                AiFactDTO.builder()
+                        .id("frozen_quota")
+                        .label("冻结占用")
+                        .displayValue(formatCurrency(frozenQuota))
+                        .rawValue(frozenQuota.setScale(2, RoundingMode.HALF_UP))
+                        .unit("元")
+                        .formula("SUM(frozen_quota)")
+                        .source(sourceLabel)
+                        .drillPath(quotaDrill)
+                        .build(),
+                AiFactDTO.builder()
+                        .id("frozen_or_expired_unavailable")
+                        .label("冻结/到期不可用额")
+                        .displayValue(formatCurrency(frozenOrExpiredUnavailable))
+                        .rawValue(frozenOrExpiredUnavailable.setScale(2, RoundingMode.HALF_UP))
+                        .unit("元")
+                        .formula("SUM(remaining WHERE status IN (FROZEN,EXPIRED,...) OR expire_date < today)")
                         .source(sourceLabel)
                         .drillPath(quotaDrill)
                         .build()

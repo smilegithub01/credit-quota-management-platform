@@ -2,6 +2,8 @@ package com.bank.creditquota.service;
 
 import com.bank.creditquota.entity.*;
 import com.bank.creditquota.mapper.*;
+import com.bank.creditquota.service.QuotaBalanceCalculator.QuotaBalance;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -11,7 +13,13 @@ import java.util.*;
 
 /**
  * 仪表盘统计服务：实时聚合业务数据。
- * 当前数据量较小，采用内存聚合；数据量增长后可下沉为 SQL 聚合。
+ * <p>
+ * 汇总口径（Batch 1 轨道 A 定版）：
+ * <ul>
+ *   <li>仅汇总顶层额度节点（L1 集团总 + L3 独立客户总），避免父子层级重复计入</li>
+ *   <li>统一复用 {@link QuotaBalanceCalculator} 五词公式与恒等式</li>
+ *   <li>冻结或到期额度可用额计为 0，理论剩余单独列示于 {@code frozenOrExpiredUnavailable}</li>
+ * </ul>
  */
 @Service
 public class DashboardService {
@@ -22,6 +30,7 @@ public class DashboardService {
     private final RiskWarningMapper riskWarningMapper;
     private final RiskMonitoringIndexMapper riskMonitoringIndexMapper;
     private final QuotaUsageDetailMapper quotaUsageDetailMapper;
+    private final DataVersionService dataVersionService;
 
     public DashboardService(CustomerInfoMapper customerInfoMapper,
                             CreditQuotaMapper creditQuotaMapper,
@@ -29,22 +38,32 @@ public class DashboardService {
                             RiskWarningMapper riskWarningMapper,
                             RiskMonitoringIndexMapper riskMonitoringIndexMapper,
                             QuotaUsageDetailMapper quotaUsageDetailMapper) {
+        this(customerInfoMapper, creditQuotaMapper, approvalProcessMapper,
+                riskWarningMapper, riskMonitoringIndexMapper, quotaUsageDetailMapper, null);
+    }
+
+    @Autowired
+    public DashboardService(CustomerInfoMapper customerInfoMapper,
+                            CreditQuotaMapper creditQuotaMapper,
+                            ApprovalProcessMapper approvalProcessMapper,
+                            RiskWarningMapper riskWarningMapper,
+                            RiskMonitoringIndexMapper riskMonitoringIndexMapper,
+                            QuotaUsageDetailMapper quotaUsageDetailMapper,
+                            @Autowired(required = false) DataVersionService dataVersionService) {
         this.customerInfoMapper = customerInfoMapper;
         this.creditQuotaMapper = creditQuotaMapper;
         this.approvalProcessMapper = approvalProcessMapper;
         this.riskWarningMapper = riskWarningMapper;
         this.riskMonitoringIndexMapper = riskMonitoringIndexMapper;
         this.quotaUsageDetailMapper = quotaUsageDetailMapper;
+        this.dataVersionService = dataVersionService;
     }
 
     public Map<String, Object> summary() {
-        List<CreditQuota> quotas = creditQuotaMapper.selectAll();
-        BigDecimal totalQuota = quotas.stream()
-            .map(q -> q.getTotalQuota() != null ? q.getTotalQuota() : BigDecimal.ZERO)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal usedQuota = quotas.stream()
-            .map(q -> q.getUsedQuota() != null ? q.getUsedQuota() : BigDecimal.ZERO)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<CreditQuota> allQuotas = creditQuotaMapper.selectAll();
+        List<CreditQuota> topLevelQuotas = QuotaBalanceCalculator.filterTopLevel(allQuotas);
+        QuotaBalance balance = QuotaBalanceCalculator.summarize(topLevelQuotas, LocalDate.now());
+
         long pendingApprovals = approvalProcessMapper.selectAll().stream()
             .filter(p -> "RUNNING".equals(p.getProcessStatus())).count();
         long unhandledWarnings = riskWarningMapper.selectAll().stream()
@@ -52,11 +71,40 @@ public class DashboardService {
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("customerCount", customerInfoMapper.selectAll().size());
-        result.put("totalQuota", totalQuota);
-        result.put("usedQuota", usedQuota);
+        result.put("quotaRowCount", allQuotas != null ? allQuotas.size() : 0);
+        result.put("topLevelQuotaCount", topLevelQuotas.size());
+        result.put("totalQuota", balance.limit());
+        result.put("nominalOccupied", balance.nominalOccupied());
+        result.put("mitigantDeducted", balance.mitigantDeducted());
+        result.put("usedQuota", balance.exposureOccupied());
+        result.put("exposureOccupied", balance.exposureOccupied());
+        result.put("frozenQuota", balance.frozenOccupied());
+        result.put("availableQuota", balance.available());
+        result.put("frozenOrExpiredUnavailable", balance.frozenOrExpiredUnavailable());
+        result.put("usageRate", balance.utilizationRate());
+        result.put("formulaVersion", QuotaBalanceCalculator.FORMULA_VERSION);
         result.put("pendingApprovals", pendingApprovals);
         result.put("unhandledWarnings", unhandledWarnings);
+        if (dataVersionService != null) {
+            result.putAll(dataVersionService.getMetadata());
+        }
         return result;
+    }
+
+    public Map<String, Object> metadata() {
+        if (dataVersionService != null) {
+            return dataVersionService.getMetadata();
+        }
+        Map<String, Object> fallback = new LinkedHashMap<>();
+        fallback.put("dataVersion", null);
+        fallback.put("generatedAt", null);
+        fallback.put("formulaVersion", QuotaBalanceCalculator.FORMULA_VERSION);
+        fallback.put("demoWriteEnabled", false);
+        fallback.put("lastWriteAuditTime", null);
+        fallback.put("lastWriteAuditSource", null);
+        fallback.put("lastWriteAuditOperator", null);
+        fallback.put("lastWriteAuditMethod", null);
+        return fallback;
     }
 
     /** 近 7 天额度占用趋势（按日聚合 OCCUPY 明细） */

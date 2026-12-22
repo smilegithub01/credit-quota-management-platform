@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
@@ -35,6 +36,10 @@ public class DemoController {
     @Value("${app.simulator.enabled:false}")
     private boolean simulatorEnabled;
 
+    /** P0-1 漂移治理：演示造数/重置接口默认关闭（Fail-Closed），须显式开启且传入 confirm=true。 */
+    @Value("${app.demo-write.enabled:false}")
+    private boolean demoWriteEnabled;
+
     @Autowired
     private DemoDataService demoDataService;
 
@@ -50,15 +55,20 @@ public class DemoController {
         return ResponseEntity.ok(demoDataService.status());
     }
 
-    /** 一键造数：按真实占额/释放接口生成流水 */
+    /** 一键造数：默认关闭（app.demo-write.enabled=false），开启后亦须 confirm=true 显式确认 */
     @PostMapping("/generate")
-    public ResponseEntity<Map<String, Object>> generate(@RequestBody(required = false) DemoGenerateRequestDTO request) {
+    public ResponseEntity<Map<String, Object>> generate(
+            @RequestBody(required = false) DemoGenerateRequestDTO request,
+            @RequestParam(defaultValue = "false") boolean confirm) {
+        requireDemoWriteEnabled(confirm);
         return ResponseEntity.ok(demoDataService.generate(request));
     }
 
-    /** 重置演示数据：回滚已用额度并删除演示流水 */
+    /** 重置演示数据：默认关闭（app.demo-write.enabled=false），开启后亦须 confirm=true 显式确认 */
     @PostMapping("/reset")
-    public ResponseEntity<Map<String, Object>> reset() {
+    public ResponseEntity<Map<String, Object>> reset(
+            @RequestParam(defaultValue = "false") boolean confirm) {
+        requireDemoWriteEnabled(confirm);
         return ResponseEntity.ok(demoDataService.reset());
     }
 
@@ -177,6 +187,15 @@ public class DemoController {
     private void requireSimulatorEnabled() {
         if (!simulatorEnabled) {
             throw new BusinessException(403, "演练台代理未启用（app.simulator.enabled=false），已拒绝请求");
+        }
+    }
+
+    private void requireDemoWriteEnabled(boolean confirm) {
+        if (!demoWriteEnabled) {
+            throw new BusinessException(403, "演示造数/重置写入口已冻结（app.demo-write.enabled=false），已拒绝静默写入");
+        }
+        if (!confirm) {
+            throw new BusinessException(400, "演示造数/重置为高风险写入操作，请显式传入 confirm=true 确认执行");
         }
     }
 }

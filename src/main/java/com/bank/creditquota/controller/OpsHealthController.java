@@ -1,6 +1,7 @@
 package com.bank.creditquota.controller;
 
 import com.bank.creditquota.common.ApiResponse;
+import com.bank.creditquota.service.DataVersionService;
 import com.bank.creditquota.service.UqmsMetricsRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,6 +33,12 @@ import java.util.Map;
 public class OpsHealthController {
 
     private final UqmsMetricsRegistry metricsRegistry;
+    private DataVersionService dataVersionService;
+
+    @Autowired(required = false)
+    public void setDataVersionService(DataVersionService dataVersionService) {
+        this.dataVersionService = dataVersionService;
+    }
 
     @Value("${uqms.ops.backup-max-age-hours:26}")
     private long backupMaxAgeHours = 26L;
@@ -114,6 +121,25 @@ public class OpsHealthController {
     public ResponseEntity<ApiResponse<UqmsMetricsRegistry.MetricsSnapshot>> opsMetrics() {
         UqmsMetricsRegistry.MetricsSnapshot snapshot = metricsRegistry.snapshot(LocalDate.now(), LocalDateTime.now());
         return ResponseEntity.ok(ApiResponse.ok(snapshot));
+    }
+
+    /**
+     * 数据集版本与最近写入审计元信息（拿不到的字段返回 null，绝不编造）。
+     */
+    @GetMapping("/data-version")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> dataVersion() {
+        Map<String, Object> payload = dataVersionService != null
+                ? dataVersionService.getMetadata()
+                : new LinkedHashMap<>();
+        if (dataVersionService == null) {
+            payload.put("dataVersion", null);
+            payload.put("generatedAt", null);
+            payload.put("formulaVersion", com.bank.creditquota.service.QuotaBalanceCalculator.FORMULA_VERSION);
+            payload.put("demoWriteEnabled", false);
+            payload.put("lastWriteAuditTime", null);
+            payload.put("lastWriteAuditSource", null);
+        }
+        return ResponseEntity.ok(ApiResponse.ok(payload));
     }
 
     private Instant parseBackupTimestamp(String raw) {
