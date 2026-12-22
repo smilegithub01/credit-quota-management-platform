@@ -24,12 +24,13 @@ public class AiNumberVerifier {
     private static final Pattern FACT_REF_PATTERN = Pattern.compile("\\{\\{fact:([a-zA-Z0-9_]+)}}");
     private static final Pattern LIST_PREFIX_PATTERN = Pattern.compile("(?m)^\\s*\\d+[.)、]\\s*");
     private static final Pattern ORDINAL_PATTERN = Pattern.compile("第\\s*\\d+\\s*[条项个步笔户页层类]");
+    private static final Pattern ISO_TIMESTAMP_PATTERN = Pattern.compile("\\b\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:\\d{2})?\\b");
     private static final Pattern DATE_PATTERN = Pattern.compile("\\b\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}\\b|\\d{4}年\\d{1,2}月\\d{1,2}日");
     private static final Pattern TIME_PATTERN = Pattern.compile("\\b\\d{1,2}:\\d{2}(?::\\d{2})?\\b");
     private static final Pattern YEAR_PATTERN = Pattern.compile("(?<!\\d)(?:19\\d{2}|20\\d{2})(?=年|\\b)");
     private static final Pattern DURATION_PATTERN = Pattern.compile("\\d+(?:\\.\\d+)?\\s*(?:个月|天|日|小时|分钟|秒|年)");
     private static final Pattern VERSION_OR_CODE_PATTERN = Pattern.compile("\\bv\\d+(?:\\.\\d+)+\\b|HTTP\\s+\\d{3}|\\b\\d{3}错误", Pattern.CASE_INSENSITIVE);
-    private static final Pattern NUMBER_TOKEN_PATTERN = Pattern.compile("(?<![a-zA-Z0-9_])([+-]?¥?\\s*\\d{1,3}(?:,\\d{3})*(?:\\.\\d+)?|[+-]?¥?\\s*\\d+(?:\\.\\d+)?)\\s*(亿|万|%|元|户|条|笔|项)?");
+    private static final Pattern NUMBER_TOKEN_PATTERN = Pattern.compile("(?<![a-zA-Z0-9_])([+-]?¥?\\s*\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|[+-]?¥?\\s*\\d+(?:\\.\\d+)?)\\s*(亿|万|%|元|户|条|笔|项)?");
 
     private static final Set<BigDecimal> WHITELIST_THRESHOLDS = Set.of(
             new BigDecimal("60"),
@@ -66,6 +67,7 @@ public class AiNumberVerifier {
 
         // 2) 移除占位符并做白名单掩码，避免序号/阈值/日期/时间/期限误报
         String scrubbed = FACT_REF_PATTERN.matcher(text).replaceAll(" ");
+        scrubbed = ISO_TIMESTAMP_PATTERN.matcher(scrubbed).replaceAll(" ");
         scrubbed = DATE_PATTERN.matcher(scrubbed).replaceAll(" ");
         scrubbed = TIME_PATTERN.matcher(scrubbed).replaceAll(" ");
         scrubbed = LIST_PREFIX_PATTERN.matcher(scrubbed).replaceAll(" ");

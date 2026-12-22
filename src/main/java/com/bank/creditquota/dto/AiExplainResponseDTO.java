@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -48,6 +49,9 @@ public class AiExplainResponseDTO {
 
     /** 耗时（毫秒） */
     private Long latencyMs;
+
+    /** 数字核验被拦截的 token 列表（仅 NUMBER_MISMATCH 降级时填充，最多 10 条） */
+    private List<String> unverifiedNumbers;
 
     @Data
     @Builder

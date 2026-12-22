@@ -18,12 +18,14 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.Map;
 import java.util.concurrent.Flow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
@@ -431,6 +433,7 @@ class AiDraftReviewServiceTest {
     @SuppressWarnings("unchecked")
     void structuredJsonWithWrongUnitConversionDegradesToNumberMismatch() throws Exception {
         properties.setApiKey("dummy-test-key");
+        properties.setTimeoutSeconds(15);
         properties.setBaseUrl("https://integrate.api.nvidia.com/v1");
         when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
         when(factsBuilder.build(any(), any(), any())).thenReturn(incidentFacts());
@@ -462,7 +465,11 @@ class AiDraftReviewServiceTest {
 
         assertFalse(res.isSideEffect());
         assertEquals("fallback", res.getSourceMeta().getMode());
+        verify(mockClient, times(2)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
         assertEquals(AiDraftReviewService.DEGRADE_NUMBER_MISMATCH, res.getSourceMeta().getDegradeReason());
+        assertNotNull(res.getSourceMeta().getUnverifiedNumbers());
+        assertFalse(res.getSourceMeta().getUnverifiedNumbers().isEmpty());
+        assertTrue(res.getSourceMeta().getUnverifiedNumbers().stream().anyMatch(s -> s.contains("2.55")));
         assertEquals(5, res.getSections().size());
         assertTrue(res.getDraftText().contains("[待人工补充]"));
         assertTrue(res.getDraftText().contains("¥2,554,600,000.00"));
@@ -502,7 +509,9 @@ class AiDraftReviewServiceTest {
                 AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
 
         assertFalse(res.isSideEffect());
+        verify(mockClient, times(1)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
         assertEquals("llm", res.getSourceMeta().getMode());
+        assertNull(res.getSourceMeta().getUnverifiedNumbers());
         assertEquals(5, res.getSections().size());
         assertTrue(res.getDraftText().contains("¥2,554,600,000.00"));
     }
@@ -511,6 +520,7 @@ class AiDraftReviewServiceTest {
     @SuppressWarnings("unchecked")
     void plainTextRetryPathWithWrongConversionDegradesToNumberMismatch() throws Exception {
         properties.setApiKey("dummy-test-key");
+        properties.setTimeoutSeconds(15);
         properties.setBaseUrl("https://integrate.api.nvidia.com/v1");
         when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
         when(factsBuilder.build(any(), any(), any())).thenReturn(incidentFacts());
@@ -543,10 +553,13 @@ class AiDraftReviewServiceTest {
         AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
                 AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
 
-        verify(mockClient, times(2)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+        // 1st structured JSON -> 400 format rejection, 2nd plain text -> blocked, 3rd plain text retry -> still blocked
+        verify(mockClient, times(3)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
         assertFalse(res.isSideEffect());
         assertEquals("fallback", res.getSourceMeta().getMode());
         assertEquals(AiDraftReviewService.DEGRADE_NUMBER_MISMATCH, res.getSourceMeta().getDegradeReason());
+        assertNotNull(res.getSourceMeta().getUnverifiedNumbers());
+        assertFalse(res.getSourceMeta().getUnverifiedNumbers().isEmpty());
         assertEquals(5, res.getSections().size());
         assertTrue(res.getDraftText().contains("[待人工补充]"));
     }
@@ -596,6 +609,107 @@ class AiDraftReviewServiceTest {
                         .build());
 
         assertEquals("llm", res.getSourceMeta().getMode());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void structuredJsonRetrySucceedsAfterFirstNumberMismatch() throws Exception {
+        properties.setApiKey("dummy-test-key");
+        properties.setTimeoutSeconds(15);
+        properties.setBaseUrl("https://integrate.api.nvidia.com/v1");
+        when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
+        when(factsBuilder.build(any(), any(), any())).thenReturn(incidentFacts());
+
+        String badContent = objectMapper.writeValueAsString(Map.of(
+                AiDraftReviewService.FIELD_CONCLUSION, "当前整体使用率 25.61%，建议持续监测。",
+                AiDraftReviewService.FIELD_CORE_METRICS, "总额 2.55 亿元，已用 0.65 亿元。",
+                AiDraftReviewService.FIELD_RISKS, "客户 18 户。",
+                AiDraftReviewService.FIELD_MITIGATION, "核实客户经营情况：[待人工补充]。",
+                AiDraftReviewService.FIELD_DATA_BASIS, "基于 UQMS 只读事实包。"
+        ));
+        String goodContent = objectMapper.writeValueAsString(Map.of(
+                AiDraftReviewService.FIELD_CONCLUSION, "当前整体使用率 25.61%，建议持续监测。",
+                AiDraftReviewService.FIELD_CORE_METRICS, "总额 ¥2,554,600,000.00，已用 ¥654,253,247.00，可用 ¥1,900,346,753.00，客户 18 户。",
+                AiDraftReviewService.FIELD_RISKS, "距 60% 关注线余量 ¥878,506,753.00，距 80% 预警线余量 ¥1,389,426,753.00。",
+                AiDraftReviewService.FIELD_MITIGATION, "核实客户经营情况：[待人工补充]。",
+                AiDraftReviewService.FIELD_DATA_BASIS, "基于 UQMS 只读事实包。"
+        ));
+
+        HttpResponse<String> badResp = Mockito.mock(HttpResponse.class);
+        when(badResp.statusCode()).thenReturn(200);
+        when(badResp.body()).thenReturn(objectMapper.writeValueAsString(Map.of(
+                "choices", List.of(Map.of("finish_reason", "stop", "message", Map.of("content", badContent)))
+        )));
+
+        HttpResponse<String> goodResp = Mockito.mock(HttpResponse.class);
+        when(goodResp.statusCode()).thenReturn(200);
+        when(goodResp.body()).thenReturn(objectMapper.writeValueAsString(Map.of(
+                "choices", List.of(Map.of("finish_reason", "stop", "message", Map.of("content", goodContent)))
+        )));
+
+        HttpClient mockClient = Mockito.mock(HttpClient.class);
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(badResp, goodResp);
+
+        AiDraftReviewService llmService = new AiDraftReviewService(
+                properties, quotaLimiter, factsBuilder, objectMapper, mockClient, new AiNumberVerifier());
+        AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
+                AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
+
+        ArgumentCaptor<HttpRequest> reqCaptor = ArgumentCaptor.forClass(HttpRequest.class);
+        verify(mockClient, times(2)).send(reqCaptor.capture(), any(HttpResponse.BodyHandler.class));
+        verify(quotaLimiter, times(1)).tryConsume(any(), any(Integer.class));
+
+        String secondBody = readRequestBody(reqCaptor.getAllValues().get(1));
+        assertTrue(secondBody.contains("2.55"), "Retry prompt must list blocked token, got: " + secondBody);
+
+        assertFalse(res.isSideEffect());
+        assertEquals("llm", res.getSourceMeta().getMode());
+        assertNull(res.getSourceMeta().getUnverifiedNumbers());
+        assertEquals(5, res.getSections().size());
+        assertTrue(res.getDraftText().contains("¥2,554,600,000.00"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void structuredJsonSkipsRetryWhenRemainingBudgetBelowThreshold() throws Exception {
+        properties.setApiKey("dummy-test-key");
+        properties.setTimeoutSeconds(15);
+        properties.setBaseUrl("https://integrate.api.nvidia.com/v1");
+        when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
+        when(factsBuilder.build(any(), any(), any())).thenReturn(incidentFacts());
+
+        String badContent = objectMapper.writeValueAsString(Map.of(
+                AiDraftReviewService.FIELD_CONCLUSION, "当前整体使用率 25.61%。",
+                AiDraftReviewService.FIELD_CORE_METRICS, "总额 2.55 亿元。",
+                AiDraftReviewService.FIELD_RISKS, "客户 18 户。",
+                AiDraftReviewService.FIELD_MITIGATION, "待核查：[待人工补充]。",
+                AiDraftReviewService.FIELD_DATA_BASIS, "基于 UQMS 只读事实包。"
+        ));
+        HttpResponse<String> badResp = Mockito.mock(HttpResponse.class);
+        when(badResp.statusCode()).thenReturn(200);
+        when(badResp.body()).thenReturn(objectMapper.writeValueAsString(Map.of(
+                "choices", List.of(Map.of("finish_reason", "stop", "message", Map.of("content", badContent)))
+        )));
+
+        AtomicLong nowMs = new AtomicLong(1_000_000L);
+        HttpClient mockClient = Mockito.mock(HttpClient.class);
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenAnswer(inv -> {
+            // Simulate 11s spent on 1st call -> only 4s left (< MIN_RETRY_BUDGET_MS = 5s)
+            nowMs.addAndGet(11_000L);
+            return badResp;
+        });
+
+        AiDraftReviewService llmService = new AiDraftReviewService(
+                properties, quotaLimiter, factsBuilder, objectMapper, mockClient, new AiNumberVerifier(), nowMs::get);
+        AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
+                AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
+
+        verify(mockClient, times(1)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+        assertEquals("fallback", res.getSourceMeta().getMode());
+        assertEquals(AiDraftReviewService.DEGRADE_NUMBER_MISMATCH, res.getSourceMeta().getDegradeReason());
+        assertNotNull(res.getSourceMeta().getUnverifiedNumbers());
+        assertFalse(res.getSourceMeta().getUnverifiedNumbers().isEmpty());
     }
 
     private List<AiFactDTO> incidentFacts() {

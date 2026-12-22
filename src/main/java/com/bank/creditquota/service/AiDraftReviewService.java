@@ -29,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.LongSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -48,6 +49,8 @@ public class AiDraftReviewService {
     public static final String MANUAL_PLACEHOLDER = "[待人工补充]";
     public static final String DEGRADE_INCOMPLETE_OUTPUT = "模型输出截断或不完整，已切换完整五段确定性模板";
     public static final String DEGRADE_NUMBER_MISMATCH = "NUMBER_MISMATCH";
+    public static final long MIN_RETRY_BUDGET_MS = 5000L;
+    public static final int MAX_UNVERIFIED_TOKENS = 10;
     private static final Pattern EXTRACT_NUMBER_PATTERN = Pattern.compile("[+-]?¥?\\s*\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|[+-]?¥?\\s*\\d+(?:\\.\\d+)?");
 
     public static final String SCHEMA_NAME = "uqms_draft_review_sections";
@@ -82,6 +85,7 @@ public class AiDraftReviewService {
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
     private final AiNumberVerifier numberVerifier;
+    private final LongSupplier clockMs;
 
     @Autowired
     public AiDraftReviewService(LlmProperties properties,
@@ -89,14 +93,14 @@ public class AiDraftReviewService {
                                 AiFactsBuilder factsBuilder,
                                 ObjectMapper objectMapper,
                                 AiNumberVerifier numberVerifier) {
-        this(properties, quotaLimiter, factsBuilder, objectMapper, buildDefaultHttpClient(properties), numberVerifier);
+        this(properties, quotaLimiter, factsBuilder, objectMapper, buildDefaultHttpClient(properties), numberVerifier, System::currentTimeMillis);
     }
 
     public AiDraftReviewService(LlmProperties properties,
                                 AiDailyQuotaLimiter quotaLimiter,
                                 AiFactsBuilder factsBuilder,
                                 ObjectMapper objectMapper) {
-        this(properties, quotaLimiter, factsBuilder, objectMapper, buildDefaultHttpClient(properties), new AiNumberVerifier());
+        this(properties, quotaLimiter, factsBuilder, objectMapper, buildDefaultHttpClient(properties), new AiNumberVerifier(), System::currentTimeMillis);
     }
 
     AiDraftReviewService(LlmProperties properties,
@@ -104,7 +108,7 @@ public class AiDraftReviewService {
                          AiFactsBuilder factsBuilder,
                          ObjectMapper objectMapper,
                          HttpClient httpClient) {
-        this(properties, quotaLimiter, factsBuilder, objectMapper, httpClient, new AiNumberVerifier());
+        this(properties, quotaLimiter, factsBuilder, objectMapper, httpClient, new AiNumberVerifier(), System::currentTimeMillis);
     }
 
     AiDraftReviewService(LlmProperties properties,
@@ -113,12 +117,23 @@ public class AiDraftReviewService {
                          ObjectMapper objectMapper,
                          HttpClient httpClient,
                          AiNumberVerifier numberVerifier) {
+        this(properties, quotaLimiter, factsBuilder, objectMapper, httpClient, numberVerifier, System::currentTimeMillis);
+    }
+
+    AiDraftReviewService(LlmProperties properties,
+                         AiDailyQuotaLimiter quotaLimiter,
+                         AiFactsBuilder factsBuilder,
+                         ObjectMapper objectMapper,
+                         HttpClient httpClient,
+                         AiNumberVerifier numberVerifier,
+                         LongSupplier clockMs) {
         this.properties = properties;
         this.quotaLimiter = quotaLimiter;
         this.factsBuilder = factsBuilder;
         this.objectMapper = objectMapper;
         this.httpClient = httpClient;
         this.numberVerifier = numberVerifier != null ? numberVerifier : new AiNumberVerifier();
+        this.clockMs = clockMs != null ? clockMs : System::currentTimeMillis;
     }
 
     private static HttpClient buildDefaultHttpClient(LlmProperties properties) {
@@ -129,7 +144,7 @@ public class AiDraftReviewService {
     }
 
     public AiDraftReviewResponseDTO generateDraft(String userId, AiDraftReviewRequestDTO request) {
-        long startMs = System.currentTimeMillis();
+        long startMs = clockMs.getAsLong();
         String snapshotAt = OffsetDateTime.now(ZoneOffset.UTC).toString();
         AiDraftReviewRequestDTO req = request != null ? request : new AiDraftReviewRequestDTO();
         String templateType = AiDraftTemplates.normalizeTemplateType(req.getTemplateType());
@@ -152,18 +167,20 @@ public class AiDraftReviewService {
             int timeoutSec = Math.max(1, Math.min(properties.getTimeoutSeconds(), 15));
             long deadlineMs = startMs + timeoutSec * 1000L;
 
+            boolean useResponseFormat = true;
             HttpResponse<String> response = sendChatCompletion(
-                    endpoint, apiKey, templateType, req, facts, snapshotAt, true, deadlineMs);
+                    endpoint, apiKey, templateType, req, facts, snapshotAt, useResponseFormat, deadlineMs, null);
             int status = response.statusCode();
 
             if (isResponseFormatRejected(status)) {
                 log.info("ai_draft_review retry without response_format template={} status={}", templateType, status);
-                long remainingMs = deadlineMs - System.currentTimeMillis();
+                long remainingMs = deadlineMs - clockMs.getAsLong();
                 if (remainingMs <= 0) {
                     return fallback(templateType, req, facts, "TIMEOUT", snapshotAt, startMs);
                 }
+                useResponseFormat = false;
                 response = sendChatCompletion(
-                        endpoint, apiKey, templateType, req, facts, snapshotAt, false, deadlineMs);
+                        endpoint, apiKey, templateType, req, facts, snapshotAt, false, deadlineMs, null);
                 status = response.statusCode();
             }
 
@@ -174,49 +191,68 @@ public class AiDraftReviewService {
                 return fallback(templateType, req, facts, "HTTP_" + status, snapshotAt, startMs);
             }
 
-            JsonNode root = objectMapper.readTree(response.body());
-            JsonNode choices = root.path("choices");
-            if (!choices.isArray() || choices.isEmpty()) {
-                return fallback(templateType, req, facts, "EMPTY_RESPONSE", snapshotAt, startMs);
-            }
-
-            JsonNode firstChoice = choices.get(0);
-            String finishReason = firstChoice.path("finish_reason").asText("");
-            String content = firstChoice.path("message").path("content").asText("");
-            if (content == null || content.isBlank()) {
-                return fallback(templateType, req, facts, "EMPTY_RESPONSE", snapshotAt, startMs);
-            }
-
-            String rawContent = content.trim();
             int maxChars = properties.getDraftMaxOutputChars() > 0 ? properties.getDraftMaxOutputChars() : 3200;
-            if ("length".equalsIgnoreCase(finishReason)) {
-                return fallback(templateType, req, facts, DEGRADE_INCOMPLETE_OUTPUT, snapshotAt, startMs);
+            ParsedDraft firstParsed = parseDraftResponse(response.body(), templateType, req, facts, snapshotAt, maxChars);
+            if (firstParsed.errorReason != null) {
+                return fallback(templateType, req, facts, firstParsed.errorReason, snapshotAt, startMs);
             }
 
-            List<DraftSectionDTO> sections = tryParseStructuredSections(rawContent);
-            String draftText;
-            if (sections != null) {
-                draftText = AiDraftTemplates.joinSections(sections);
-                if (draftText.length() > maxChars) {
-                    return fallback(templateType, req, facts, DEGRADE_INCOMPLETE_OUTPUT, snapshotAt, startMs);
-                }
-            } else {
-                draftText = rawContent;
-                if (!isDraftComplete(draftText, finishReason) || draftText.length() > maxChars) {
-                    return fallback(templateType, req, facts, DEGRADE_INCOMPLETE_OUTPUT, snapshotAt, startMs);
-                }
-                sections = parseSectionsOrWrap(draftText, templateType, req, facts, snapshotAt);
-            }
-
+            String draftText = firstParsed.draftText;
+            List<DraftSectionDTO> sections = firstParsed.sections;
             List<AiFactDTO> verificationFacts = buildVerificationFacts(facts, req.getScenarioSnapshot());
             VerificationResult verification = numberVerifier.verify(draftText, verificationFacts);
-            if (!verification.unverifiedNumbers().isEmpty() || !verification.invalidRefs().isEmpty()) {
-                log.warn("ai_draft_review number_mismatch template={} unverifiedTokens={} invalidRefs={}",
-                        templateType, verification.unverifiedNumbers(), verification.invalidRefs());
-                return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs);
+
+            if (hasVerificationIssue(verification)) {
+                List<String> firstBlockedTokens = collectBlockedTokens(verification);
+                long remainingMs = deadlineMs - clockMs.getAsLong();
+                if (remainingMs < MIN_RETRY_BUDGET_MS) {
+                    log.warn("ai_draft_review number_mismatch_retry_skipped template={} remainingMs={} minBudgetMs={} unverifiedTokens={} invalidRefs={}",
+                            templateType, remainingMs, MIN_RETRY_BUDGET_MS, verification.unverifiedNumbers(), verification.invalidRefs());
+                    return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs, firstBlockedTokens);
+                }
+
+                log.warn("ai_draft_review number_mismatch_first_attempt template={} remainingMs={} unverifiedTokens={} invalidRefs={}",
+                        templateType, remainingMs, verification.unverifiedNumbers(), verification.invalidRefs());
+
+                String correctionPrompt = buildCorrectionPrompt(firstBlockedTokens, useResponseFormat);
+                try {
+                    HttpResponse<String> retryResponse = sendChatCompletion(
+                            endpoint, apiKey, templateType, req, facts, snapshotAt, useResponseFormat, deadlineMs, correctionPrompt);
+                    int retryStatus = retryResponse.statusCode();
+                    if (retryStatus < 200 || retryStatus >= 300) {
+                        log.warn("ai_draft_review number_mismatch_retry_http_error template={} status={} unverifiedTokens={}",
+                                templateType, retryStatus, firstBlockedTokens);
+                        return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs, firstBlockedTokens);
+                    }
+                    ParsedDraft retryParsed = parseDraftResponse(retryResponse.body(), templateType, req, facts, snapshotAt, maxChars);
+                    if (retryParsed.errorReason != null) {
+                        log.warn("ai_draft_review number_mismatch_retry_incomplete template={} reason={} unverifiedTokens={}",
+                                templateType, retryParsed.errorReason, firstBlockedTokens);
+                        return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs, firstBlockedTokens);
+                    }
+                    VerificationResult retryVerification = numberVerifier.verify(retryParsed.draftText, verificationFacts);
+                    if (hasVerificationIssue(retryVerification)) {
+                        List<String> retryBlockedTokens = collectBlockedTokens(retryVerification);
+                        log.warn("ai_draft_review number_mismatch_after_retry template={} unverifiedTokens={} invalidRefs={}",
+                                templateType, retryVerification.unverifiedNumbers(), retryVerification.invalidRefs());
+                        return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs, retryBlockedTokens);
+                    }
+                    draftText = retryParsed.draftText;
+                    sections = retryParsed.sections;
+                    log.info("ai_draft_review number_mismatch_retry_recovered template={}", templateType);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    log.warn("ai_draft_review number_mismatch_retry_interrupted template={} unverifiedTokens={}",
+                            templateType, firstBlockedTokens);
+                    return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs, firstBlockedTokens);
+                } catch (Exception retryEx) {
+                    log.warn("ai_draft_review number_mismatch_retry_failed template={} type={} unverifiedTokens={}",
+                            templateType, retryEx.getClass().getSimpleName(), firstBlockedTokens);
+                    return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs, firstBlockedTokens);
+                }
             }
 
-            long latencyMs = System.currentTimeMillis() - startMs;
+            long latencyMs = clockMs.getAsLong() - startMs;
             log.info("ai_draft_review mode=llm template={} latencyMs={}", templateType, latencyMs);
 
             return AiDraftReviewResponseDTO.builder()
@@ -255,10 +291,11 @@ public class AiDraftReviewService {
             List<AiFactDTO> facts,
             String snapshotAt,
             boolean includeResponseFormat,
-            long deadlineMs) throws Exception {
-        Map<String, Object> payload = buildPayload(templateType, req, facts, snapshotAt, includeResponseFormat);
+            long deadlineMs,
+            String correctionPrompt) throws Exception {
+        Map<String, Object> payload = buildPayload(templateType, req, facts, snapshotAt, includeResponseFormat, correctionPrompt);
         String jsonBody = objectMapper.writeValueAsString(payload);
-        long remainingMs = Math.max(1000L, deadlineMs - System.currentTimeMillis());
+        long remainingMs = Math.max(1000L, deadlineMs - clockMs.getAsLong());
 
         HttpRequest httpRequest = HttpRequest.newBuilder()
                 .uri(URI.create(endpoint))
@@ -282,6 +319,17 @@ public class AiDraftReviewService {
             String reason,
             String snapshotAt,
             long startMs) {
+        return fallback(templateType, req, facts, reason, snapshotAt, startMs, null);
+    }
+
+    private AiDraftReviewResponseDTO fallback(
+            String templateType,
+            AiDraftReviewRequestDTO req,
+            List<AiFactDTO> facts,
+            String reason,
+            String snapshotAt,
+            long startMs,
+            List<String> unverifiedNumbers) {
         List<DraftSectionDTO> sections = AiDraftTemplates.buildFallbackSections(
                 templateType,
                 req.getCustomerId(),
@@ -290,23 +338,27 @@ public class AiDraftReviewService {
                 req.getAnalysisContext(),
                 snapshotAt);
         String draftText = AiDraftTemplates.joinSections(sections);
-        long latencyMs = System.currentTimeMillis() - startMs;
+        long latencyMs = clockMs.getAsLong() - startMs;
 
         log.info("ai_draft_review mode=fallback template={} reason={} latencyMs={}", templateType, reason, latencyMs);
+
+        SourceMetaDTO.SourceMetaDTOBuilder metaBuilder = SourceMetaDTO.builder()
+                .mode("fallback")
+                .provider(PROVIDER_RULE)
+                .ruleVersion(RULE_VERSION)
+                .snapshotAt(snapshotAt)
+                .latencyMs(latencyMs)
+                .degradeReason(reason);
+        if (DEGRADE_NUMBER_MISMATCH.equals(reason) && unverifiedNumbers != null && !unverifiedNumbers.isEmpty()) {
+            metaBuilder.unverifiedNumbers(unverifiedNumbers);
+        }
 
         return AiDraftReviewResponseDTO.builder()
                 .templateType(templateType)
                 .draftText(draftText)
                 .sections(sections)
                 .facts(facts)
-                .sourceMeta(SourceMetaDTO.builder()
-                        .mode("fallback")
-                        .provider(PROVIDER_RULE)
-                        .ruleVersion(RULE_VERSION)
-                        .snapshotAt(snapshotAt)
-                        .latencyMs(latencyMs)
-                        .degradeReason(reason)
-                        .build())
+                .sourceMeta(metaBuilder.build())
                 .watermark(AiDraftTemplates.WATERMARK)
                 .sideEffect(false)
                 .build();
@@ -317,7 +369,8 @@ public class AiDraftReviewService {
             AiDraftReviewRequestDTO req,
             List<AiFactDTO> facts,
             String snapshotAt,
-            boolean includeResponseFormat) {
+            boolean includeResponseFormat,
+            String correctionPrompt) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", properties.getModel());
         int draftMaxTokens = properties.getDraftMaxTokens() > 0 ? properties.getDraftMaxTokens() : 1200;
@@ -337,8 +390,11 @@ public class AiDraftReviewService {
 
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", SYSTEM_PROMPT));
-        messages.add(Map.of("role", "user", "content",
-                buildUserPrompt(templateType, req, facts, snapshotAt, includeResponseFormat)));
+        String userContent = buildUserPrompt(templateType, req, facts, snapshotAt, includeResponseFormat);
+        if (correctionPrompt != null && !correctionPrompt.isBlank()) {
+            userContent = userContent + "\n" + correctionPrompt;
+        }
+        messages.add(Map.of("role", "user", "content", userContent));
         payload.put("messages", messages);
         return payload;
     }
@@ -585,6 +641,93 @@ public class AiDraftReviewService {
                 collectNumericFacts(item, path + "_" + i, out);
                 i++;
             }
+        }
+    }
+
+    private ParsedDraft parseDraftResponse(
+            String responseBody,
+            String templateType,
+            AiDraftReviewRequestDTO req,
+            List<AiFactDTO> facts,
+            String snapshotAt,
+            int maxChars) throws Exception {
+        JsonNode root = objectMapper.readTree(responseBody);
+        JsonNode choices = root.path("choices");
+        if (!choices.isArray() || choices.isEmpty()) {
+            return ParsedDraft.error("EMPTY_RESPONSE");
+        }
+        JsonNode firstChoice = choices.get(0);
+        String finishReason = firstChoice.path("finish_reason").asText("");
+        String content = firstChoice.path("message").path("content").asText("");
+        if (content == null || content.isBlank()) {
+            return ParsedDraft.error("EMPTY_RESPONSE");
+        }
+        String rawContent = content.trim();
+        if ("length".equalsIgnoreCase(finishReason)) {
+            return ParsedDraft.error(DEGRADE_INCOMPLETE_OUTPUT);
+        }
+        List<DraftSectionDTO> sections = tryParseStructuredSections(rawContent);
+        String draftText;
+        if (sections != null) {
+            draftText = AiDraftTemplates.joinSections(sections);
+            if (draftText.length() > maxChars) {
+                return ParsedDraft.error(DEGRADE_INCOMPLETE_OUTPUT);
+            }
+        } else {
+            draftText = rawContent;
+            if (!isDraftComplete(draftText, finishReason) || draftText.length() > maxChars) {
+                return ParsedDraft.error(DEGRADE_INCOMPLETE_OUTPUT);
+            }
+            sections = parseSectionsOrWrap(draftText, templateType, req, facts, snapshotAt);
+        }
+        return ParsedDraft.ok(draftText, sections);
+    }
+
+    static boolean hasVerificationIssue(VerificationResult verification) {
+        return verification != null
+                && (!verification.unverifiedNumbers().isEmpty() || !verification.invalidRefs().isEmpty());
+    }
+
+    static List<String> collectBlockedTokens(VerificationResult verification) {
+        List<String> tokens = new ArrayList<>();
+        if (verification == null) {
+            return tokens;
+        }
+        for (String t : verification.unverifiedNumbers()) {
+            if (tokens.size() >= MAX_UNVERIFIED_TOKENS) {
+                break;
+            }
+            tokens.add(t);
+        }
+        for (String ref : verification.invalidRefs()) {
+            if (tokens.size() >= MAX_UNVERIFIED_TOKENS) {
+                break;
+            }
+            tokens.add("invalidRef:" + ref);
+        }
+        return tokens;
+    }
+
+    private String buildCorrectionPrompt(List<String> blockedTokens, boolean includeResponseFormat) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("【纠正指令】上一版输出中以下数字与 facts 对不上、不得再出现：")
+                .append(String.join("、", blockedTokens)).append("。\n");
+        sb.append("金额只能原样照抄 facts 的 displayValue（单位为元、含 ¥ 与千分位），严禁换算为万元/亿元，严禁四舍五入、截断或改写任何数字；百分比、户数、条数同样照抄 displayValue。\n");
+        if (includeResponseFormat) {
+            sb.append("请严格按 JSON Schema 重新返回 5 个字段，且 ")
+                    .append(FIELD_MITIGATION).append(" 必须包含 [待人工补充]。");
+        } else {
+            sb.append("请完整包含一至五段标题重新输出，且第四段必须包含 [待人工补充]。");
+        }
+        return sb.toString();
+    }
+
+    private record ParsedDraft(String draftText, List<DraftSectionDTO> sections, String errorReason) {
+        static ParsedDraft ok(String draftText, List<DraftSectionDTO> sections) {
+            return new ParsedDraft(draftText, sections, null);
+        }
+        static ParsedDraft error(String reason) {
+            return new ParsedDraft(null, null, reason);
         }
     }
 }

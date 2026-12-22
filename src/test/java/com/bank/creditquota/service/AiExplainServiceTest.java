@@ -15,6 +15,8 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -245,7 +247,9 @@ class AiExplainServiceTest {
 
     @Test
     void wrongNumberInLlmOutput_shouldFallbackToNumberMismatch() {
+        AtomicInteger calls = new AtomicInteger(0);
         server.createContext("/v1/chat/completions", exchange -> {
+            calls.incrementAndGet();
             String json = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"最大可通过金额为 5.0 亿元。\"}}]}";
             byte[] body = json.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -256,13 +260,80 @@ class AiExplainServiceTest {
         });
 
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
-        props.setTimeoutSeconds(5);
+        props.setTimeoutSeconds(15);
         AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier());
 
         AiExplainResponseDTO resp = service.explain("u-mismatch", samplePreflightRequest());
 
+        assertEquals(2, calls.get());
         assertEquals(AiExplainService.SOURCE_TEMPLATE, resp.getSource());
         assertEquals(AiExplainService.DEGRADE_NUMBER_MISMATCH, resp.getFallbackReason());
+        assertNotNull(resp.getUnverifiedNumbers());
+        assertFalse(resp.getUnverifiedNumbers().isEmpty());
+        assertTrue(resp.getUnverifiedNumbers().stream().anyMatch(s -> s.contains("5.0")));
         assertFalse(resp.isSideEffect());
+    }
+
+    @Test
+    void explainRetrySucceedsAfterFirstNumberMismatch() {
+        AtomicInteger calls = new AtomicInteger(0);
+        AtomicReference<String> secondRequestBody = new AtomicReference<>("");
+        server.createContext("/v1/chat/completions", exchange -> {
+            int n = calls.incrementAndGet();
+            String reqBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if (n == 2) {
+                secondRequestBody.set(reqBody);
+            }
+            String content = (n == 1) ? "最大可通过金额为 5.0 亿元。" : "最大可通过金额为 500000。";
+            String json = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"" + content + "\"}}]}";
+            byte[] body = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+
+        LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
+        props.setTimeoutSeconds(15);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier());
+
+        AiExplainResponseDTO resp = service.explain("u-retry-ok", samplePreflightRequest());
+
+        assertEquals(2, calls.get());
+        assertTrue(secondRequestBody.get().contains("5.0"), "Retry prompt must mention blocked token");
+        assertEquals(AiExplainService.SOURCE_LLM, resp.getSource());
+        assertNull(resp.getUnverifiedNumbers());
+        assertFalse(resp.isSideEffect());
+    }
+
+    @Test
+    void explainSkipsRetryWhenRemainingBudgetBelowThreshold() {
+        AtomicInteger calls = new AtomicInteger(0);
+        AtomicLong nowMs = new AtomicLong(2_000_000L);
+        server.createContext("/v1/chat/completions", exchange -> {
+            calls.incrementAndGet();
+            // Simulate 11s elapsed during 1st call -> remaining budget 4s < 5s
+            nowMs.addAndGet(11_000L);
+            String json = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"最大可通过金额为 5.0 亿元。\"}}]}";
+            byte[] body = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+
+        LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
+        props.setTimeoutSeconds(15);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier(), nowMs::get);
+
+        AiExplainResponseDTO resp = service.explain("u-budget-skip", samplePreflightRequest());
+
+        assertEquals(1, calls.get());
+        assertEquals(AiExplainService.SOURCE_TEMPLATE, resp.getSource());
+        assertEquals(AiExplainService.DEGRADE_NUMBER_MISMATCH, resp.getFallbackReason());
+        assertNotNull(resp.getUnverifiedNumbers());
+        assertFalse(resp.getUnverifiedNumbers().isEmpty());
     }
 }

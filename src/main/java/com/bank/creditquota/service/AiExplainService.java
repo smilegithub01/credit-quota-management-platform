@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.LongSupplier;
 
 /**
  * 只读 LLM 解读服务（严格 sideEffect=false：不锁库、不扣减、不写业务表）。
@@ -38,6 +39,8 @@ public class AiExplainService {
     public static final String SOURCE_LLM = "llm";
     public static final String SOURCE_TEMPLATE = "template";
     public static final String DEGRADE_NUMBER_MISMATCH = "NUMBER_MISMATCH";
+    public static final long MIN_RETRY_BUDGET_MS = 5000L;
+    public static final int MAX_UNVERIFIED_TOKENS = 10;
 
     public static final String SYSTEM_PROMPT =
             "你是银行信贷额度管控平台（UQMS）的只读规则解读助手。"
@@ -56,18 +59,27 @@ public class AiExplainService {
     private final HttpClient httpClient;
     private final UqmsRuleKnowledgeService ruleKnowledgeService;
     private final AiNumberVerifier numberVerifier;
+    private final LongSupplier clockMs;
 
     public AiExplainService(LlmProperties properties,
                             AiDailyQuotaLimiter quotaLimiter,
                             ObjectMapper objectMapper) {
-        this(properties, quotaLimiter, objectMapper, null, new AiNumberVerifier());
+        this(properties, quotaLimiter, objectMapper, null, new AiNumberVerifier(), System::currentTimeMillis);
     }
 
     public AiExplainService(LlmProperties properties,
                             AiDailyQuotaLimiter quotaLimiter,
                             ObjectMapper objectMapper,
                             AiNumberVerifier numberVerifier) {
-        this(properties, quotaLimiter, objectMapper, null, numberVerifier);
+        this(properties, quotaLimiter, objectMapper, null, numberVerifier, System::currentTimeMillis);
+    }
+
+    AiExplainService(LlmProperties properties,
+                     AiDailyQuotaLimiter quotaLimiter,
+                     ObjectMapper objectMapper,
+                     AiNumberVerifier numberVerifier,
+                     LongSupplier clockMs) {
+        this(properties, quotaLimiter, objectMapper, null, numberVerifier, clockMs);
     }
 
     @Autowired
@@ -76,6 +88,15 @@ public class AiExplainService {
                             ObjectMapper objectMapper,
                             @Autowired(required = false) UqmsRuleKnowledgeService ruleKnowledgeService,
                             AiNumberVerifier numberVerifier) {
+        this(properties, quotaLimiter, objectMapper, ruleKnowledgeService, numberVerifier, System::currentTimeMillis);
+    }
+
+    AiExplainService(LlmProperties properties,
+                     AiDailyQuotaLimiter quotaLimiter,
+                     ObjectMapper objectMapper,
+                     UqmsRuleKnowledgeService ruleKnowledgeService,
+                     AiNumberVerifier numberVerifier,
+                     LongSupplier clockMs) {
         this.properties = properties;
         this.quotaLimiter = quotaLimiter;
         this.objectMapper = objectMapper;
@@ -85,10 +106,11 @@ public class AiExplainService {
                 .build();
         this.ruleKnowledgeService = ruleKnowledgeService;
         this.numberVerifier = numberVerifier != null ? numberVerifier : new AiNumberVerifier();
+        this.clockMs = clockMs != null ? clockMs : System::currentTimeMillis;
     }
 
     public AiExplainResponseDTO explain(String userId, AiExplainRequestDTO request) {
-        long startMs = System.currentTimeMillis();
+        long startMs = clockMs.getAsLong();
         String intent = resolveIntent(request);
         String apiKey = properties.getApiKey();
 
@@ -102,19 +124,10 @@ public class AiExplainService {
 
         try {
             String endpoint = buildChatCompletionsUrl(properties.getBaseUrl());
-            Map<String, Object> payload = buildRequestPayload(request, intent);
-            String jsonBody = objectMapper.writeValueAsString(payload);
+            int timeoutSec = Math.max(1, Math.min(properties.getTimeoutSeconds(), 15));
+            long deadlineMs = startMs + timeoutSec * 1000L;
 
-            int timeoutSec = Math.max(1, properties.getTimeoutSeconds());
-            HttpRequest httpRequest = HttpRequest.newBuilder()
-                    .uri(URI.create(endpoint))
-                    .timeout(Duration.ofSeconds(timeoutSec))
-                    .header("Content-Type", "application/json; charset=UTF-8")
-                    .header("Authorization", "Bearer " + apiKey.trim())
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> response = sendExplainCompletion(endpoint, apiKey, request, intent, deadlineMs, null);
             int status = response.statusCode();
             if (status == 429) {
                 return fallback(userId, request, intent, "RATE_LIMITED", startMs);
@@ -123,35 +136,65 @@ public class AiExplainService {
                 return fallback(userId, request, intent, "HTTP_" + status, startMs);
             }
 
-            JsonNode root = objectMapper.readTree(response.body());
-            JsonNode choices = root.path("choices");
-            if (!choices.isArray() || choices.isEmpty()) {
-                return fallback(userId, request, intent, "EMPTY_RESPONSE", startMs);
+            ParsedExplain firstParsed = parseExplainResponse(response.body());
+            if (firstParsed.errorReason != null) {
+                return fallback(userId, request, intent, firstParsed.errorReason, startMs);
             }
 
-            JsonNode firstChoice = choices.get(0);
-            String rawContent = firstChoice.path("message").path("content").asText("");
-            if (rawContent == null || rawContent.isBlank()) {
-                return fallback(userId, request, intent, "EMPTY_RESPONSE", startMs);
-            }
+            String finalText = firstParsed.finalText;
+            TokenUsageDTO usage = firstParsed.usage;
+            boolean truncated = firstParsed.truncated;
 
-            String finishReason = firstChoice.path("finish_reason").asText("");
-            TokenUsageDTO usage = parseUsage(root.path("usage"));
-            boolean overTokenLimit = usage != null
-                    && usage.getCompletionTokens() != null
-                    && usage.getCompletionTokens() > properties.getMaxTokens();
-            boolean overCharLimit = rawContent.length() > maxOutputChars();
-            boolean truncated = overCharLimit || overTokenLimit || "length".equalsIgnoreCase(finishReason);
-
-            String finalText = truncateSafely(rawContent.trim(), overTokenLimit);
             List<AiFactDTO> verificationFacts = AiDraftReviewService.extractNumericFacts(request.getContextData(), "ctx");
             VerificationResult verification = numberVerifier.verify(finalText, verificationFacts);
-            if (!verification.unverifiedNumbers().isEmpty() || !verification.invalidRefs().isEmpty()) {
-                log.warn("ai_explain number_mismatch intent={} unverifiedTokens={} invalidRefs={}",
-                        intent, verification.unverifiedNumbers(), verification.invalidRefs());
-                return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs);
+            if (AiDraftReviewService.hasVerificationIssue(verification)) {
+                List<String> firstBlockedTokens = AiDraftReviewService.collectBlockedTokens(verification);
+                long remainingMs = deadlineMs - clockMs.getAsLong();
+                if (remainingMs < MIN_RETRY_BUDGET_MS) {
+                    log.warn("ai_explain number_mismatch_retry_skipped intent={} remainingMs={} minBudgetMs={} unverifiedTokens={} invalidRefs={}",
+                            intent, remainingMs, MIN_RETRY_BUDGET_MS, verification.unverifiedNumbers(), verification.invalidRefs());
+                    return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs, firstBlockedTokens);
+                }
+                log.warn("ai_explain number_mismatch_first_attempt intent={} remainingMs={} unverifiedTokens={} invalidRefs={}",
+                        intent, remainingMs, verification.unverifiedNumbers(), verification.invalidRefs());
+                String correctionPrompt = buildExplainCorrectionPrompt(firstBlockedTokens);
+                try {
+                    HttpResponse<String> retryResponse = sendExplainCompletion(endpoint, apiKey, request, intent, deadlineMs, correctionPrompt);
+                    int retryStatus = retryResponse.statusCode();
+                    if (retryStatus < 200 || retryStatus >= 300) {
+                        log.warn("ai_explain number_mismatch_retry_http_error intent={} status={} unverifiedTokens={}",
+                                intent, retryStatus, firstBlockedTokens);
+                        return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs, firstBlockedTokens);
+                    }
+                    ParsedExplain retryParsed = parseExplainResponse(retryResponse.body());
+                    if (retryParsed.errorReason != null) {
+                        log.warn("ai_explain number_mismatch_retry_empty intent={} reason={} unverifiedTokens={}",
+                                intent, retryParsed.errorReason, firstBlockedTokens);
+                        return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs, firstBlockedTokens);
+                    }
+                    VerificationResult retryVerification = numberVerifier.verify(retryParsed.finalText, verificationFacts);
+                    if (AiDraftReviewService.hasVerificationIssue(retryVerification)) {
+                        List<String> retryBlockedTokens = AiDraftReviewService.collectBlockedTokens(retryVerification);
+                        log.warn("ai_explain number_mismatch_after_retry intent={} unverifiedTokens={} invalidRefs={}",
+                                intent, retryVerification.unverifiedNumbers(), retryVerification.invalidRefs());
+                        return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs, retryBlockedTokens);
+                    }
+                    finalText = retryParsed.finalText;
+                    usage = retryParsed.usage;
+                    truncated = retryParsed.truncated;
+                    log.info("ai_explain number_mismatch_retry_recovered intent={}", intent);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    log.warn("ai_explain number_mismatch_retry_interrupted intent={} unverifiedTokens={}",
+                            intent, firstBlockedTokens);
+                    return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs, firstBlockedTokens);
+                } catch (Exception retryEx) {
+                    log.warn("ai_explain number_mismatch_retry_failed intent={} type={} unverifiedTokens={}",
+                            intent, retryEx.getClass().getSimpleName(), firstBlockedTokens);
+                    return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs, firstBlockedTokens);
+                }
             }
-            long latencyMs = System.currentTimeMillis() - startMs;
+            long latencyMs = clockMs.getAsLong() - startMs;
             int remaining = quotaLimiter.getRemaining(userId, properties.getDailyLimitPerUser());
 
             logSafeMetrics(SOURCE_LLM, intent, "NONE", latencyMs, usage, truncated);
@@ -180,7 +223,63 @@ public class AiExplainService {
         }
     }
 
-    private Map<String, Object> buildRequestPayload(AiExplainRequestDTO request, String intent) {
+    private HttpResponse<String> sendExplainCompletion(
+            String endpoint,
+            String apiKey,
+            AiExplainRequestDTO request,
+            String intent,
+            long deadlineMs,
+            String correctionPrompt) throws Exception {
+        Map<String, Object> payload = buildRequestPayload(request, intent, correctionPrompt);
+        String jsonBody = objectMapper.writeValueAsString(payload);
+        long remainingMs = Math.max(1000L, deadlineMs - clockMs.getAsLong());
+        HttpRequest httpRequest = HttpRequest.newBuilder()
+                .uri(URI.create(endpoint))
+                .timeout(Duration.ofMillis(remainingMs))
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .header("Authorization", "Bearer " + apiKey.trim())
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8))
+                .build();
+        return httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    private ParsedExplain parseExplainResponse(String responseBody) throws Exception {
+        JsonNode root = objectMapper.readTree(responseBody);
+        JsonNode choices = root.path("choices");
+        if (!choices.isArray() || choices.isEmpty()) {
+            return ParsedExplain.error("EMPTY_RESPONSE");
+        }
+        JsonNode firstChoice = choices.get(0);
+        String rawContent = firstChoice.path("message").path("content").asText("");
+        if (rawContent == null || rawContent.isBlank()) {
+            return ParsedExplain.error("EMPTY_RESPONSE");
+        }
+        String finishReason = firstChoice.path("finish_reason").asText("");
+        TokenUsageDTO usage = parseUsage(root.path("usage"));
+        boolean overTokenLimit = usage != null
+                && usage.getCompletionTokens() != null
+                && usage.getCompletionTokens() > properties.getMaxTokens();
+        boolean overCharLimit = rawContent.length() > maxOutputChars();
+        boolean truncated = overCharLimit || overTokenLimit || "length".equalsIgnoreCase(finishReason);
+        return ParsedExplain.ok(truncateSafely(rawContent.trim(), overTokenLimit), usage, truncated);
+    }
+
+    private String buildExplainCorrectionPrompt(List<String> blockedTokens) {
+        return "【纠正指令】上一版回答中以下数字与给定数据对不上、不得再出现："
+                + String.join("、", blockedTokens)
+                + "。金额只能原样照抄给定数据中的 displayValue（单位为元、含 ¥ 与千分位），严禁换算万元/亿元，严禁四舍五入、截断或改写任何数字。请简洁直接重新作答。";
+    }
+
+    private record ParsedExplain(String finalText, TokenUsageDTO usage, boolean truncated, String errorReason) {
+        static ParsedExplain ok(String finalText, TokenUsageDTO usage, boolean truncated) {
+            return new ParsedExplain(finalText, usage, truncated, null);
+        }
+        static ParsedExplain error(String reason) {
+            return new ParsedExplain(null, null, false, reason);
+        }
+    }
+
+    private Map<String, Object> buildRequestPayload(AiExplainRequestDTO request, String intent, String correctionPrompt) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", properties.getModel());
         payload.put("max_tokens", Math.max(64, Math.min(properties.getMaxTokens(), 600)));
@@ -195,7 +294,11 @@ public class AiExplainService {
 
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", SYSTEM_PROMPT));
-        messages.add(Map.of("role", "user", "content", buildUserPrompt(request, intent)));
+        String userContent = buildUserPrompt(request, intent);
+        if (correctionPrompt != null && !correctionPrompt.isBlank()) {
+            userContent = userContent + "\n" + correctionPrompt;
+        }
+        messages.add(Map.of("role", "user", "content", userContent));
         payload.put("messages", messages);
         return payload;
     }
@@ -232,13 +335,22 @@ public class AiExplainService {
                                           String intent,
                                           String reason,
                                           long startMs) {
-        long latencyMs = System.currentTimeMillis() - startMs;
+        return fallback(userId, request, intent, reason, startMs, null);
+    }
+
+    private AiExplainResponseDTO fallback(String userId,
+                                          AiExplainRequestDTO request,
+                                          String intent,
+                                          String reason,
+                                          long startMs,
+                                          List<String> unverifiedNumbers) {
+        long latencyMs = clockMs.getAsLong() - startMs;
         int remaining = quotaLimiter.getRemaining(userId, properties.getDailyLimitPerUser());
         String templateText = buildTemplateExplanation(request, intent);
 
         logSafeMetrics(SOURCE_TEMPLATE, intent, reason, latencyMs, null, false);
 
-        return AiExplainResponseDTO.builder()
+        AiExplainResponseDTO.AiExplainResponseDTOBuilder builder = AiExplainResponseDTO.builder()
                 .explanation(templateText)
                 .source(SOURCE_TEMPLATE)
                 .fallbackReason(reason)
@@ -247,8 +359,11 @@ public class AiExplainService {
                 .remainingDailyQuota(remaining)
                 .suggestedAction(resolveSuggestedAction(intent, request.getContextData()))
                 .intentSlots(buildIntentSlots(intent, request.getRoleView()))
-                .latencyMs(latencyMs)
-                .build();
+                .latencyMs(latencyMs);
+        if (DEGRADE_NUMBER_MISMATCH.equals(reason) && unverifiedNumbers != null && !unverifiedNumbers.isEmpty()) {
+            builder.unverifiedNumbers(unverifiedNumbers);
+        }
+        return builder.build();
     }
 
     String buildTemplateExplanation(AiExplainRequestDTO request, String intent) {
