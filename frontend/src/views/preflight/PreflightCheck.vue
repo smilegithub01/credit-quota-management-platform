@@ -595,7 +595,7 @@ export default {
   align-items: start;
 }
 
-@media (max-width: 1360px) {
+@media (max-width: 1200px) {
   .workbench-grid {
     grid-template-columns: 272px minmax(0, 1fr);
   }

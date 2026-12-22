@@ -43,7 +43,7 @@
               快照号：{{ snapshotNo }}
             </span>
             <span v-else class="snapshot-pill snapshot-pill--pending">
-              快照号：后端暂未返回（待 PR-4 接入后自动生成，导出时使用本地时间戳留痕）
+              快照号：暂未生成（导出时将使用本次试算时间戳留痕）
             </span>
           </div>
           <div class="verdict-links">
@@ -343,7 +343,7 @@ export default {
 }
 
 .verdict--block .verdict-pill { background: rgba(220, 38, 38, 0.16); color: var(--danger, #DC2626); }
-.verdict--warn .verdict-pill { background: rgba(217, 119, 6, 0.16); color: var(--warn, #D97706); }
+.verdict--warn .verdict-pill { background: rgba(217, 119, 6, 0.16); color: var(--warn-text, #92400E); }
 .verdict--pass .verdict-pill { background: rgba(15, 118, 110, 0.16); color: var(--mitigation-solid, #0F766E); }
 
 .verdict-headline {
@@ -631,7 +631,7 @@ export default {
 }
 .row--warn .bottleneck-badge {
   background: rgba(217, 119, 6, 0.18);
-  color: var(--warn, #D97706);
+  color: var(--warn-text, #92400E);
 }
 
 .status-pill {

@@ -88,4 +88,29 @@ assert.equal(badReverse.clamped, true)
 assert.equal(badReverse.totalQuota, MIN_TOTAL_QUOTA)
 assert.ok(Number.isFinite(badReverse.usageRate))
 
-console.log('quotaCalc tests passed: 5/5 groups OK')
+// 6. 五词公式：占用 = 名义 − 低风险缓释，可用 = max(0, 限额 − 占用 − 冻结占用)
+const fiveWordBase = normalizeBaseline({
+  totalQuota: 10 * YI,
+  nominalUsed: 6 * YI,
+  mitigantDeducted: 1.5 * YI,
+  frozenQuota: 0.5 * YI
+})
+assert.equal(fiveWordBase.usedQuota, 4.5 * YI)
+assert.equal(fiveWordBase.availableQuota, 5 * YI)
+assert.equal(fiveWordBase.overLimit, false)
+
+const fiveWordScenario = calculateScenario(fiveWordBase, { usedDeltaAmount: 1 * YI })
+assert.equal(fiveWordScenario.usedQuota, 5.5 * YI)
+assert.equal(fiveWordScenario.availableQuota, 4 * YI)
+
+const fiveWordClamped = normalizeBaseline({
+  totalQuota: 10 * YI,
+  nominalUsed: 9 * YI,
+  mitigantDeducted: 0,
+  frozenQuota: 2 * YI
+})
+assert.equal(fiveWordClamped.availableQuota, 0)
+assert.equal(fiveWordClamped.overLimit, true)
+assert.equal(fiveWordClamped.overLimitAmount, 1 * YI)
+
+console.log('quotaCalc tests passed: 6/6 groups OK')

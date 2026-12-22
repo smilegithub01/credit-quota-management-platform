@@ -358,10 +358,10 @@ export default {
     const postloan = ref({})
     const monitoringIndexCount = ref(0)
     const stats = ref([
-      { value: '-', label: '客户总数', icon: 'User', cls: 'blue', hint: '全表客户记录数', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '全表 SUM(total_quota) · 含子额度与演练', caliberDetail: '公式：所有层级含 SIM/DEMO_', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '全表 SUM(used_quota) · 含子额度与演练', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '授信总额 − 已用额度（同全表口径）', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false }
+      { value: '-', label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
+      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '统一账本 SUM(total_quota)', caliberDetail: '口径：限额 = 名义授信总额', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
+      { value: '-', label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '占用 = 名义 − 低风险缓释', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
+      { value: '-', label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '可用 = max(0, 限额 − 占用 − 冻结占用)', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false }
     ])
     const recentLogs = ref([])
     const todoTab = ref('review')
@@ -489,10 +489,10 @@ export default {
       const dAvail = formatDelta(data.availableQuotaDelta, true)
 
       stats.value = [
-        { value: String(data.customerCount ?? 0), label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', hintTitle: '来源：GET /api/v1/dashboard/summary customerInfoMapper.selectAll().size()', delta: dCust.text, deltaCls: dCust.cls, deltaTitle: dCust.title, snapshotLabel: snapLabel, verified },
+        { value: String(data.customerCount ?? 0), label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', hintTitle: '来源：GET /api/v1/dashboard/summary', delta: dCust.text, deltaCls: dCust.cls, deltaTitle: dCust.title, snapshotLabel: snapLabel, verified },
         { value: formatMoney(totalQ), label: '授信总额', icon: 'Coin', cls: 'green', hint: '统一账本 SUM(total_quota)', hintTitle: totalHintTitle, caliberDetail: totalCaliberDetail, delta: dTotal.text, deltaCls: dTotal.cls, deltaTitle: dTotal.title, snapshotLabel: snapLabel, verified },
-        { value: formatMoney(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '统一账本使用率 ' + ratioPct, hintTitle: '来源：GET /api/v1/dashboard/summary 全表 SUM(used_quota)', delta: dUsed.text, deltaCls: dUsed.cls, deltaTitle: dUsed.title, snapshotLabel: snapLabel, verified },
-        { value: availQ === null ? '—' : formatMoney(availQ), label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: availQ === null ? '后端暂未返回可用总额' : '后端返回可用额度（统一账本）', hintTitle: '来源：GET /api/v1/dashboard/summary availableQuota（缺失时诚实显示 —）', delta: dAvail.text, deltaCls: dAvail.cls, deltaTitle: dAvail.title, snapshotLabel: snapLabel, verified }
+        { value: formatMoney(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '使用率 ' + ratioPct + '（占用 = 名义 − 低风险缓释）', hintTitle: '来源：GET /api/v1/dashboard/summary；五词口径：占用 = 名义 − 低风险缓释', delta: dUsed.text, deltaCls: dUsed.cls, deltaTitle: dUsed.title, snapshotLabel: snapLabel, verified },
+        { value: availQ === null ? '—' : formatMoney(availQ), label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: availQ === null ? '后端暂未返回可用总额' : 'max(0, 限额 − 占用 − 冻结占用)', hintTitle: '来源：GET /api/v1/dashboard/summary availableQuota（缺失时诚实显示 —）；五词口径：可用 = max(0, 限额 − 占用 − 冻结占用)', delta: dAvail.text, deltaCls: dAvail.cls, deltaTitle: dAvail.title, snapshotLabel: snapLabel, verified }
       ]
     }
     const loadQuotaTrend = async () => {

@@ -48,20 +48,32 @@ export function getWaterlineLevel(usageRate) {
  */
 export function normalizeBaseline(baseline = {}) {
   const rawTotal = toFiniteNumber(baseline.totalQuota, 0)
-  const rawUsed = toFiniteNumber(baseline.usedQuota, 0)
+  const hasNominal = baseline.nominalUsed !== undefined && baseline.nominalUsed !== null
+  const rawMitigant = toFiniteNumber(baseline.mitigantDeducted, 0)
+  const rawFrozen = toFiniteNumber(baseline.frozenQuota, 0)
+  const rawUsed = hasNominal
+    ? toFiniteNumber(baseline.nominalUsed, 0) - Math.max(0, rawMitigant)
+    : toFiniteNumber(baseline.usedQuota, 0)
+
   const totalClamped = rawTotal <= 0
   const usedClamped = rawUsed < 0
 
   const totalQuota = totalClamped ? MIN_TOTAL_QUOTA : round2(rawTotal)
+  const mitigantDeducted = rawMitigant < 0 ? 0 : round2(rawMitigant)
+  const frozenQuota = rawFrozen < 0 ? 0 : round2(rawFrozen)
+  // 五词口径：占用 = 名义 − 低风险缓释；可用 = max(0, 限额 − 占用 − 冻结占用)
   const usedQuota = usedClamped ? 0 : round2(rawUsed)
-  const overLimit = usedQuota > totalQuota
-  const overLimitAmount = overLimit ? round2(usedQuota - totalQuota) : 0
-  const availableQuota = overLimit ? 0 : round2(totalQuota - usedQuota)
+  const occupiedPlusFrozen = round2(usedQuota + frozenQuota)
+  const overLimit = occupiedPlusFrozen > totalQuota
+  const overLimitAmount = overLimit ? round2(occupiedPlusFrozen - totalQuota) : 0
+  const availableQuota = overLimit ? 0 : round2(Math.max(0, totalQuota - usedQuota - frozenQuota))
   const usageRate = round2((usedQuota / totalQuota) * 100)
 
   return {
     totalQuota,
     usedQuota,
+    mitigantDeducted,
+    frozenQuota,
     availableQuota,
     usageRate,
     overLimit,
@@ -91,9 +103,10 @@ export function calculateScenario(baseline = {}, adjustments = {}) {
 
   const totalQuota = totalClamped ? MIN_TOTAL_QUOTA : round2(rawTotal)
   const usedQuota = usedClamped ? 0 : round2(rawUsed)
-  const overLimit = usedQuota > totalQuota
-  const overLimitAmount = overLimit ? round2(usedQuota - totalQuota) : 0
-  const availableQuota = overLimit ? 0 : round2(totalQuota - usedQuota)
+  const occupiedPlusFrozen = round2(usedQuota + base.frozenQuota)
+  const overLimit = occupiedPlusFrozen > totalQuota
+  const overLimitAmount = overLimit ? round2(occupiedPlusFrozen - totalQuota) : 0
+  const availableQuota = overLimit ? 0 : round2(Math.max(0, totalQuota - usedQuota - base.frozenQuota))
   const usageRate = round2((usedQuota / totalQuota) * 100)
 
   const totalDelta = round2(totalQuota - base.totalQuota)
@@ -149,9 +162,10 @@ export function reverseCalculate(baseline = {}, options = {}) {
     const totalQuota = base.totalQuota
     const targetUsedQuota = round2(totalQuota * (targetRate / 100))
     const deltaUsedAmount = round2(targetUsedQuota - base.usedQuota)
-    const overLimit = targetUsedQuota > totalQuota
-    const overLimitAmount = overLimit ? round2(targetUsedQuota - totalQuota) : 0
-    const availableQuota = overLimit ? 0 : round2(totalQuota - targetUsedQuota)
+    const occupiedPlusFrozen = round2(targetUsedQuota + base.frozenQuota)
+    const overLimit = occupiedPlusFrozen > totalQuota
+    const overLimitAmount = overLimit ? round2(occupiedPlusFrozen - totalQuota) : 0
+    const availableQuota = overLimit ? 0 : round2(Math.max(0, totalQuota - targetUsedQuota - base.frozenQuota))
 
     return {
       mode: 'reverse',
@@ -175,9 +189,10 @@ export function reverseCalculate(baseline = {}, options = {}) {
   const totalClamped = usedQuota <= 0
   const targetTotalQuota = totalClamped ? MIN_TOTAL_QUOTA : round2(usedQuota / (targetRate / 100))
   const deltaTotalAmount = round2(targetTotalQuota - base.totalQuota)
-  const overLimit = usedQuota > targetTotalQuota
-  const overLimitAmount = overLimit ? round2(usedQuota - targetTotalQuota) : 0
-  const availableQuota = overLimit ? 0 : round2(targetTotalQuota - usedQuota)
+  const occupiedPlusFrozen = round2(usedQuota + base.frozenQuota)
+  const overLimit = occupiedPlusFrozen > targetTotalQuota
+  const overLimitAmount = overLimit ? round2(occupiedPlusFrozen - targetTotalQuota) : 0
+  const availableQuota = overLimit ? 0 : round2(Math.max(0, targetTotalQuota - usedQuota - base.frozenQuota))
   const actualRate = round2((usedQuota / targetTotalQuota) * 100)
 
   return {

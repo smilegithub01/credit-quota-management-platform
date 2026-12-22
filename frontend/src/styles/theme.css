@@ -24,6 +24,7 @@ html[data-theme="light"],
   --track: #E9EDF2;
   --ai: #5B4CE6;
   --warn: #D97706;
+  --warn-text: #92400E;
   --danger: #DC2626;
 
   /* ── 派生语义表面与边框（保持与核心令牌一致） ──────────────── */
@@ -126,6 +127,7 @@ html[data-theme="dark"],
   --track: #1A2740;
   --ai: #A78BFA;
   --warn: #FBBF24;
+  --warn-text: #FBBF24;
   --danger: #F87171;
 
   /* ── 派生语义表面与边框（深色高对比度 ≥ 4.5:1） ──────────── */
@@ -394,4 +396,94 @@ html[data-theme="dark"] .el-pager li {
 
 html[data-theme="dark"] .el-pager li.is-active {
   color: var(--exposure-solid);
+}
+
+html[data-theme="dark"] .el-pagination__total,
+html[data-theme="dark"] .el-pagination__jump,
+html[data-theme="dark"] .el-pagination__sizes {
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .el-pagination .el-input__wrapper {
+  background-color: var(--surface-sunken);
+  box-shadow: 0 0 0 1px var(--border) inset;
+}
+
+html[data-theme="dark"] .el-select-dropdown__item {
+  color: var(--text-regular);
+}
+
+html[data-theme="dark"] .el-select-dropdown__item.hover,
+html[data-theme="dark"] .el-select-dropdown__item:hover,
+html[data-theme="dark"] .el-select-dropdown__item.is-hovering {
+  background-color: var(--surface-hover);
+  color: var(--text);
+}
+
+html[data-theme="dark"] .el-select-dropdown__item.selected,
+html[data-theme="dark"] .el-select-dropdown__item.is-selected {
+  color: var(--exposure-solid);
+  background-color: var(--active-bg);
+}
+
+html[data-theme="dark"] .el-picker-panel,
+html[data-theme="dark"] .el-date-range-picker,
+html[data-theme="dark"] .el-picker-panel__sidebar {
+  background-color: var(--surface-elevated);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+html[data-theme="dark"] .el-date-picker__header-label,
+html[data-theme="dark"] .el-picker-panel__icon-btn,
+html[data-theme="dark"] .el-date-table th {
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .el-date-table td.in-range .el-date-table-cell,
+html[data-theme="dark"] .el-date-table td.in-range .el-date-table-cell:hover {
+  background-color: var(--active-bg);
+}
+
+html[data-theme="dark"] .el-date-table td.available:hover {
+  color: var(--exposure-solid);
+}
+
+html[data-theme="dark"] .el-table__fixed,
+html[data-theme="dark"] .el-table__fixed-right,
+html[data-theme="dark"] .el-table__fixed-right-patch,
+html[data-theme="dark"] .el-table td.el-table-fixed-column--left,
+html[data-theme="dark"] .el-table td.el-table-fixed-column--right,
+html[data-theme="dark"] .el-table th.el-table-fixed-column--left,
+html[data-theme="dark"] .el-table th.el-table-fixed-column--right {
+  background-color: var(--surface);
+}
+
+html[data-theme="dark"] .el-table__footer-wrapper tbody td.el-table__cell {
+  background-color: var(--surface-sunken);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+html[data-theme="dark"] * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+html[data-theme="dark"] *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html[data-theme="dark"] *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html[data-theme="dark"] *::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 999px;
+}
+
+html[data-theme="dark"] *::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted);
 }
