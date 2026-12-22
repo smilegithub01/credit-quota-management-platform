@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 /**
  * 统一 AI 来源元数据。
  */
@@ -34,4 +36,7 @@ public class SourceMetaDTO {
 
     /** 降级原因码（仅降级/回退场景有值） */
     private String degradeReason;
+
+    /** 数字核验被拦截的 token 列表（仅 NUMBER_MISMATCH 降级时填充，最多 10 条） */
+    private List<String> unverifiedNumbers;
 }
