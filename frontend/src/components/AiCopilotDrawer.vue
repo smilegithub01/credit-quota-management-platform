@@ -75,6 +75,12 @@
               <span v-if="msg.truncated" class="cp-source-note">已截断</span>
               <span v-if="msg.aborted" class="cp-source-note">（已中断）</span>
               <button v-if="msg.interrupted" type="button" class="cp-retry-inline" @click="retryMessage(msg)">重试</button>
+              <button
+                v-if="msg.content"
+                type="button"
+                class="cp-copy-btn"
+                @click="copyReply(msg)"
+              >{{ copiedMsgId === msg.id ? '已复制' : '复制回复' }}</button>
             </div>
 
             <StepTracePanel
@@ -189,6 +195,16 @@
           placeholder="问规则口径、当前态势或最近预检…"
         />
         <button
+          v-if="loading"
+          type="button"
+          class="cp-stop-btn"
+          @click="stopGeneration"
+          aria-label="停止生成"
+        >
+          停止生成
+        </button>
+        <button
+          v-else
           type="submit"
           class="cp-send-btn"
           :disabled="!draft.trim() || draft.length > MAX_INPUT_LEN"
@@ -262,6 +278,8 @@ export default {
     const isExpanded = ref(false)
     const contextChangedNotice = ref(false)
     const draftModalOpen = ref(false)
+    const copiedMsgId = ref('')
+    let copyTimer = null
     const sessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     let activeController = null
     let activeAiMsg = null
@@ -315,9 +333,16 @@ export default {
       return ['总结当前全行额度态势', '说明预检规则口径']
     })
 
-    const scrollToBottom = async () => {
+    const isNearBottom = () => {
+      const el = scrollRef.value
+      if (!el) return true
+      return el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    }
+
+    const scrollToBottom = async (force = false) => {
+      const shouldScroll = force || isNearBottom()
       await nextTick()
-      if (scrollRef.value) {
+      if (shouldScroll && scrollRef.value) {
         scrollRef.value.scrollTop = scrollRef.value.scrollHeight
       }
     }
@@ -362,11 +387,41 @@ export default {
       }
     )
 
+    const stopGeneration = () => {
+      abortActiveStream()
+      loading.value = false
+    }
+
+    const copyReply = async (msg) => {
+      const text = String((msg && msg.content) || '').trim()
+      if (!text) return
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text)
+        } else {
+          const ta = document.createElement('textarea')
+          ta.value = text
+          ta.setAttribute('readonly', '')
+          ta.style.position = 'fixed'
+          ta.style.opacity = '0'
+          document.body.appendChild(ta)
+          ta.select()
+          document.execCommand('copy')
+          document.body.removeChild(ta)
+        }
+        copiedMsgId.value = msg.id
+        if (copyTimer) clearTimeout(copyTimer)
+        copyTimer = setTimeout(() => { copiedMsgId.value = '' }, 1600)
+      } catch (_) {
+        // 剪贴板权限受限时静默忽略
+      }
+    }
+
     const resetMessages = () => {
       abortActiveStream()
       contextChangedNotice.value = false
       messages.value = [initialGreeting()]
-      scrollToBottom()
+      scrollToBottom(true)
     }
 
     const verdictLabel = (v) => ({ PASS: '预检通过', WARN: '需关注', BLOCK: '预检阻断' }[v] || v)
@@ -530,7 +585,7 @@ export default {
       activeAiMsg = aiMsg
       messages.value.push(aiMsg)
       loading.value = true
-      await scrollToBottom()
+      await scrollToBottom(true)
 
       try {
         const { intent, contextData, card } = await resolveIntentAndContext(clean)
@@ -725,6 +780,9 @@ export default {
       close,
       toggleExpand,
       dismissContextNotice,
+      copiedMsgId,
+      stopGeneration,
+      copyReply,
       resetMessages,
       sendMessage,
       retryMessage,
@@ -858,7 +916,7 @@ export default {
 }
 
 .cp-caliber-tag.is-sim {
-  color: var(--warn);
+  color: var(--warn-text);
   background: var(--warn-bg);
   border-color: var(--warn-border);
 }
@@ -906,7 +964,7 @@ export default {
   gap: 8px;
   padding: 6px 14px;
   font-size: 11.5px;
-  color: var(--warn);
+  color: var(--warn-text);
   background: var(--warn-bg);
   border-bottom: 1px solid var(--warn-border);
   flex-shrink: 0;
@@ -915,7 +973,7 @@ export default {
 .cp-stale-dismiss {
   border: none;
   background: transparent;
-  color: var(--warn);
+  color: var(--warn-text);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
@@ -982,13 +1040,13 @@ export default {
 
 .cp-source-note {
   font-size: 10.5px;
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 .cp-retry-inline {
   border: 1px solid var(--warn-border);
   background: var(--warn-bg);
-  color: var(--warn);
+  color: var(--warn-text);
   font-size: 10.5px;
   font-weight: 500;
   padding: 1px 7px;
@@ -1196,6 +1254,42 @@ export default {
   background: var(--border);
   color: var(--muted);
   cursor: not-allowed;
+}
+
+.cp-copy-btn {
+  margin-left: auto;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 1px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cp-copy-btn:hover {
+  border-color: var(--exposure-solid);
+  color: var(--exposure-solid);
+}
+
+.cp-stop-btn {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--danger-border);
+  border-radius: 7px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cp-stop-btn:hover {
+  filter: brightness(1.05);
 }
 
 .cp-input-meta {
