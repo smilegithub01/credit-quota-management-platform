@@ -4,6 +4,7 @@ import com.bank.creditquota.config.LlmProperties;
 import com.bank.creditquota.dto.AiDraftReviewRequestDTO;
 import com.bank.creditquota.dto.AiDraftReviewResponseDTO;
 import com.bank.creditquota.dto.AiFactDTO;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,18 +15,24 @@ import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Flow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AiDraftReviewServiceTest {
 
+    private final ObjectMapper objectMapper = new ObjectMapper();
     private LlmProperties properties;
     private AiDailyQuotaLimiter quotaLimiter;
     private AiFactsBuilder factsBuilder;
@@ -42,7 +49,7 @@ class AiDraftReviewServiceTest {
         factsBuilder = Mockito.mock(AiFactsBuilder.class);
         when(factsBuilder.build(any(), any(), any())).thenReturn(sampleFacts());
 
-        service = new AiDraftReviewService(properties, quotaLimiter, factsBuilder, new ObjectMapper());
+        service = new AiDraftReviewService(properties, quotaLimiter, factsBuilder, objectMapper);
     }
 
     @Test
@@ -115,6 +122,170 @@ class AiDraftReviewServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void nvidiaRequestIncludesJsonSchemaAndDisablesThinkingAndParsesStructuredJson() throws Exception {
+        properties.setApiKey("dummy-test-key");
+        properties.setBaseUrl("https://integrate.api.nvidia.com/v1");
+        when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
+
+        String structuredContent = objectMapper.writeValueAsString(Map.of(
+                AiDraftReviewService.FIELD_CONCLUSION, "当前整体使用率 60.00%，建议持续监测。",
+                AiDraftReviewService.FIELD_CORE_METRICS, "总额 ¥1,000,000.00，已用 ¥600,000.00。",
+                AiDraftReviewService.FIELD_RISKS, "存量预警 3 条，距 80% 预警线余量 ¥200,000.00。",
+                AiDraftReviewService.FIELD_MITIGATION, "补充核实客户现金流：[待人工补充]。",
+                AiDraftReviewService.FIELD_DATA_BASIS, "基于 UQMS 只读事实包快照。"
+        ));
+        String apiResponse = objectMapper.writeValueAsString(Map.of(
+                "choices", List.of(Map.of(
+                        "finish_reason", "stop",
+                        "message", Map.of("content", structuredContent)
+                ))
+        ));
+
+        HttpClient mockClient = Mockito.mock(HttpClient.class);
+        HttpResponse<String> mockResp = Mockito.mock(HttpResponse.class);
+        when(mockResp.statusCode()).thenReturn(200);
+        when(mockResp.body()).thenReturn(apiResponse);
+        ArgumentCaptor<HttpRequest> reqCaptor = ArgumentCaptor.forClass(HttpRequest.class);
+        when(mockClient.send(reqCaptor.capture(), any(HttpResponse.BodyHandler.class))).thenReturn(mockResp);
+
+        AiDraftReviewService llmService = new AiDraftReviewService(
+                properties, quotaLimiter, factsBuilder, objectMapper, mockClient);
+        AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
+                AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
+
+        assertFalse(res.isSideEffect());
+        assertEquals("llm", res.getSourceMeta().getMode());
+        assertEquals("qwen/qwen4-35b-a3b", res.getSourceMeta().getModel());
+        assertEquals(5, res.getSections().size());
+        assertEquals(AiDraftTemplates.SEC_1, res.getSections().get(0).getTitle());
+        assertEquals(AiDraftTemplates.SEC_2, res.getSections().get(1).getTitle());
+        assertEquals(AiDraftTemplates.SEC_3, res.getSections().get(2).getTitle());
+        assertEquals(AiDraftTemplates.SEC_4, res.getSections().get(3).getTitle());
+        assertEquals(AiDraftTemplates.SEC_5, res.getSections().get(4).getTitle());
+        assertTrue(res.getSections().get(3).getContent().contains("[待人工补充]"));
+        assertTrue(res.getDraftText().contains("基于 UQMS 只读事实包快照。"));
+
+        JsonNode reqBody = objectMapper.readTree(readRequestBody(reqCaptor.getValue()));
+        assertEquals("qwen/qwen4-35b-a3b", reqBody.path("model").asText());
+        assertFalse(reqBody.path("chat_template_kwargs").path("enable_thinking").asBoolean(true));
+        JsonNode rf = reqBody.path("response_format");
+        assertEquals("json_schema", rf.path("type").asText());
+        assertTrue(rf.path("json_schema").path("strict").asBoolean(false));
+        assertFalse(rf.path("json_schema").path("schema").path("additionalProperties").asBoolean(true));
+        JsonNode required = rf.path("json_schema").path("schema").path("required");
+        assertEquals(5, required.size());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void malformedJsonContentFallsBackSafelyToDeterministicTemplate() throws Exception {
+        properties.setApiKey("dummy-test-key");
+        properties.setBaseUrl("https://integrate.api.nvidia.com/v1");
+        when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
+
+        String apiResponse = objectMapper.writeValueAsString(Map.of(
+                "choices", List.of(Map.of(
+                        "finish_reason", "stop",
+                        "message", Map.of("content", "{\"conclusion\":\"只输出了一半")
+                ))
+        ));
+
+        HttpClient mockClient = Mockito.mock(HttpClient.class);
+        HttpResponse<String> mockResp = Mockito.mock(HttpResponse.class);
+        when(mockResp.statusCode()).thenReturn(200);
+        when(mockResp.body()).thenReturn(apiResponse);
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(mockResp);
+
+        AiDraftReviewService llmService = new AiDraftReviewService(
+                properties, quotaLimiter, factsBuilder, objectMapper, mockClient);
+        AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
+                AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
+
+        assertFalse(res.isSideEffect());
+        assertEquals("fallback", res.getSourceMeta().getMode());
+        assertEquals(AiDraftReviewService.DEGRADE_INCOMPLETE_OUTPUT, res.getSourceMeta().getDegradeReason());
+        assertEquals(5, res.getSections().size());
+        assertTrue(res.getDraftText().contains("[待人工补充]"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void http400RetriesWithoutResponseFormatAndFallsBackToPlainTextParsing() throws Exception {
+        properties.setApiKey("dummy-test-key");
+        properties.setBaseUrl("https://integrate.api.nvidia.com/v1");
+        when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
+
+        HttpResponse<String> errResp = Mockito.mock(HttpResponse.class);
+        when(errResp.statusCode()).thenReturn(400);
+        when(errResp.body()).thenReturn("{\"error\":\"response_format not supported\"}");
+
+        String plainText = "一、结论建议\n整体使用率 60.00%。\n"
+                + "二、核心指标核对\n总额 ¥1,000,000.00。\n"
+                + "三、主要风险与预警点\n存量预警 3 条。\n"
+                + "四、缓释及后续动作\n请核查：[待人工补充]。\n"
+                + "五、数据依据与时点\n基于 UQMS 只读事实包。";
+        String okBody = objectMapper.writeValueAsString(Map.of(
+                "choices", List.of(Map.of(
+                        "finish_reason", "stop",
+                        "message", Map.of("content", plainText)
+                ))
+        ));
+        HttpResponse<String> okResp = Mockito.mock(HttpResponse.class);
+        when(okResp.statusCode()).thenReturn(200);
+        when(okResp.body()).thenReturn(okBody);
+
+        HttpClient mockClient = Mockito.mock(HttpClient.class);
+        ArgumentCaptor<HttpRequest> reqCaptor = ArgumentCaptor.forClass(HttpRequest.class);
+        when(mockClient.send(reqCaptor.capture(), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(errResp, okResp);
+
+        AiDraftReviewService llmService = new AiDraftReviewService(
+                properties, quotaLimiter, factsBuilder, objectMapper, mockClient);
+        AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
+                AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
+
+        verify(mockClient, times(2)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+        assertFalse(res.isSideEffect());
+        assertEquals("llm", res.getSourceMeta().getMode());
+        assertEquals(5, res.getSections().size());
+        assertTrue(res.getDraftText().contains("[待人工补充]"));
+
+        List<HttpRequest> sent = reqCaptor.getAllValues();
+        JsonNode firstBody = objectMapper.readTree(readRequestBody(sent.get(0)));
+        JsonNode secondBody = objectMapper.readTree(readRequestBody(sent.get(1)));
+        assertTrue(firstBody.has("response_format"));
+        assertFalse(secondBody.has("response_format"));
+        assertFalse(secondBody.path("chat_template_kwargs").path("enable_thinking").asBoolean(true));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void http400OnBothAttemptsFallsBackToTemplateWithoutThrowing() throws Exception {
+        properties.setApiKey("dummy-test-key");
+        properties.setBaseUrl("https://integrate.api.nvidia.com/v1");
+        when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
+
+        HttpResponse<String> errResp = Mockito.mock(HttpResponse.class);
+        when(errResp.statusCode()).thenReturn(400);
+        when(errResp.body()).thenReturn("{\"error\":\"bad request\"}");
+
+        HttpClient mockClient = Mockito.mock(HttpClient.class);
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(errResp, errResp);
+
+        AiDraftReviewService llmService = new AiDraftReviewService(
+                properties, quotaLimiter, factsBuilder, objectMapper, mockClient);
+        AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
+                AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
+
+        assertFalse(res.isSideEffect());
+        assertEquals("fallback", res.getSourceMeta().getMode());
+        assertEquals("HTTP_400", res.getSourceMeta().getDegradeReason());
+        assertEquals(5, res.getSections().size());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void truncatedAtFourthSectionFallsBackToCompleteFiveSections() throws Exception {
         properties.setApiKey("dummy-test-key");
         properties.setBaseUrl("http://localhost:8080/v1");
@@ -133,7 +304,7 @@ class AiDraftReviewServiceTest {
         when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(mockResp);
 
         AiDraftReviewService llmService = new AiDraftReviewService(
-                properties, quotaLimiter, factsBuilder, new ObjectMapper(), mockClient);
+                properties, quotaLimiter, factsBuilder, objectMapper, mockClient);
         AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
                 AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
 
@@ -166,7 +337,7 @@ class AiDraftReviewServiceTest {
         when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(mockResp);
 
         AiDraftReviewService llmService = new AiDraftReviewService(
-                properties, quotaLimiter, factsBuilder, new ObjectMapper(), mockClient);
+                properties, quotaLimiter, factsBuilder, objectMapper, mockClient);
         AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
                 AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
 
@@ -199,7 +370,7 @@ class AiDraftReviewServiceTest {
         when(mockClient.send(reqCaptor.capture(), any(HttpResponse.BodyHandler.class))).thenReturn(mockResp);
 
         AiDraftReviewService llmService = new AiDraftReviewService(
-                properties, quotaLimiter, factsBuilder, new ObjectMapper(), mockClient);
+                properties, quotaLimiter, factsBuilder, objectMapper, mockClient);
         AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
                 AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
 
@@ -210,6 +381,31 @@ class AiDraftReviewServiceTest {
         assertTrue(res.getDraftText().contains("基于 UQMS 只读事实包。"));
         assertEquals(1200, properties.getDraftMaxTokens());
         assertEquals(3200, properties.getDraftMaxOutputChars());
+    }
+
+    private String readRequestBody(HttpRequest request) {
+        StringBuilder sb = new StringBuilder();
+        request.bodyPublisher().orElseThrow().subscribe(new Flow.Subscriber<>() {
+            @Override
+            public void onSubscribe(Flow.Subscription subscription) {
+                subscription.request(Long.MAX_VALUE);
+            }
+
+            @Override
+            public void onNext(ByteBuffer item) {
+                sb.append(StandardCharsets.UTF_8.decode(item));
+            }
+
+            @Override
+            public void onError(Throwable throwable) {
+                throw new RuntimeException(throwable);
+            }
+
+            @Override
+            public void onComplete() {
+            }
+        });
+        return sb.toString();
     }
 
     private List<AiFactDTO> sampleFacts() {
