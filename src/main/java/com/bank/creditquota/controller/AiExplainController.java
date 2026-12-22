@@ -10,6 +10,8 @@ import com.bank.creditquota.service.AiChatStreamService;
 import com.bank.creditquota.service.AiDraftReviewService;
 import com.bank.creditquota.service.AiExplainService;
 import com.bank.creditquota.service.AiInsightService;
+import com.bank.creditquota.service.UqmsRuleKnowledgeService;
+import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -33,15 +35,18 @@ public class AiExplainController {
     private final AiInsightService aiInsightService;
     private final AiChatStreamService aiChatStreamService;
     private final AiDraftReviewService aiDraftReviewService;
+    private final UqmsRuleKnowledgeService ruleKnowledgeService;
 
     public AiExplainController(AiExplainService aiExplainService,
                                AiInsightService aiInsightService,
                                AiChatStreamService aiChatStreamService,
-                               AiDraftReviewService aiDraftReviewService) {
+                               AiDraftReviewService aiDraftReviewService,
+                               UqmsRuleKnowledgeService ruleKnowledgeService) {
         this.aiExplainService = aiExplainService;
         this.aiInsightService = aiInsightService;
         this.aiChatStreamService = aiChatStreamService;
         this.aiDraftReviewService = aiDraftReviewService;
+        this.ruleKnowledgeService = ruleKnowledgeService;
     }
 
     @PostMapping("/explain")
@@ -78,6 +83,15 @@ public class AiExplainController {
         Object authUser = httpRequest.getAttribute("authUsername");
         String userId = authUser != null ? authUser.toString() : "anonymous";
         return aiChatStreamService.startStream(userId, request);
+    }
+
+    @GetMapping("/rules/knowledge")
+    public ApiResponse<Map<String, Object>> rulesKnowledge(
+            @RequestParam(value = "q", required = false) String query,
+            @RequestParam(value = "route", required = false) String route,
+            HttpServletResponse httpResponse) {
+        httpResponse.setHeader("X-AI-Side-Effect", "false");
+        return ApiResponse.ok(ruleKnowledgeService.searchRules(query, route));
     }
 
     @PostMapping("/draft-review")

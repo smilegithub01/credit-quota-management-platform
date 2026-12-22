@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -50,6 +51,7 @@ public class AiChatStreamService {
     private final AiNumberVerifier numberVerifier;
     private final AiExplainService aiExplainService;
     private final ObjectMapper objectMapper;
+    private final UqmsRuleKnowledgeService ruleKnowledgeService;
     private final HttpClient httpClient;
     private final ExecutorService executor = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "ai-sse-worker");
@@ -63,12 +65,24 @@ public class AiChatStreamService {
                                AiNumberVerifier numberVerifier,
                                AiExplainService aiExplainService,
                                ObjectMapper objectMapper) {
+        this(properties, quotaLimiter, factsBuilder, numberVerifier, aiExplainService, objectMapper, null);
+    }
+
+    @Autowired
+    public AiChatStreamService(LlmProperties properties,
+                               AiDailyQuotaLimiter quotaLimiter,
+                               AiFactsBuilder factsBuilder,
+                               AiNumberVerifier numberVerifier,
+                               AiExplainService aiExplainService,
+                               ObjectMapper objectMapper,
+                               @Autowired(required = false) UqmsRuleKnowledgeService ruleKnowledgeService) {
         this.properties = properties;
         this.quotaLimiter = quotaLimiter;
         this.factsBuilder = factsBuilder;
         this.numberVerifier = numberVerifier;
         this.aiExplainService = aiExplainService;
         this.objectMapper = objectMapper;
+        this.ruleKnowledgeService = ruleKnowledgeService;
         int connectTimeout = Math.max(1, Math.min(properties.getTimeoutSeconds(), 15));
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(connectTimeout))
@@ -324,6 +338,13 @@ public class AiChatStreamService {
     }
 
     private String buildFallbackText(AiExplainRequestDTO request, String intent, List<AiFactDTO> facts) {
+        String route = aiExplainService.extractRoute(request.getContextData());
+        if (ruleKnowledgeService != null && ("rules".equals(intent) || ruleKnowledgeService.isRuleQuestion(request.getQuestion()))) {
+            String ruleAnswer = ruleKnowledgeService.buildRuleFallbackAnswer(request.getQuestion(), route);
+            if (ruleAnswer != null && !ruleAnswer.isBlank()) {
+                return ruleAnswer;
+            }
+        }
         if (request.getContextData() != null && !request.getContextData().isEmpty()) {
             return aiExplainService.buildTemplateExplanation(request, intent);
         }
@@ -357,6 +378,13 @@ public class AiChatStreamService {
         StringBuilder userContent = new StringBuilder();
         userContent.append("意图分类：").append(intent).append("\n");
         userContent.append("用户问题：").append(request.getQuestion()).append("\n");
+        if (ruleKnowledgeService != null) {
+            String route = aiExplainService.extractRoute(request.getContextData());
+            String ruleCtx = ruleKnowledgeService.buildRuleContext(request.getQuestion(), route);
+            if (ruleCtx != null && !ruleCtx.isBlank()) {
+                userContent.append(ruleCtx).append("\n");
+            }
+        }
 
         if (request.getContextData() != null && !request.getContextData().isEmpty()) {
             try {
