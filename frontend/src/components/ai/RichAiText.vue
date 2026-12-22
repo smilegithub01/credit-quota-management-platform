@@ -166,7 +166,7 @@ export default {
 .rich-ai-chunk :deep(.cp-md-table td) {
   padding: 4px 8px;
   color: var(--ld-ink-700);
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--border);
   font-variant-numeric: tabular-nums;
 }
 
@@ -175,11 +175,25 @@ export default {
 }
 
 .rich-ai-chunk :deep(code) {
+  font-family: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, monospace;
   font-size: 11px;
-  background: #f1f5f9;
-  color: var(--ld-ink-900);
+  background: var(--surface-sunken);
+  color: var(--text);
+  border: 1px solid var(--border);
   padding: 1px 4px;
   border-radius: 4px;
+}
+
+.rich-ai-chunk :deep(.ai-rule-code) {
+  font-family: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ai);
+  background: var(--ai-bg);
+  border: 1px solid var(--ai-border);
+  padding: 0 4px;
+  border-radius: 4px;
+  white-space: nowrap;
 }
 
 .rich-ai-chunk :deep(.ai-unverified-num) {

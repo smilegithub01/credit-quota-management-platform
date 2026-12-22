@@ -1,8 +1,10 @@
 /**
  * 安全 Markdown 与事实占位符解析工具（纯 JS，先完整 HTML 转义防 XSS）。
  * 支持：# 标题、加粗、行内代码（保护代码段内 **）、无序/有序列表、引用、表格横向滚动、
- * {{fact:id}} 事实胶囊占位符解析、以及 unverifiedNumbers 未核验裸数字标注。
+ * {{fact:id}} 事实胶囊占位符解析、规则码高亮、以及 unverifiedNumbers 未核验裸数字标注。
  */
+
+const RULE_CODE_REGEX = /\b(UQMS-[A-Z0-9]+|CP_HARD_BLOCK|HARD_BLOCK|SOFT_WARN|WHITELIST|FX_REVAL_BREACH|TEMP_EXPIRED_LOCK|EXPIRY_STOP_NEW|RECON_BREAK_LOCK|SHARE_MODE_ADJUST|USAGE_RATE_(?:WARN|CRITICAL)|CUSTOMER_LIMIT_CAP|GROUP_SHARED_LIMIT_CAP|EXPOSURE_OVER_LIMIT|PRE_ALLOCATED|SHARED)\b/g
 
 export function escapeHtml(str) {
   return String(str || '')
@@ -41,6 +43,20 @@ export function formatInlineMarkdown(escapedText) {
   out = out.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
   out = out.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)] || '')
   return out
+}
+
+/**
+ * 高亮常见业务规则码/控制级别（跳过 HTML 标签与 <code> 内部内容，防止破坏标记）。
+ */
+export function highlightRuleCodes(safeHtml) {
+  if (!safeHtml) return safeHtml
+  const segments = safeHtml.split(/(<code>[\s\S]*?<\/code>|<[^>]+>)/g)
+  return segments
+    .map((seg, idx) => {
+      if (idx % 2 === 1) return seg
+      return seg.replace(RULE_CODE_REGEX, '<span class="ai-rule-code">$1</span>')
+    })
+    .join('')
 }
 
 /**
@@ -115,7 +131,7 @@ export function renderSafeMarkdown(raw, options = {}) {
   let i = 0
 
   const renderInline = (line) =>
-    annotateUnverifiedNumbers(formatInlineMarkdown(line), unverifiedNumbers)
+    highlightRuleCodes(annotateUnverifiedNumbers(formatInlineMarkdown(line), unverifiedNumbers))
 
   while (i < lines.length) {
     const trimmed = lines[i].trim()
