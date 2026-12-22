@@ -64,4 +64,24 @@ class AiNumberVerifierTest {
         assertTrue(res.unverifiedNumbers().isEmpty(), "Whitelisted tokens should not be flagged: " + res.unverifiedNumbers());
         assertEquals(1, res.verifiedRefs());
     }
+
+    @Test
+    void iso8601Timestamps_shouldNotCauseFalsePositives_whileWrongUnitRemainsBlocked() {
+        List<AiFactDTO> facts = List.of(
+                AiFactDTO.builder().id("total_quota").rawValue(new BigDecimal("2554600000.00")).displayValue("¥2,554,600,000.00").unit("元").build()
+        );
+        String cleanText = "快照时间 2026-12-22T14:05:53.123456Z 与 2026-12-22T14:05:53Z，授信总额 ¥2,554,600,000.00。";
+        VerificationResult cleanRes = verifier.verify(cleanText, facts);
+        assertTrue(cleanRes.invalidRefs().isEmpty());
+        assertTrue(cleanRes.unverifiedNumbers().isEmpty(),
+                "ISO-8601 timestamps should not be flagged: " + cleanRes.unverifiedNumbers());
+
+        String wrongText = "快照时间 2026-12-22T14:05:53.123456Z，授信总额 2.55 亿元。";
+        VerificationResult wrongRes = verifier.verify(wrongText, facts);
+        assertFalse(wrongRes.unverifiedNumbers().isEmpty(), "Wrong rounded unit conversion must stay blocked");
+        assertTrue(wrongRes.unverifiedNumbers().stream().anyMatch(s -> s.contains("2.55")),
+                "Expected 2.55 to be blocked, got: " + wrongRes.unverifiedNumbers());
+        assertTrue(wrongRes.unverifiedNumbers().stream().noneMatch(s -> s.contains("2026") || s.contains("123456")),
+                "Timestamp fragments must not appear in blocked list: " + wrongRes.unverifiedNumbers());
+    }
 }
