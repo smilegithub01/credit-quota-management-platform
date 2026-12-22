@@ -30,8 +30,8 @@ import java.util.Map;
 
 /**
  * 审查意见草稿生成服务（严格 sideEffect=false，不写库、不自动提交审批）。
- * LLM 可用时基于 facts 包起草 5 段草稿（mode="llm"）；
- * 任何异常（未配 Key、超限额、超时、429、非 2xx、空响应）透明退回 AiDraftTemplates（mode="fallback"）。
+ * LLM 可用时优先通过 JSON Schema 结构化输出起草 5 段草稿（mode="llm"）；
+ * 若端点不支持 response_format（400/415/422）或返回非合法 JSON，安全回退至纯文本解析或 AiDraftTemplates（mode="fallback"）。
  */
 @Service
 public class AiDraftReviewService {
@@ -43,6 +43,21 @@ public class AiDraftReviewService {
     public static final String PROVIDER_LLM = "openai-compatible";
     public static final String MANUAL_PLACEHOLDER = "[待人工补充]";
     public static final String DEGRADE_INCOMPLETE_OUTPUT = "模型输出截断或不完整，已切换完整五段确定性模板";
+
+    public static final String SCHEMA_NAME = "uqms_draft_review_sections";
+    public static final String FIELD_CONCLUSION = "conclusion";
+    public static final String FIELD_CORE_METRICS = "core_metrics";
+    public static final String FIELD_RISKS = "risks_and_warnings";
+    public static final String FIELD_MITIGATION = "mitigation_and_actions";
+    public static final String FIELD_DATA_BASIS = "data_basis_and_timestamp";
+
+    private static final List<String> REQUIRED_SCHEMA_FIELDS = List.of(
+            FIELD_CONCLUSION,
+            FIELD_CORE_METRICS,
+            FIELD_RISKS,
+            FIELD_MITIGATION,
+            FIELD_DATA_BASIS
+    );
 
     private static final String SYSTEM_PROMPT =
             "你是银行信贷额度管控平台（UQMS）的只读审查意见起草助手。"
@@ -106,21 +121,24 @@ public class AiDraftReviewService {
 
         try {
             String endpoint = buildChatCompletionsUrl(properties.getBaseUrl());
-            Map<String, Object> payload = buildPayload(templateType, req, facts, snapshotAt);
-            String jsonBody = objectMapper.writeValueAsString(payload);
+            int timeoutSec = Math.max(1, Math.min(properties.getTimeoutSeconds(), 15));
+            long deadlineMs = startMs + timeoutSec * 1000L;
 
-            int timeoutSec = Math.max(1, properties.getTimeoutSeconds());
-            HttpRequest httpRequest = HttpRequest.newBuilder()
-                    .uri(URI.create(endpoint))
-                    .timeout(Duration.ofSeconds(timeoutSec))
-                    .header("Content-Type", "application/json; charset=UTF-8")
-                    .header("Authorization", "Bearer " + apiKey.trim())
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(
-                    httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> response = sendChatCompletion(
+                    endpoint, apiKey, templateType, req, facts, snapshotAt, true, deadlineMs);
             int status = response.statusCode();
+
+            if (isResponseFormatRejected(status)) {
+                log.info("ai_draft_review retry without response_format template={} status={}", templateType, status);
+                long remainingMs = deadlineMs - System.currentTimeMillis();
+                if (remainingMs <= 0) {
+                    return fallback(templateType, req, facts, "TIMEOUT", snapshotAt, startMs);
+                }
+                response = sendChatCompletion(
+                        endpoint, apiKey, templateType, req, facts, snapshotAt, false, deadlineMs);
+                status = response.statusCode();
+            }
+
             if (status == 429) {
                 return fallback(templateType, req, facts, "RATE_LIMITED", snapshotAt, startMs);
             }
@@ -141,14 +159,28 @@ public class AiDraftReviewService {
                 return fallback(templateType, req, facts, "EMPTY_RESPONSE", snapshotAt, startMs);
             }
 
-            String draftText = content.trim();
+            String rawContent = content.trim();
             int maxChars = properties.getDraftMaxOutputChars() > 0 ? properties.getDraftMaxOutputChars() : 3200;
-            if (!isDraftComplete(draftText, finishReason) || draftText.length() > maxChars) {
+            if ("length".equalsIgnoreCase(finishReason)) {
                 return fallback(templateType, req, facts, DEGRADE_INCOMPLETE_OUTPUT, snapshotAt, startMs);
             }
-            List<DraftSectionDTO> sections = parseSectionsOrWrap(draftText, templateType, req, facts, snapshotAt);
-            long latencyMs = System.currentTimeMillis() - startMs;
 
+            List<DraftSectionDTO> sections = tryParseStructuredSections(rawContent);
+            String draftText;
+            if (sections != null) {
+                draftText = AiDraftTemplates.joinSections(sections);
+                if (draftText.length() > maxChars) {
+                    return fallback(templateType, req, facts, DEGRADE_INCOMPLETE_OUTPUT, snapshotAt, startMs);
+                }
+            } else {
+                draftText = rawContent;
+                if (!isDraftComplete(draftText, finishReason) || draftText.length() > maxChars) {
+                    return fallback(templateType, req, facts, DEGRADE_INCOMPLETE_OUTPUT, snapshotAt, startMs);
+                }
+                sections = parseSectionsOrWrap(draftText, templateType, req, facts, snapshotAt);
+            }
+
+            long latencyMs = System.currentTimeMillis() - startMs;
             log.info("ai_draft_review mode=llm template={} latencyMs={}", templateType, latencyMs);
 
             return AiDraftReviewResponseDTO.builder()
@@ -177,6 +209,34 @@ public class AiDraftReviewService {
             String reason = msg.contains("timeout") || msg.contains("timed out") ? "TIMEOUT" : "CLIENT_ERROR";
             return fallback(templateType, req, facts, reason, snapshotAt, startMs);
         }
+    }
+
+    private HttpResponse<String> sendChatCompletion(
+            String endpoint,
+            String apiKey,
+            String templateType,
+            AiDraftReviewRequestDTO req,
+            List<AiFactDTO> facts,
+            String snapshotAt,
+            boolean includeResponseFormat,
+            long deadlineMs) throws Exception {
+        Map<String, Object> payload = buildPayload(templateType, req, facts, snapshotAt, includeResponseFormat);
+        String jsonBody = objectMapper.writeValueAsString(payload);
+        long remainingMs = Math.max(1000L, deadlineMs - System.currentTimeMillis());
+
+        HttpRequest httpRequest = HttpRequest.newBuilder()
+                .uri(URI.create(endpoint))
+                .timeout(Duration.ofMillis(remainingMs))
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .header("Authorization", "Bearer " + apiKey.trim())
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8))
+                .build();
+
+        return httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    private boolean isResponseFormatRejected(int status) {
+        return status == 400 || status == 415 || status == 422;
     }
 
     private AiDraftReviewResponseDTO fallback(
@@ -220,13 +280,18 @@ public class AiDraftReviewService {
             String templateType,
             AiDraftReviewRequestDTO req,
             List<AiFactDTO> facts,
-            String snapshotAt) {
+            String snapshotAt,
+            boolean includeResponseFormat) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", properties.getModel());
         int draftMaxTokens = properties.getDraftMaxTokens() > 0 ? properties.getDraftMaxTokens() : 1200;
         payload.put("max_tokens", Math.max(512, Math.min(draftMaxTokens, 4096)));
         payload.put("temperature", 0.2);
         payload.put("stream", false);
+
+        if (includeResponseFormat) {
+            payload.put("response_format", buildResponseFormat());
+        }
 
         if (isNvidiaNim(properties.getBaseUrl())) {
             Map<String, Object> kwargs = new LinkedHashMap<>();
@@ -236,16 +301,43 @@ public class AiDraftReviewService {
 
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", SYSTEM_PROMPT));
-        messages.add(Map.of("role", "user", "content", buildUserPrompt(templateType, req, facts, snapshotAt)));
+        messages.add(Map.of("role", "user", "content",
+                buildUserPrompt(templateType, req, facts, snapshotAt, includeResponseFormat)));
         payload.put("messages", messages);
         return payload;
+    }
+
+    Map<String, Object> buildResponseFormat() {
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put(FIELD_CONCLUSION, Map.of("type", "string", "description", AiDraftTemplates.SEC_1 + "（不超过 2-3 句）"));
+        props.put(FIELD_CORE_METRICS, Map.of("type", "string", "description", AiDraftTemplates.SEC_2 + "（仅引用真实 facts 数值）"));
+        props.put(FIELD_RISKS, Map.of("type", "string", "description", AiDraftTemplates.SEC_3));
+        props.put(FIELD_MITIGATION, Map.of("type", "string", "description", AiDraftTemplates.SEC_4 + "（必须包含 [待人工补充] 占位）"));
+        props.put(FIELD_DATA_BASIS, Map.of("type", "string", "description", AiDraftTemplates.SEC_5));
+
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "object");
+        schema.put("properties", props);
+        schema.put("required", REQUIRED_SCHEMA_FIELDS);
+        schema.put("additionalProperties", false);
+
+        Map<String, Object> jsonSchema = new LinkedHashMap<>();
+        jsonSchema.put("name", SCHEMA_NAME);
+        jsonSchema.put("strict", true);
+        jsonSchema.put("schema", schema);
+
+        Map<String, Object> responseFormat = new LinkedHashMap<>();
+        responseFormat.put("type", "json_schema");
+        responseFormat.put("json_schema", jsonSchema);
+        return responseFormat;
     }
 
     private String buildUserPrompt(
             String templateType,
             AiDraftReviewRequestDTO req,
             List<AiFactDTO> facts,
-            String snapshotAt) {
+            String snapshotAt,
+            boolean includeResponseFormat) {
         StringBuilder sb = new StringBuilder();
         sb.append("模板类型：").append(AiDraftTemplates.templateLabel(templateType))
                 .append("（").append(templateType).append("）\n");
@@ -266,8 +358,59 @@ public class AiDraftReviewService {
         if (req.getAnalysisContext() != null && !req.getAnalysisContext().isBlank()) {
             sb.append("附加分析上下文：").append(req.getAnalysisContext().trim()).append("\n");
         }
-        sb.append("输出要求：精炼紧凑，每段不超过 2-3 句，必须完整包含一至五段标题，且第四段包含 [待人工补充]。\n");
+        if (includeResponseFormat) {
+            sb.append("输出要求：精炼紧凑，每段不超过 2-3 句，严格按 JSON Schema 返回 5 个字段，且 ")
+                    .append(FIELD_MITIGATION).append(" 包含 [待人工补充]。\n");
+        } else {
+            sb.append("输出要求：精炼紧凑，每段不超过 2-3 句，必须完整包含一至五段标题，且第四段包含 [待人工补充]。\n");
+        }
         return sb.toString();
+    }
+
+    List<DraftSectionDTO> tryParseStructuredSections(String rawContent) {
+        if (rawContent == null || rawContent.isBlank()) {
+            return null;
+        }
+        String candidate = stripMarkdownFence(rawContent.trim());
+        if (!candidate.startsWith("{")) {
+            return null;
+        }
+        try {
+            JsonNode node = objectMapper.readTree(candidate);
+            if (!node.isObject()) {
+                return null;
+            }
+            String[] values = new String[REQUIRED_SCHEMA_FIELDS.size()];
+            for (int i = 0; i < REQUIRED_SCHEMA_FIELDS.size(); i++) {
+                JsonNode field = node.path(REQUIRED_SCHEMA_FIELDS.get(i));
+                if (!field.isTextual() || field.asText().isBlank()) {
+                    return null;
+                }
+                values[i] = field.asText().trim();
+            }
+            if (!values[3].contains(MANUAL_PLACEHOLDER)) {
+                return null;
+            }
+            List<DraftSectionDTO> sections = new ArrayList<>(5);
+            sections.add(DraftSectionDTO.builder().title(AiDraftTemplates.SEC_1).content(values[0]).build());
+            sections.add(DraftSectionDTO.builder().title(AiDraftTemplates.SEC_2).content(values[1]).build());
+            sections.add(DraftSectionDTO.builder().title(AiDraftTemplates.SEC_3).content(values[2]).build());
+            sections.add(DraftSectionDTO.builder().title(AiDraftTemplates.SEC_4).content(values[3]).build());
+            sections.add(DraftSectionDTO.builder().title(AiDraftTemplates.SEC_5).content(values[4]).build());
+            return sections;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String stripMarkdownFence(String text) {
+        if (text.startsWith("```") && text.endsWith("```") && text.length() > 6) {
+            int firstNewline = text.indexOf('\n');
+            if (firstNewline > 0 && firstNewline < text.length() - 3) {
+                return text.substring(firstNewline + 1, text.length() - 3).trim();
+            }
+        }
+        return text;
     }
 
     private List<DraftSectionDTO> parseSectionsOrWrap(
