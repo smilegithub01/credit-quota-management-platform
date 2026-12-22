@@ -32,15 +32,21 @@
       </el-form>
     </div>
 
-    <div class="top-operation">
-      <el-button type="primary" @click="handleStartProcess">
-        <el-icon><Plus /></el-icon>
-        发起流程
-      </el-button>
-      <el-button @click="handleExport">
-        <el-icon><Download /></el-icon>
-        导出
-      </el-button>
+    <div class="top-operation" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <span style="display:inline-flex;align-items:center;gap:6px">
+        <el-button type="primary" @click="handleStartProcess">
+          <el-icon><Plus /></el-icon>
+          发起流程
+        </el-button>
+        <DemoOnlyBadge label="仅用于演示" title="授信审批流转归属信贷审批系统，本入口仅用于演示" />
+      </span>
+      <span style="display:inline-flex;align-items:center;gap:6px">
+        <el-button @click="handleExport">
+          <el-icon><Download /></el-icon>
+          导出
+        </el-button>
+        <DemoOnlyBadge label="仅用于演示" title="导出当前列表用于演示核对" />
+      </span>
     </div>
 
     <div class="table-area">

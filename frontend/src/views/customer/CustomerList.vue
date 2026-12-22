@@ -41,15 +41,21 @@
       </el-form>
     </div>
 
-    <div class="top-operation">
-      <el-button type="primary" @click="handleCreate">
-        <el-icon><Plus /></el-icon>
-        {{ $t('message.common.add') }}
-      </el-button>
-      <el-button @click="handleExport">
-        <el-icon><Download /></el-icon>
-        {{ $t('message.common.export') }}
-      </el-button>
+    <div class="top-operation" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <span style="display:inline-flex;align-items:center;gap:6px">
+        <el-button type="primary" @click="handleCreate">
+          <el-icon><Plus /></el-icon>
+          {{ $t('message.common.add') }}
+        </el-button>
+        <DemoOnlyBadge label="仅用于演示" title="客户主数据归属 CRM / 核心系统，本入口仅用于演示" />
+      </span>
+      <span style="display:inline-flex;align-items:center;gap:6px">
+        <el-button @click="handleExport">
+          <el-icon><Download /></el-icon>
+          {{ $t('message.common.export') }}
+        </el-button>
+        <DemoOnlyBadge label="仅用于演示" title="导出当前页记录用于演示核对" />
+      </span>
     </div>
 
     <div class="table-area">
@@ -248,8 +254,11 @@ const emptyForm = () => ({
   status: 'NORMAL'
 })
 
+import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
+
 export default {
   name: 'CustomerList',
+  components: { DemoOnlyBadge },
   setup() {
     const { t } = useI18n()
 

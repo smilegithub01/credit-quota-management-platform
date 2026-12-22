@@ -8,12 +8,6 @@
         </p>
       </div>
       <div class="page-head__actions">
-        <el-switch
-          v-model="showDemoData"
-          active-text="含演练"
-          inactive-text="仅主账本"
-          @change="loadAll"
-        />
         <el-button @click="loadAll" :loading="loading">
           <el-icon><Refresh /></el-icon>重新扫描
         </el-button>
@@ -24,7 +18,7 @@
       <div class="kpi-card">
         <span class="kpi-card__label">全部未结预警</span>
         <span class="kpi-card__value tabular">{{ allAlerts.length }}<small>条</small></span>
-        <span class="kpi-card__sub">按当前主账本实时计算</span>
+        <span class="kpi-card__sub">按统一账本实时计算</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-card__label">超限 / 高使用率</span>
@@ -105,7 +99,7 @@ export default {
   name: 'AlertCenter',
   setup() {
     const activeTab = ref('all')
-    const showDemoData = ref(false)
+    const showDemoData = ref(true)
     const loading = ref(false)
     const quotas = ref([])
     const expiring = ref([])
@@ -120,14 +114,14 @@ export default {
         if (qRes.status === 'fulfilled') {
           const d = qRes.value?.data
           const list = Array.isArray(d) ? d : (d?.records || d?.list || [])
-          quotas.value = showDemoData.value ? list : list.filter((r) => !isDemoRow(r))
+          quotas.value = list
         } else {
           quotas.value = []
         }
         if (eRes.status === 'fulfilled') {
           const d = eRes.value?.data
           const list = Array.isArray(d) ? d : (d?.records || d?.list || [])
-          expiring.value = showDemoData.value ? list : list.filter((r) => !isDemoRow(r))
+          expiring.value = list
         } else {
           expiring.value = []
         }

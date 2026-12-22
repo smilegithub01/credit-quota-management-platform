@@ -48,7 +48,7 @@ export const RULE_QUICK_PROMPTS = [
   },
   {
     id: 'caliber_story_sim',
-    label: '主账本 STORY 和演练 SIM 口径怎么区分？',
+    label: '统一账本下，数据和演示功能边界怎么区分？',
     shortTag: '账本口径',
     routes: ['/demo', '/dashboard', '/recon', '/query', '/quota']
   },

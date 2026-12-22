@@ -11,12 +11,6 @@
         </p>
       </div>
       <div class="page-head__actions">
-        <el-switch
-          v-model="showDemoData"
-          active-text="含演练"
-          inactive-text="仅主账本"
-          @change="applyFilter"
-        />
         <el-button @click="loadAll" :loading="loading">
           <el-icon><Refresh /></el-icon>刷新
         </el-button>
@@ -53,6 +47,9 @@
         <span class="kpi-card__sub">预分配独享 / 共享上限</span>
       </div>
     </div>
+    <p class="tab-hint" style="margin: -4px 0 12px">
+      注：生效且含冻结额、或冻结且临近到期的记录可能双计（不互斥）；当前统一账本列表总计 {{ filteredQuotas.length }} 笔。
+    </p>
 
     <div class="panel">
       <el-tabs v-model="activeTab" class="fusion-tabs">
@@ -313,7 +310,7 @@ export default {
   components: { QuotaCompositeBar, DemoOnlyBadge },
   setup() {
     const activeTab = ref('share')
-    const showDemoData = ref(false)
+    const showDemoData = ref(true)
     const loading = ref(false)
     const allQuotas = ref([])
     const expiringDays = ref(30)
@@ -330,9 +327,7 @@ export default {
     const fmt = (v) => Number(v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     const levelLabel = (lvl) => LEVEL_MAP[lvl] || lvl || '额度'
 
-    const filteredQuotas = computed(() =>
-      showDemoData.value ? allQuotas.value : allQuotas.value.filter((r) => !isDemoRow(r))
-    )
+    const filteredQuotas = computed(() => allQuotas.value)
 
     const frozenOrLockedRows = computed(() =>
       filteredQuotas.value.filter((r) => Number(r.frozenQuota || 0) > 0 || (r.quotaStatus && r.quotaStatus !== 'ACTIVE'))
@@ -368,7 +363,7 @@ export default {
         const res = await getExpiringQuotas({ days: expiringDays.value })
         const data = res?.data
         const list = Array.isArray(data) ? data : (data?.records || data?.list || [])
-        expiringRows.value = showDemoData.value ? list : list.filter((r) => !isDemoRow(r))
+        expiringRows.value = list
       } catch (e) {
         expiringRows.value = []
         expiringError.value = '暂未获取到到期清单数据（接口未就绪或当前无记录），已显示真实空态。'
