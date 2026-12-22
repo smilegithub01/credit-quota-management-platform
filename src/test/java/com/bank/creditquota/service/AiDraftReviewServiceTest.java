@@ -426,4 +426,194 @@ class AiDraftReviewServiceTest {
                         .displayValue("¥200,000.00").rawValue(new BigDecimal("200000.00")).unit("元").build()
         );
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void structuredJsonWithWrongUnitConversionDegradesToNumberMismatch() throws Exception {
+        properties.setApiKey("dummy-test-key");
+        properties.setBaseUrl("https://integrate.api.nvidia.com/v1");
+        when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
+        when(factsBuilder.build(any(), any(), any())).thenReturn(incidentFacts());
+
+        String structuredContent = objectMapper.writeValueAsString(Map.of(
+                AiDraftReviewService.FIELD_CONCLUSION, "当前整体使用率 25.61%，建议持续监测。",
+                AiDraftReviewService.FIELD_CORE_METRICS, "总额 2.55 亿元，已用 0.65 亿元，可用 1.90 亿元，客户 18 户。",
+                AiDraftReviewService.FIELD_RISKS, "距 60% 关注线余量 0.88 亿元，距 80% 预警线余量 1.39 亿元。",
+                AiDraftReviewService.FIELD_MITIGATION, "核实客户经营情况：[待人工补充]。",
+                AiDraftReviewService.FIELD_DATA_BASIS, "基于 UQMS 只读事实包。"
+        ));
+        String apiResponse = objectMapper.writeValueAsString(Map.of(
+                "choices", List.of(Map.of(
+                        "finish_reason", "stop",
+                        "message", Map.of("content", structuredContent)
+                ))
+        ));
+
+        HttpClient mockClient = Mockito.mock(HttpClient.class);
+        HttpResponse<String> mockResp = Mockito.mock(HttpResponse.class);
+        when(mockResp.statusCode()).thenReturn(200);
+        when(mockResp.body()).thenReturn(apiResponse);
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(mockResp);
+
+        AiDraftReviewService llmService = new AiDraftReviewService(
+                properties, quotaLimiter, factsBuilder, objectMapper, mockClient, new AiNumberVerifier());
+        AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
+                AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
+
+        assertFalse(res.isSideEffect());
+        assertEquals("fallback", res.getSourceMeta().getMode());
+        assertEquals(AiDraftReviewService.DEGRADE_NUMBER_MISMATCH, res.getSourceMeta().getDegradeReason());
+        assertEquals(5, res.getSections().size());
+        assertTrue(res.getDraftText().contains("[待人工补充]"));
+        assertTrue(res.getDraftText().contains("¥2,554,600,000.00"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void structuredJsonCopyingYuanDisplayValuePassesVerifierInLlmMode() throws Exception {
+        properties.setApiKey("dummy-test-key");
+        properties.setBaseUrl("https://integrate.api.nvidia.com/v1");
+        when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
+        when(factsBuilder.build(any(), any(), any())).thenReturn(incidentFacts());
+
+        String structuredContent = objectMapper.writeValueAsString(Map.of(
+                AiDraftReviewService.FIELD_CONCLUSION, "当前整体使用率 25.61%，建议持续监测。",
+                AiDraftReviewService.FIELD_CORE_METRICS, "总额 ¥2,554,600,000.00，已用 ¥654,253,247.00，可用 ¥1,900,346,753.00，客户 18 户。",
+                AiDraftReviewService.FIELD_RISKS, "距 60% 关注线余量 ¥878,506,753.00，距 80% 预警线余量 ¥1,389,426,753.00。",
+                AiDraftReviewService.FIELD_MITIGATION, "补充核实客户现金流：[待人工补充]。",
+                AiDraftReviewService.FIELD_DATA_BASIS, "基于 UQMS 只读事实包。"
+        ));
+        String apiResponse = objectMapper.writeValueAsString(Map.of(
+                "choices", List.of(Map.of(
+                        "finish_reason", "stop",
+                        "message", Map.of("content", structuredContent)
+                ))
+        ));
+
+        HttpClient mockClient = Mockito.mock(HttpClient.class);
+        HttpResponse<String> mockResp = Mockito.mock(HttpResponse.class);
+        when(mockResp.statusCode()).thenReturn(200);
+        when(mockResp.body()).thenReturn(apiResponse);
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(mockResp);
+
+        AiDraftReviewService llmService = new AiDraftReviewService(
+                properties, quotaLimiter, factsBuilder, objectMapper, mockClient, new AiNumberVerifier());
+        AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
+                AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
+
+        assertFalse(res.isSideEffect());
+        assertEquals("llm", res.getSourceMeta().getMode());
+        assertEquals(5, res.getSections().size());
+        assertTrue(res.getDraftText().contains("¥2,554,600,000.00"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void plainTextRetryPathWithWrongConversionDegradesToNumberMismatch() throws Exception {
+        properties.setApiKey("dummy-test-key");
+        properties.setBaseUrl("https://integrate.api.nvidia.com/v1");
+        when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
+        when(factsBuilder.build(any(), any(), any())).thenReturn(incidentFacts());
+
+        HttpResponse<String> errResp = Mockito.mock(HttpResponse.class);
+        when(errResp.statusCode()).thenReturn(400);
+        when(errResp.body()).thenReturn("{\"error\":\"response_format not supported\"}");
+
+        String plainText = "一、结论建议\n整体使用率 25.61%。\n"
+                + "二、核心指标核对\n总额 2.55 亿元。\n"
+                + "三、主要风险与预警点\n存量客户 18 户。\n"
+                + "四、缓释及后续动作\n请核查：[待人工补充]。\n"
+                + "五、数据依据与时点\n基于 UQMS 只读事实包。";
+        String okBody = objectMapper.writeValueAsString(Map.of(
+                "choices", List.of(Map.of(
+                        "finish_reason", "stop",
+                        "message", Map.of("content", plainText)
+                ))
+        ));
+        HttpResponse<String> okResp = Mockito.mock(HttpResponse.class);
+        when(okResp.statusCode()).thenReturn(200);
+        when(okResp.body()).thenReturn(okBody);
+
+        HttpClient mockClient = Mockito.mock(HttpClient.class);
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(errResp, okResp);
+
+        AiDraftReviewService llmService = new AiDraftReviewService(
+                properties, quotaLimiter, factsBuilder, objectMapper, mockClient, new AiNumberVerifier());
+        AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
+                AiDraftReviewRequestDTO.builder().templateType("monitoring").build());
+
+        verify(mockClient, times(2)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+        assertFalse(res.isSideEffect());
+        assertEquals("fallback", res.getSourceMeta().getMode());
+        assertEquals(AiDraftReviewService.DEGRADE_NUMBER_MISMATCH, res.getSourceMeta().getDegradeReason());
+        assertEquals(5, res.getSections().size());
+        assertTrue(res.getDraftText().contains("[待人工补充]"));
+    }
+
+    @Test
+    void numberVerifierAllowsAccurateYiConversion() {
+        AiNumberVerifier verifier = new AiNumberVerifier();
+        AiNumberVerifier.VerificationResult result = verifier.verify("授信总额 25.55 亿元。", incidentFacts());
+        assertTrue(result.unverifiedNumbers().isEmpty(),
+                "Accurate conversion 25.55 亿 should not be blocked, got: " + result.unverifiedNumbers());
+        assertTrue(result.invalidRefs().isEmpty());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void scenarioSnapshotNumbersAreAcceptedByVerifierWithoutFalsePositive() throws Exception {
+        properties.setApiKey("dummy-test-key");
+        properties.setBaseUrl("https://integrate.api.nvidia.com/v1");
+        when(quotaLimiter.tryConsume(any(), any(Integer.class))).thenReturn(true);
+
+        String structuredContent = objectMapper.writeValueAsString(Map.of(
+                AiDraftReviewService.FIELD_CONCLUSION, "测算使用率 50.0%，未超额。",
+                AiDraftReviewService.FIELD_CORE_METRICS, "沙箱总额 ¥1,200,000.00，正式总额 ¥1,000,000.00。",
+                AiDraftReviewService.FIELD_RISKS, "存量预警 3 条。",
+                AiDraftReviewService.FIELD_MITIGATION, "进一步核查：[待人工补充]。",
+                AiDraftReviewService.FIELD_DATA_BASIS, "基于 scenarioSnapshot 与只读事实包。"
+        ));
+        String apiResponse = objectMapper.writeValueAsString(Map.of(
+                "choices", List.of(Map.of(
+                        "finish_reason", "stop",
+                        "message", Map.of("content", structuredContent)
+                ))
+        ));
+
+        HttpClient mockClient = Mockito.mock(HttpClient.class);
+        HttpResponse<String> mockResp = Mockito.mock(HttpResponse.class);
+        when(mockResp.statusCode()).thenReturn(200);
+        when(mockResp.body()).thenReturn(apiResponse);
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(mockResp);
+
+        AiDraftReviewService llmService = new AiDraftReviewService(
+                properties, quotaLimiter, factsBuilder, objectMapper, mockClient, new AiNumberVerifier());
+        AiDraftReviewResponseDTO res = llmService.generateDraft("viewer1",
+                AiDraftReviewRequestDTO.builder()
+                        .templateType("scenario")
+                        .scenarioSnapshot(Map.of("totalQuota", "1200000", "usageRate", "50.0%"))
+                        .build());
+
+        assertEquals("llm", res.getSourceMeta().getMode());
+    }
+
+    private List<AiFactDTO> incidentFacts() {
+        return List.of(
+                AiFactDTO.builder().id("total_quota").label("授信总额")
+                        .displayValue("¥2,554,600,000.00").rawValue(new BigDecimal("2554600000.00")).unit("元").build(),
+                AiFactDTO.builder().id("used_quota").label("已用额度")
+                        .displayValue("¥654,253,247.00").rawValue(new BigDecimal("654253247.00")).unit("元").build(),
+                AiFactDTO.builder().id("available_quota").label("可用额度")
+                        .displayValue("¥1,900,346,753.00").rawValue(new BigDecimal("1900346753.00")).unit("元").build(),
+                AiFactDTO.builder().id("usage_rate").label("额度使用率")
+                        .displayValue("25.61%").rawValue(new BigDecimal("25.61")).unit("%").build(),
+                AiFactDTO.builder().id("customer_count").label("客户数")
+                        .displayValue("18 户").rawValue(new BigDecimal("18")).unit("户").build(),
+                AiFactDTO.builder().id("headroom_60").label("距 60% 关注线余量")
+                        .displayValue("¥878,506,753.00").rawValue(new BigDecimal("878506753.00")).unit("元").build(),
+                AiFactDTO.builder().id("headroom_80").label("距 80% 预警线余量")
+                        .displayValue("¥1,389,426,753.00").rawValue(new BigDecimal("1389426753.00")).unit("元").build()
+        );
+    }
 }

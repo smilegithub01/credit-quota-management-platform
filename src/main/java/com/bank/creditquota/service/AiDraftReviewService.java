@@ -6,6 +6,7 @@ import com.bank.creditquota.dto.AiDraftReviewResponseDTO;
 import com.bank.creditquota.dto.AiDraftReviewResponseDTO.DraftSectionDTO;
 import com.bank.creditquota.dto.AiFactDTO;
 import com.bank.creditquota.dto.SourceMetaDTO;
+import com.bank.creditquota.service.AiNumberVerifier.VerificationResult;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -13,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -27,6 +29,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 审查意见草稿生成服务（严格 sideEffect=false，不写库、不自动提交审批）。
@@ -43,6 +47,8 @@ public class AiDraftReviewService {
     public static final String PROVIDER_LLM = "openai-compatible";
     public static final String MANUAL_PLACEHOLDER = "[待人工补充]";
     public static final String DEGRADE_INCOMPLETE_OUTPUT = "模型输出截断或不完整，已切换完整五段确定性模板";
+    public static final String DEGRADE_NUMBER_MISMATCH = "NUMBER_MISMATCH";
+    private static final Pattern EXTRACT_NUMBER_PATTERN = Pattern.compile("[+-]?¥?\\s*\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|[+-]?¥?\\s*\\d+(?:\\.\\d+)?");
 
     public static final String SCHEMA_NAME = "uqms_draft_review_sections";
     public static final String FIELD_CONCLUSION = "conclusion";
@@ -65,6 +71,9 @@ public class AiDraftReviewService {
                     + "必须完整包含以下 5 个标题：\n"
                     + "一、结论建议\n二、核心指标核对\n三、主要风险与预警点\n四、缓释及后续动作\n五、数据依据与时点\n"
                     + "只能引用给定的真实 facts 与 scenarioSnapshot 中的数值，严禁编造或改写数字；"
+                    + "金额必须原样照抄 facts 的 displayValue（含 ¥ 与千分位），单位为元，"
+                    + "严禁自行换算为万元/亿元，严禁四舍五入、截断或改写任何数字；"
+                    + "百分比、户数、条数同样必须原样照抄 facts 的 displayValue。"
                     + "在「四、缓释及后续动作」中必须包含 [待人工补充] 占位供经办/审查人完善。";
 
     private final LlmProperties properties;
@@ -72,13 +81,22 @@ public class AiDraftReviewService {
     private final AiFactsBuilder factsBuilder;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
+    private final AiNumberVerifier numberVerifier;
 
     @Autowired
     public AiDraftReviewService(LlmProperties properties,
                                 AiDailyQuotaLimiter quotaLimiter,
                                 AiFactsBuilder factsBuilder,
+                                ObjectMapper objectMapper,
+                                AiNumberVerifier numberVerifier) {
+        this(properties, quotaLimiter, factsBuilder, objectMapper, buildDefaultHttpClient(properties), numberVerifier);
+    }
+
+    public AiDraftReviewService(LlmProperties properties,
+                                AiDailyQuotaLimiter quotaLimiter,
+                                AiFactsBuilder factsBuilder,
                                 ObjectMapper objectMapper) {
-        this(properties, quotaLimiter, factsBuilder, objectMapper, buildDefaultHttpClient(properties));
+        this(properties, quotaLimiter, factsBuilder, objectMapper, buildDefaultHttpClient(properties), new AiNumberVerifier());
     }
 
     AiDraftReviewService(LlmProperties properties,
@@ -86,11 +104,21 @@ public class AiDraftReviewService {
                          AiFactsBuilder factsBuilder,
                          ObjectMapper objectMapper,
                          HttpClient httpClient) {
+        this(properties, quotaLimiter, factsBuilder, objectMapper, httpClient, new AiNumberVerifier());
+    }
+
+    AiDraftReviewService(LlmProperties properties,
+                         AiDailyQuotaLimiter quotaLimiter,
+                         AiFactsBuilder factsBuilder,
+                         ObjectMapper objectMapper,
+                         HttpClient httpClient,
+                         AiNumberVerifier numberVerifier) {
         this.properties = properties;
         this.quotaLimiter = quotaLimiter;
         this.factsBuilder = factsBuilder;
         this.objectMapper = objectMapper;
         this.httpClient = httpClient;
+        this.numberVerifier = numberVerifier != null ? numberVerifier : new AiNumberVerifier();
     }
 
     private static HttpClient buildDefaultHttpClient(LlmProperties properties) {
@@ -178,6 +206,14 @@ public class AiDraftReviewService {
                     return fallback(templateType, req, facts, DEGRADE_INCOMPLETE_OUTPUT, snapshotAt, startMs);
                 }
                 sections = parseSectionsOrWrap(draftText, templateType, req, facts, snapshotAt);
+            }
+
+            List<AiFactDTO> verificationFacts = buildVerificationFacts(facts, req.getScenarioSnapshot());
+            VerificationResult verification = numberVerifier.verify(draftText, verificationFacts);
+            if (!verification.unverifiedNumbers().isEmpty() || !verification.invalidRefs().isEmpty()) {
+                log.warn("ai_draft_review number_mismatch template={} unverifiedTokens={} invalidRefs={}",
+                        templateType, verification.unverifiedNumbers(), verification.invalidRefs());
+                return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs);
             }
 
             long latencyMs = System.currentTimeMillis() - startMs;
@@ -310,7 +346,7 @@ public class AiDraftReviewService {
     Map<String, Object> buildResponseFormat() {
         Map<String, Object> props = new LinkedHashMap<>();
         props.put(FIELD_CONCLUSION, Map.of("type", "string", "description", AiDraftTemplates.SEC_1 + "（不超过 2-3 句）"));
-        props.put(FIELD_CORE_METRICS, Map.of("type", "string", "description", AiDraftTemplates.SEC_2 + "（仅引用真实 facts 数值）"));
+        props.put(FIELD_CORE_METRICS, Map.of("type", "string", "description", AiDraftTemplates.SEC_2 + "（仅引用真实 facts 数值，金额原样照抄 displayValue，单位为元，严禁换算万元/亿元）"));
         props.put(FIELD_RISKS, Map.of("type", "string", "description", AiDraftTemplates.SEC_3));
         props.put(FIELD_MITIGATION, Map.of("type", "string", "description", AiDraftTemplates.SEC_4 + "（必须包含 [待人工补充] 占位）"));
         props.put(FIELD_DATA_BASIS, Map.of("type", "string", "description", AiDraftTemplates.SEC_5));
@@ -358,6 +394,8 @@ public class AiDraftReviewService {
         if (req.getAnalysisContext() != null && !req.getAnalysisContext().isBlank()) {
             sb.append("附加分析上下文：").append(req.getAnalysisContext().trim()).append("\n");
         }
+        sb.append("数字与单位硬约束：金额必须原样照抄 facts 的 displayValue（含 ¥ 与千分位），单位为元，")
+                .append("严禁自行换算为万元/亿元，严禁四舍五入、截断或改写任何数字；百分比、户数、条数同样原样照抄 displayValue。\n");
         if (includeResponseFormat) {
             sb.append("输出要求：精炼紧凑，每段不超过 2-3 句，严格按 JSON Schema 返回 5 个字段，且 ")
                     .append(FIELD_MITIGATION).append(" 包含 [待人工补充]。\n");
@@ -483,5 +521,70 @@ public class AiDraftReviewService {
 
     private boolean isNvidiaNim(String baseUrl) {
         return baseUrl != null && baseUrl.toLowerCase(Locale.ROOT).contains("nvidia");
+    }
+
+    private List<AiFactDTO> buildVerificationFacts(List<AiFactDTO> facts, Map<String, Object> scenarioSnapshot) {
+        List<AiFactDTO> merged = new ArrayList<>();
+        if (facts != null) {
+            merged.addAll(facts);
+        }
+        if (scenarioSnapshot != null && !scenarioSnapshot.isEmpty()) {
+            merged.addAll(extractNumericFacts(scenarioSnapshot, "scenario"));
+        }
+        return merged;
+    }
+
+    static List<AiFactDTO> extractNumericFacts(Map<String, Object> data, String prefix) {
+        List<AiFactDTO> out = new ArrayList<>();
+        if (data == null || data.isEmpty()) {
+            return out;
+        }
+        collectNumericFacts(data, prefix, out);
+        return out;
+    }
+
+    private static void collectNumericFacts(Object node, String path, List<AiFactDTO> out) {
+        if (node == null) {
+            return;
+        }
+        if (node instanceof Number num) {
+            try {
+                BigDecimal val = new BigDecimal(num.toString());
+                out.add(AiFactDTO.builder().id(path).rawValue(val).displayValue(num.toString()).build());
+            } catch (NumberFormatException ignored) {
+            }
+            return;
+        }
+        if (node instanceof String str) {
+            Matcher m = EXTRACT_NUMBER_PATTERN.matcher(str);
+            int idx = 0;
+            while (m.find()) {
+                String cleaned = m.group(0).replace("¥", "").replace(",", "").replaceAll("\\s+", "");
+                if (cleaned.isEmpty() || "+".equals(cleaned) || "-".equals(cleaned)) {
+                    continue;
+                }
+                try {
+                    BigDecimal val = new BigDecimal(cleaned);
+                    out.add(AiFactDTO.builder().id(path + "_" + idx).rawValue(val).displayValue(m.group(0).trim()).build());
+                    idx++;
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            return;
+        }
+        if (node instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                String key = entry.getKey() != null ? String.valueOf(entry.getKey()) : "k";
+                collectNumericFacts(entry.getValue(), path + "_" + key, out);
+            }
+            return;
+        }
+        if (node instanceof Iterable<?> list) {
+            int i = 0;
+            for (Object item : list) {
+                collectNumericFacts(item, path + "_" + i, out);
+                i++;
+            }
+        }
     }
 }
