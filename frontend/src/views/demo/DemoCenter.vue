@@ -2,7 +2,10 @@
   <div class="demo-page">
     <div class="page-head">
       <div>
-        <h1 class="page-head__title">演示数据与业务视图</h1>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h1 class="page-head__title">演示数据与业务视图</h1>
+          <DemoOnlyBadge label="仅用于演示" title="造数与重置工具仅用于演示演练，非生产账本操作" />
+        </div>
         <p class="page-head__desc">
           按真实接口造数，逐笔查看业务流水，并分别查看客户 / 批复 / 限额三层数据。
         </p>
@@ -103,9 +106,12 @@
               </div>
 
               <el-form-item>
-                <el-button type="primary" :loading="generating" @click="handleGenerate">
-                  {{ generating ? '正在调用接口…' : '一键造数' }}
-                </el-button>
+                <span style="display:inline-flex;align-items:center;gap:6px">
+                  <el-button type="primary" :loading="generating" @click="handleGenerate">
+                    {{ generating ? '正在调用接口…' : '一键造数' }}
+                  </el-button>
+                  <DemoOnlyBadge label="仅用于演示" title="批量生成演示流水，仅用于演示验证" />
+                </span>
                 <span class="form-tip">每个接口按「每组笔数」执行一组</span>
               </el-form-item>
             </el-form>
@@ -606,10 +612,11 @@ import { getDemoStatus, generateDemoData, resetDemoData } from '@/api/demo'
 import { getLayers, getUsageDetails, getGroups, getCustomerDrilldown } from '@/api/view'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ExternalSimulatorPanel from './ExternalSimulatorPanel.vue'
+import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
 
 export default {
   name: 'DemoCenter',
-  components: { ExternalSimulatorPanel },
+  components: { ExternalSimulatorPanel, DemoOnlyBadge },
   data() {
     return {
       activeTab: 'generate',
