@@ -951,9 +951,9 @@ export default {
   border-radius: 4px;
   font-size: 10px;
   font-weight: 600;
-  background: #eff6ff;
-  color: #2563eb;
-  border: 1px solid #bfdbfe;
+  background: var(--active-bg);
+  color: var(--exposure-solid);
+  border: 1px solid var(--active-border);
 }
 
 .drawer-role-switcher {
@@ -961,7 +961,7 @@ export default {
   flex-wrap: wrap;
   gap: 6px;
   padding: 10px 12px 6px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--border);
 }
 
 @media (max-width: 767px) {
