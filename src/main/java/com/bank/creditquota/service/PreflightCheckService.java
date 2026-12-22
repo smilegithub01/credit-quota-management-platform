@@ -2,6 +2,8 @@ package com.bank.creditquota.service;
 
 import com.bank.creditquota.common.BusinessException;
 import com.bank.creditquota.common.UqmsErrorCode;
+import com.bank.creditquota.dto.PreflightCandidateDTO;
+import com.bank.creditquota.dto.PreflightLayerResultDTO;
 import com.bank.creditquota.dto.PreflightCheckRequestDTO;
 import com.bank.creditquota.dto.PreflightCheckResponseDTO;
 import com.bank.creditquota.dto.PreflightCheckResponseDTO.ActionSuggestion;
@@ -147,6 +149,24 @@ public class PreflightCheckService {
             target = resolveTargetQuota(request, action);
         } catch (BusinessException be) {
             String errCode = extractUqmsCode(be.getMessage(), UqmsErrorCode.B002.getCode());
+            boolean candidateEligibleCode = UqmsErrorCode.B001.getCode().equals(errCode)
+                    || UqmsErrorCode.B003.getCode().equals(errCode);
+            if (candidateEligibleCode && request.getQuotaId() == null && request.getCustomerId() != null && !request.getCustomerId().isBlank()) {
+                List<CreditQuota> customerRows = creditQuotaMapper.selectByCustomerId(request.getCustomerId().trim());
+                List<PreflightCandidateDTO> candidates = PreflightLayerEvaluator.buildCandidates(
+                        customerRows, request.getProductType(), LocalDate.now());
+                if (!candidates.isEmpty()) {
+                    resp.setCandidates(candidates);
+                    resp.setVerdict("WARN");
+                    resp.setDecision("WARN");
+                    resp.setSummary("未指定额度ID，已返回 " + candidates.size() + " 条候选额度供选择");
+                    addRule(resp, "QUOTA_CANDIDATES", "候选额度选择", "找到 " + candidates.size() + " 条候选",
+                            "额度台账 (t_credit_quota)", "待选择", STATUS_WARN, null,
+                            "未传额度ID，请从 candidates 列表中选择目标额度后重新试算");
+                    finalizeVerdict(resp);
+                    return resp;
+                }
+            }
             addRule(resp, "QUOTA_EXIST", "目标额度定位", "未命中或数据校验失败", "额度台账 (t_credit_quota)",
                     "阻断", STATUS_BLOCK, errCode, be.getMessage());
             addSuggestion(resp, "STATUS", "核对客户、产品、数据域或指定 quotaId",
@@ -170,8 +190,26 @@ public class PreflightCheckService {
             return resp;
         }
 
+        // P1-5: 传了 quotaId 且同时传了 customerId，但额度不属该客户时明确阻断
+        if (request.getQuotaId() != null
+                && request.getCustomerId() != null && !request.getCustomerId().isBlank()
+                && target.getCustomerId() != null
+                && !request.getCustomerId().trim().equalsIgnoreCase(target.getCustomerId().trim())) {
+            resp.setQuotaId(target.getQuotaId());
+            resp.setCustomerId(request.getCustomerId().trim());
+            addRule(resp, "QUOTA_OWNERSHIP", "额度归属校验",
+                    "额度归属客户 " + target.getCustomerId(),
+                    "请求客户 " + request.getCustomerId().trim(),
+                    "阻断", STATUS_BLOCK, UqmsErrorCode.B003.getCode(),
+                    "指定额度 quotaId=" + target.getQuotaId() + " 不属于客户 " + request.getCustomerId().trim());
+            finalizeVerdict(resp);
+            persistSnapshotSafely(request, resp);
+            return resp;
+        }
         resp.setQuotaId(target.getQuotaId());
         resp.setCustomerId(target.getCustomerId());
+        resp.setRevolvingType((target.getRevolvingType() != null && !target.getRevolvingType().isBlank())
+                ? target.getRevolvingType().trim().toUpperCase() : null);
         resp.setCustomerName(resolveCustomerName(target.getCustomerId()));
         resp.setProductType(target.getQuotaType());
         boolean preAllocated = isPreAllocatedQuota(target);
@@ -567,6 +605,8 @@ public class PreflightCheckService {
             }
         }
 
+        // P1-5: 逐层校验结果（品种分项 -> 批复 -> 单一 -> 集团）
+        populateLayerEvaluation(target, resp);
         finalizeVerdict(resp);
         persistSnapshotSafely(request, resp);
         return resp;
@@ -978,5 +1018,35 @@ public class PreflightCheckService {
 
     private String fmt(BigDecimal val) {
         return safe(val).setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private void populateLayerEvaluation(CreditQuota target, PreflightCheckResponseDTO resp) {
+        if (target == null || resp == null) {
+            return;
+        }
+        CreditQuota parent = target.getParentQuotaId() != null ? creditQuotaMapper.selectById(target.getParentQuotaId()) : null;
+        CreditQuota grandParent = (parent != null && parent.getParentQuotaId() != null)
+                ? creditQuotaMapper.selectById(parent.getParentQuotaId()) : null;
+
+        List<CreditQuota> siblings = (target.getParentQuotaId() != null)
+                ? creditQuotaMapper.selectByParentQuotaId(target.getParentQuotaId())
+                : java.util.Collections.emptyList();
+
+        BigDecimal reqExp = resp.getCnyExposureAmount() != null ? resp.getCnyExposureAmount() : safe(resp.getRequestAmount());
+        PreflightLayerEvaluator.EvaluationSummary summary = PreflightLayerEvaluator.evaluate(
+                new PreflightLayerEvaluator.EvaluationContext(
+                        target,
+                        null,
+                        parent,
+                        grandParent,
+                        reqExp,
+                        false,
+                        siblings,
+                        LocalDate.now()));
+        resp.setLayerResults(summary.layers());
+        if (!summary.allPassed()) {
+            resp.setBlockedLayer(summary.blockedLayerName());
+            resp.setBlockedShortfall(summary.blockedShortfall());
+        }
     }
 }
