@@ -58,6 +58,10 @@
         <result property="cumulativeDrawnNominal" column="cumulative_drawn_nominal"/>
         <result property="cumulativeDrawnExposure" column="cumulative_drawn_exposure"/>
         <result property="poolMitigantNetCny" column="pool_mitigant_net_cny"/>
+        <!-- V007 临时额度列 -->
+        <result property="tempLimitAmt" column="temp_limit_amt"/>
+        <result property="tempExpireDate" column="temp_expire_date"/>
+        <result property="tempStatus" column="temp_status"/>
         <!-- 并发 / 版本 -->
         <result property="lastEventVersion" column="last_event_version"/>
         <result property="version" column="version"/>
@@ -86,7 +90,7 @@
             risk_control_measures, quota_manager, created_by, updated_by,
             approval_id, approval_no, node_code, product_code, risk_category,
             revolving_type, mitigant_mode,
-            exposure_limit_amt, low_risk_limit_amt, ccf_rate, min_margin_ratio, margin_check_scope,
+            exposure_limit_amt, low_risk_limitAmt, ccf_rate, min_margin_ratio, margin_check_scope,
             single_biz_max_maturity, max_tenor_days, quota_clean_up_date,
             pre_occupied_nominal, confirmed_nominal, nominal_occupied, mitigant_deducted, excess_mitigant_amt,
             pre_occupied_exposure, confirmed_exposure, exposure_occupied, over_limit_amt, nominal_over_limit_amt,
@@ -314,6 +318,28 @@
             <if test="quotaType != null and quotaType != ''">AND quota_type = #{quotaType}</if>
             <if test="quotaStatus != null and quotaStatus != ''">AND quota_status = #{quotaStatus}</if>
         </where>
+    </select>
+
+    <!-- V007 临时额度持久化：仅更新 temp_limit_amt / temp_expire_date / temp_status -->
+    <update id="updateTempLimit">
+        UPDATE t_credit_quota
+        SET temp_limit_amt = #{tempLimitAmt},
+            temp_expire_date = #{tempExpireDate},
+            temp_status = #{tempStatus},
+            updated_by = COALESCE(#{updatedBy}, updated_by),
+            updated_time = NOW()
+        WHERE quota_id = #{quotaId}
+    </update>
+
+    <!-- V007 临时额度到期巡检（命中 idx_quota_temp_expire） -->
+    <select id="selectByTempStatusAndExpireBefore" resultMap="CreditQuotaResultMap">
+        SELECT quota_id, customer_id, total_quota, used_quota, exposure_limit_amt, exposure_occupied,
+               temp_limit_amt, temp_expire_date, temp_status, updated_by, updated_time
+        FROM t_credit_quota
+        WHERE temp_status = #{tempStatus}
+          AND temp_expire_date IS NOT NULL
+          AND temp_expire_date &lt; #{beforeDate}
+        ORDER BY temp_expire_date ASC, quota_id ASC
     </select>
 
 </mapper>

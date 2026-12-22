@@ -12,6 +12,8 @@ import com.bank.creditquota.enums.TempLimitStatus;
 import com.bank.creditquota.mapper.ApprovalActionMapper;
 import com.bank.creditquota.mapper.CreditNodeLockMapper;
 import com.bank.creditquota.mapper.CreditQuotaMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,18 +27,19 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 临时额度生命周期服务与提前 30/7 天到期清单服务（阶段 B2-2）。
+ * 临时额度生命周期服务与提前 30/7 天到期清单服务（数据库持久化版，零内存态）。
  * <ul>
- *     <li>有效期内可用限额 = 基础额度 + temp_limit_amt。</li>
- *     <li>增额走 t_approval_action Maker-Checker（target_type=TEMP_LIMIT）。</li>
- *     <li>到期扫描清零可用临时额并置 temp_status=EXPIRED；若存量已超基础额，
- *         不动存量、只停新增（挂 TEMP_EXPIRED 锁）、允许还款。</li>
+ *     <li>审批申请与历史留痕持久化至 {@code t_approval_action}（target_type=TEMP_LIMIT）。</li>
+ *     <li>生效 / 到期 / 撤销状态与金额持久化至 {@code t_credit_quota} 既有 V007 列
+ *         （{@code temp_limit_amt} / {@code temp_expire_date} / {@code temp_status}），无需新增 DB 迁移。</li>
+ *     <li>到期扫描清零可用临时额并置 {@code temp_status=EXPIRED}；若存量已超基础额，
+ *         不动存量、只停新增（挂 {@code TEMP_EXPIRED} 锁）、允许还款。</li>
  * </ul>
  */
 @Service
@@ -49,14 +52,13 @@ public class TempLimitService {
     public static final String LOCK_SOURCE_TEMP_EXPIRED = "TEMP_EXPIRED";
     public static final String LOCK_SCOPE_NEW_OCCUPY = "NEW_OCCUPY";
     public static final String LOCK_STATUS_ACTIVE = "ACTIVE";
+    public static final String STATUS_NONE = "NONE";
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final CreditQuotaMapper creditQuotaMapper;
     private final ApprovalActionMapper approvalActionMapper;
     private final CreditNodeLockMapper creditNodeLockMapper;
-
-    private final Map<String, TempLimitRecord> recordsById = new ConcurrentHashMap<>();
-    private final Map<Long, String> latestIdByQuota = new ConcurrentHashMap<>();
-    private final Map<Long, String> idByActionId = new ConcurrentHashMap<>();
 
     @Autowired
     public TempLimitService(CreditQuotaMapper creditQuotaMapper,
@@ -89,6 +91,13 @@ public class TempLimitService {
         String requestedBy = firstNonBlank(operator, request.getRequestedBy(), "MAKER");
         BigDecimal baseLimit = resolveBaseLimit(quota);
         String tempLimitId = "TMP-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+        LocalDateTime now = LocalDateTime.now();
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tempLimitId", tempLimitId);
+        payload.put("tempLimitAmt", request.getTempLimitAmt().toPlainString());
+        payload.put("effectiveDate", request.getEffectiveDate().toString());
+        payload.put("expireDate", request.getExpireDate().toString());
 
         ApprovalAction action = new ApprovalAction();
         action.setTargetType(TARGET_TYPE_TEMP_LIMIT);
@@ -97,41 +106,21 @@ public class TempLimitService {
         action.setStatus(ApprovalActionStatus.PENDING.name());
         action.setExpectedVersion(quota.getVersion() != null ? quota.getVersion() : 0);
         action.setBeforeState("baseLimit=" + baseLimit.toPlainString());
-        action.setPayloadJson("{\"tempLimitId\":\"" + tempLimitId
-                + "\",\"tempLimitAmt\":" + request.getTempLimitAmt().toPlainString()
-                + ",\"effectiveDate\":\"" + request.getEffectiveDate()
-                + "\",\"expireDate\":\"" + request.getExpireDate() + "\"}");
+        action.setPayloadJson(toJson(payload));
         action.setReason(request.getReason());
         action.setRequestedBy(requestedBy);
-        action.setRequestedTime(LocalDateTime.now());
+        action.setRequestedTime(now);
         approvalActionMapper.insert(action);
 
-        TempLimitRecord record = new TempLimitRecord();
-        record.setTempLimitId(tempLimitId);
-        record.setQuotaId(quota.getQuotaId());
-        record.setCustomerId(quota.getCustomerId());
-        record.setBaseLimitAmt(baseLimit);
-        record.setTempLimitAmt(request.getTempLimitAmt());
-        record.setEffectiveLimitAmt(baseLimit); // 待复核通过后才计入有效限额
-        record.setEffectiveDate(request.getEffectiveDate());
-        record.setExpireDate(request.getExpireDate());
-        record.setTempStatus(TempLimitStatus.PENDING);
-        record.setApprovalActionId(action.getActionId());
-        record.setRequestedBy(requestedBy);
-        record.setReason(request.getReason());
-        record.setOverBaseAmt(BigDecimal.ZERO);
-        record.setUpdatedTime(LocalDateTime.now());
+        log.info("临时额度申请已落库: quotaId={}, tempLimitId={}, actionId={}, amt={}, expireDate={}, requestedBy={}",
+                quota.getQuotaId(), tempLimitId, action.getActionId(),
+                request.getTempLimitAmt().toPlainString(), request.getExpireDate(), requestedBy);
 
-        recordsById.put(tempLimitId, record);
-        latestIdByQuota.put(quota.getQuotaId(), tempLimitId);
-        if (action.getActionId() != null) {
-            idByActionId.put(action.getActionId(), tempLimitId);
-        }
-        return copyOf(record);
+        return buildRecordFromAction(action, quota);
     }
 
     /**
-     * 在 Maker-Checker 复核通过（status=APPROVED 且 requestedBy != confirmedBy）后生效临时额度。
+     * 在 Maker-Checker 复核通过（status=APPROVED 且 requestedBy != confirmedBy）后生效临时额度并持久化至 t_credit_quota。
      */
     public TempLimitRecord activateApprovedTempLimit(Long actionId) {
         if (actionId == null) {
@@ -150,19 +139,85 @@ public class TempLimitService {
         if (action.getRequestedBy() != null && action.getRequestedBy().equals(action.getConfirmedBy())) {
             throw new IllegalStateException(UqmsErrorCode.B003.getCode() + ": 违反 Maker-Checker 防自审原则");
         }
-        String tempLimitId = idByActionId.get(actionId);
-        if (tempLimitId == null) {
-            throw new IllegalStateException(UqmsErrorCode.B002.getCode() + ": 未找到关联临时额度申请 actionId=" + actionId);
+
+        Long quotaId = action.getTargetId();
+        CreditQuota quota = quotaId != null ? creditQuotaMapper.selectById(quotaId) : null;
+        if (quota == null) {
+            throw new IllegalStateException(UqmsErrorCode.B002.getCode() + ": 关联额度不存在 quotaId=" + quotaId);
         }
-        TempLimitRecord record = recordsById.get(tempLimitId);
-        if (record == null) {
-            throw new IllegalStateException(UqmsErrorCode.B002.getCode() + ": 临时额度记录不存在 id=" + tempLimitId);
+
+        Map<String, Object> payload = parsePayload(action.getPayloadJson());
+        BigDecimal tempLimitAmt = parseDecimal(payload.get("tempLimitAmt"));
+        LocalDate expireDate = parseDate(payload.get("expireDate"));
+        if (tempLimitAmt == null || tempLimitAmt.compareTo(BigDecimal.ZERO) <= 0 || expireDate == null) {
+            throw new IllegalStateException(UqmsErrorCode.B001.getCode()
+                    + ": 复核单 payload 缺少合法临时额度金额或到期日 actionId=" + actionId);
         }
+
+        String updatedBy = firstNonBlank(action.getConfirmedBy(), "CHECKER");
+        creditQuotaMapper.updateTempLimit(quotaId, tempLimitAmt, expireDate, TempLimitStatus.ACTIVE.name(), updatedBy);
+
+        quota.setTempLimitAmt(tempLimitAmt);
+        quota.setTempExpireDate(expireDate);
+        quota.setTempStatus(TempLimitStatus.ACTIVE.name());
+        quota.setUpdatedBy(updatedBy);
+        quota.setUpdatedTime(LocalDateTime.now());
+
+        log.info("临时额度已生效并持久化: quotaId={}, actionId={}, amt={}, expireDate={}, confirmedBy={}",
+                quotaId, actionId, tempLimitAmt.toPlainString(), expireDate, updatedBy);
+
+        TempLimitRecord record = buildRecordFromAction(action, quota);
         record.setTempStatus(TempLimitStatus.ACTIVE);
+        record.setTempLimitAmt(tempLimitAmt);
+        record.setExpireDate(expireDate);
+        record.setEffectiveLimitAmt(resolveBaseLimit(quota).add(tempLimitAmt));
         record.setConfirmedBy(action.getConfirmedBy());
-        record.setEffectiveLimitAmt(safe(record.getBaseLimitAmt()).add(safe(record.getTempLimitAmt())));
-        record.setUpdatedTime(LocalDateTime.now());
-        return copyOf(record);
+        record.setUpdatedTime(quota.getUpdatedTime());
+        return record;
+    }
+
+    /**
+     * 撤销临时额度（待复核走 t_approval_action.cancelAction，生效中则清零 t_credit_quota 临时额并置 CANCELLED）。
+     */
+    public TempLimitRecord cancelTempLimit(Long quotaId, String operator, String reason) {
+        if (quotaId == null) {
+            throw new IllegalArgumentException(UqmsErrorCode.B001.getCode() + ": quotaId 不能为空");
+        }
+        CreditQuota quota = creditQuotaMapper.selectById(quotaId);
+        if (quota == null) {
+            throw new IllegalStateException(UqmsErrorCode.B002.getCode() + ": 目标额度不存在 quotaId=" + quotaId);
+        }
+        String actor = firstNonBlank(operator, "OPERATOR");
+        ApprovalAction latest = findLatestAction(quotaId);
+        if (latest != null && ApprovalActionStatus.PENDING.name().equalsIgnoreCase(latest.getStatus())) {
+            int updated = approvalActionMapper.cancelAction(latest.getActionId(), actor, reason);
+            if (updated == 0) {
+                throw new IllegalStateException(UqmsErrorCode.B003.getCode() + ": 仅发起人可撤销待复核临时额度申请");
+            }
+            latest.setStatus(ApprovalActionStatus.CANCELLED.name());
+            latest.setReason(reason != null ? reason : latest.getReason());
+            latest.setConfirmedTime(LocalDateTime.now());
+        }
+
+        if (TempLimitStatus.ACTIVE.name().equalsIgnoreCase(quota.getTempStatus())) {
+            creditQuotaMapper.updateTempLimit(quotaId, BigDecimal.ZERO, quota.getTempExpireDate(),
+                    TempLimitStatus.CANCELLED.name(), actor);
+            quota.setTempLimitAmt(BigDecimal.ZERO);
+            quota.setTempStatus(TempLimitStatus.CANCELLED.name());
+            quota.setUpdatedBy(actor);
+            quota.setUpdatedTime(LocalDateTime.now());
+        }
+
+        log.info("临时额度撤销已持久化: quotaId={}, operator={}, reason={}", quotaId, actor, reason);
+        TempLimitRecord record = latest != null ? buildRecordFromAction(latest, quota) : buildRecordFromQuota(quota);
+        if (record != null) {
+            record.setTempStatus(TempLimitStatus.CANCELLED);
+            record.setTempLimitAmt(BigDecimal.ZERO);
+            record.setEffectiveLimitAmt(resolveBaseLimit(quota));
+            record.setReason(reason != null ? reason : record.getReason());
+            record.setUpdatedTime(LocalDateTime.now());
+        }
+        return record;
     }
 
     /**
@@ -178,9 +233,8 @@ public class TempLimitService {
         LocalDate effectiveDate = asOfDate != null ? asOfDate : LocalDate.now();
         if (active != null
                 && active.getTempStatus() == TempLimitStatus.ACTIVE
-                && active.getEffectiveDate() != null
                 && active.getExpireDate() != null
-                && !effectiveDate.isBefore(active.getEffectiveDate())
+                && (active.getEffectiveDate() == null || !effectiveDate.isBefore(active.getEffectiveDate()))
                 && !effectiveDate.isAfter(active.getExpireDate())) {
             return baseLimit.add(safe(active.getTempLimitAmt()));
         }
@@ -199,42 +253,67 @@ public class TempLimitService {
     }
 
     /**
-     * 到期扫描核心逻辑：
+     * 到期扫描核心逻辑（从 DB 直接查询 temp_status=ACTIVE 且 temp_expire_date &lt; today 的记录）：
      * 清零可用临时额并置 temp_status=EXPIRED；
      * 若存量占用已超基础额，绝不动存量，只停新增（挂 TEMP_EXPIRED 锁），允许还款。
      */
     public List<TempLimitRecord> scanAndExpireTempLimits(LocalDate today) {
         LocalDate effectiveToday = today != null ? today : LocalDate.now();
-        List<TempLimitRecord> expiredList = new ArrayList<>();
-        for (TempLimitRecord record : recordsById.values()) {
-            if (record.getTempStatus() != TempLimitStatus.ACTIVE) {
-                continue;
-            }
-            if (record.getExpireDate() == null || !record.getExpireDate().isBefore(effectiveToday)) {
-                continue;
-            }
-            CreditQuota quota = creditQuotaMapper.selectById(record.getQuotaId());
-            BigDecimal baseLimit = quota != null ? resolveBaseLimit(quota) : safe(record.getBaseLimitAmt());
-            BigDecimal currentOccupied = quota != null ? resolveOccupied(quota) : BigDecimal.ZERO;
+        List<CreditQuota> candidates = creditQuotaMapper.selectByTempStatusAndExpireBefore(
+                TempLimitStatus.ACTIVE.name(), effectiveToday);
+        if (candidates == null || candidates.isEmpty()) {
+            return Collections.emptyList();
+        }
 
-            // 清零可用临时额，置 EXPIRED
+        List<TempLimitRecord> expiredList = new ArrayList<>();
+        for (CreditQuota quota : candidates) {
+            if (quota == null || quota.getQuotaId() == null) {
+                continue;
+            }
+            Long quotaId = quota.getQuotaId();
+            BigDecimal baseLimit = resolveBaseLimit(quota);
+            BigDecimal currentOccupied = resolveOccupied(quota);
+            ApprovalAction latestAction = findLatestAction(quotaId);
+            String tempLimitId = resolveTempLimitId(latestAction, quotaId);
+
+            // 持久化清零可用临时额并置 EXPIRED
+            creditQuotaMapper.updateTempLimit(quotaId, BigDecimal.ZERO, quota.getTempExpireDate(),
+                    TempLimitStatus.EXPIRED.name(), "SYSTEM_TEMP_LIMIT_JOB");
+            quota.setTempLimitAmt(BigDecimal.ZERO);
+            quota.setTempStatus(TempLimitStatus.EXPIRED.name());
+            quota.setUpdatedBy("SYSTEM_TEMP_LIMIT_JOB");
+            quota.setUpdatedTime(LocalDateTime.now());
+
+            TempLimitRecord record = latestAction != null
+                    ? buildRecordFromAction(latestAction, quota)
+                    : buildRecordFromQuota(quota);
+            if (record == null) {
+                record = new TempLimitRecord();
+                record.setQuotaId(quotaId);
+                record.setCustomerId(quota.getCustomerId());
+            }
+            record.setTempLimitId(tempLimitId);
             record.setTempLimitAmt(BigDecimal.ZERO);
             record.setBaseLimitAmt(baseLimit);
             record.setEffectiveLimitAmt(baseLimit);
+            record.setExpireDate(quota.getTempExpireDate());
             record.setTempStatus(TempLimitStatus.EXPIRED);
-            record.setUpdatedTime(LocalDateTime.now());
+            record.setUpdatedTime(quota.getUpdatedTime());
 
             // 存量超基础额：不动存量、挂 TEMP_EXPIRED 锁（仅停新增，允许还款）
             if (currentOccupied.compareTo(baseLimit) > 0) {
                 BigDecimal overBase = currentOccupied.subtract(baseLimit);
                 record.setOverBaseAmt(overBase);
                 record.setLockAddedOnExpiry(true);
-                attachTempExpiredLockIfAbsent(record.getQuotaId(), record.getTempLimitId(), overBase);
+                attachTempExpiredLockIfAbsent(quotaId, tempLimitId, overBase);
             } else {
                 record.setOverBaseAmt(BigDecimal.ZERO);
                 record.setLockAddedOnExpiry(false);
             }
-            expiredList.add(copyOf(record));
+            log.info("临时额度已到期回退: quotaId={}, tempLimitId={}, baseLimit={}, occupied={}, overBase={}, locked={}",
+                    quotaId, tempLimitId, baseLimit.toPlainString(), currentOccupied.toPlainString(),
+                    record.getOverBaseAmt().toPlainString(), record.isLockAddedOnExpiry());
+            expiredList.add(record);
         }
         return expiredList;
     }
@@ -274,7 +353,12 @@ public class TempLimitService {
                 continue;
             }
             long daysToExpire = ChronoUnit.DAYS.between(effectiveToday, expireDate);
-            TempLimitRecord temp = getLatestRecord(quota.getQuotaId());
+            boolean hasActiveTemp = TempLimitStatus.ACTIVE.name().equalsIgnoreCase(quota.getTempStatus())
+                    && safe(quota.getTempLimitAmt()).compareTo(BigDecimal.ZERO) > 0;
+            if (!hasActiveTemp && (quota.getTempStatus() == null || STATUS_NONE.equalsIgnoreCase(quota.getTempStatus()))) {
+                TempLimitRecord latest = getLatestRecord(quota.getQuotaId());
+                hasActiveTemp = latest != null && latest.getTempStatus() == TempLimitStatus.ACTIVE;
+            }
 
             ExpiringQuotaItem item = new ExpiringQuotaItem();
             item.setQuotaId(quota.getQuotaId());
@@ -290,7 +374,7 @@ public class TempLimitService {
             item.setAvailableQuota(quota.getAvailableExposure() != null
                     ? quota.getAvailableExposure()
                     : safe(quota.getAvailableQuota()));
-            item.setHasTempLimit(temp != null && temp.getTempStatus() == TempLimitStatus.ACTIVE);
+            item.setHasTempLimit(hasActiveTemp);
             items.add(item);
         }
         items.sort(Comparator.comparingLong(ExpiringQuotaItem::getDaysToExpire)
@@ -298,12 +382,112 @@ public class TempLimitService {
         return items;
     }
 
+    /**
+     * 纯 DB 读取指定额度的最新临时额度记录（重启后与新实例读取完全一致）。
+     */
     public TempLimitRecord getLatestRecord(Long quotaId) {
         if (quotaId == null) {
             return null;
         }
-        String id = latestIdByQuota.get(quotaId);
-        return id != null ? copyOf(recordsById.get(id)) : null;
+        CreditQuota quota = creditQuotaMapper.selectById(quotaId);
+        ApprovalAction latestAction = findLatestAction(quotaId);
+        if (latestAction != null) {
+            return buildRecordFromAction(latestAction, quota);
+        }
+        return quota != null ? buildRecordFromQuota(quota) : null;
+    }
+
+    private ApprovalAction findLatestAction(Long quotaId) {
+        List<ApprovalAction> actions = approvalActionMapper.selectList(null, TARGET_TYPE_TEMP_LIMIT, quotaId);
+        if (actions == null || actions.isEmpty()) {
+            return null;
+        }
+        return actions.get(0);
+    }
+
+    private TempLimitRecord buildRecordFromAction(ApprovalAction action, CreditQuota quota) {
+        Map<String, Object> payload = parsePayload(action.getPayloadJson());
+        BigDecimal baseLimit = quota != null ? resolveBaseLimit(quota) : parseBaseLimit(action.getBeforeState());
+        BigDecimal payloadAmt = safe(parseDecimal(payload.get("tempLimitAmt")));
+        LocalDate effectiveDate = parseDate(payload.get("effectiveDate"));
+        LocalDate payloadExpireDate = parseDate(payload.get("expireDate"));
+
+        TempLimitRecord record = new TempLimitRecord();
+        record.setTempLimitId(resolveTempLimitId(action, action.getTargetId()));
+        record.setQuotaId(action.getTargetId());
+        record.setCustomerId(quota != null ? quota.getCustomerId() : null);
+        record.setBaseLimitAmt(baseLimit);
+        record.setEffectiveDate(effectiveDate);
+        record.setExpireDate(payloadExpireDate);
+        record.setApprovalActionId(action.getActionId());
+        record.setRequestedBy(action.getRequestedBy());
+        record.setConfirmedBy(action.getConfirmedBy());
+        record.setReason(action.getReason());
+        record.setOverBaseAmt(BigDecimal.ZERO);
+        record.setUpdatedTime(action.getConfirmedTime() != null ? action.getConfirmedTime() : action.getRequestedTime());
+
+        TempLimitStatus dbQuotaStatus = quota != null ? parseTempStatus(quota.getTempStatus()) : null;
+        String actionStatus = action.getStatus() != null ? action.getStatus().trim().toUpperCase() : "";
+
+        if (dbQuotaStatus == TempLimitStatus.ACTIVE) {
+            BigDecimal activeAmt = quota.getTempLimitAmt() != null ? quota.getTempLimitAmt() : payloadAmt;
+            record.setTempStatus(TempLimitStatus.ACTIVE);
+            record.setTempLimitAmt(activeAmt);
+            record.setEffectiveLimitAmt(baseLimit.add(safe(activeAmt)));
+            if (quota.getTempExpireDate() != null) {
+                record.setExpireDate(quota.getTempExpireDate());
+            }
+            if (quota.getUpdatedTime() != null) {
+                record.setUpdatedTime(quota.getUpdatedTime());
+            }
+        } else if (dbQuotaStatus == TempLimitStatus.EXPIRED || dbQuotaStatus == TempLimitStatus.CANCELLED) {
+            record.setTempStatus(dbQuotaStatus);
+            record.setTempLimitAmt(safe(quota.getTempLimitAmt()));
+            record.setEffectiveLimitAmt(baseLimit);
+            if (quota.getTempExpireDate() != null) {
+                record.setExpireDate(quota.getTempExpireDate());
+            }
+            if (quota.getUpdatedTime() != null) {
+                record.setUpdatedTime(quota.getUpdatedTime());
+            }
+        } else if (ApprovalActionStatus.CANCELLED.name().equals(actionStatus)) {
+            record.setTempStatus(TempLimitStatus.CANCELLED);
+            record.setTempLimitAmt(BigDecimal.ZERO);
+            record.setEffectiveLimitAmt(baseLimit);
+        } else if (ApprovalActionStatus.REJECTED.name().equals(actionStatus)) {
+            record.setTempStatus(TempLimitStatus.CANCELLED);
+            record.setTempLimitAmt(BigDecimal.ZERO);
+            record.setEffectiveLimitAmt(baseLimit);
+        } else {
+            record.setTempStatus(TempLimitStatus.PENDING);
+            record.setTempLimitAmt(payloadAmt);
+            record.setEffectiveLimitAmt(baseLimit);
+        }
+        return record;
+    }
+
+    private TempLimitRecord buildRecordFromQuota(CreditQuota quota) {
+        if (quota == null) {
+            return null;
+        }
+        TempLimitStatus status = parseTempStatus(quota.getTempStatus());
+        if (status == null) {
+            return null;
+        }
+        BigDecimal baseLimit = resolveBaseLimit(quota);
+        BigDecimal amt = safe(quota.getTempLimitAmt());
+        TempLimitRecord record = new TempLimitRecord();
+        record.setTempLimitId("TMP-Q" + quota.getQuotaId());
+        record.setQuotaId(quota.getQuotaId());
+        record.setCustomerId(quota.getCustomerId());
+        record.setBaseLimitAmt(baseLimit);
+        record.setTempLimitAmt(amt);
+        record.setEffectiveLimitAmt(status == TempLimitStatus.ACTIVE ? baseLimit.add(amt) : baseLimit);
+        record.setExpireDate(quota.getTempExpireDate());
+        record.setTempStatus(status);
+        record.setOverBaseAmt(BigDecimal.ZERO);
+        record.setUpdatedTime(quota.getUpdatedTime());
+        return record;
     }
 
     private void attachTempExpiredLockIfAbsent(Long quotaId, String tempLimitId, BigDecimal overBaseAmt) {
@@ -322,6 +506,79 @@ public class TempLimitService {
         lock.setLockedBy("SYSTEM_TEMP_LIMIT_JOB");
         lock.setLockedTime(LocalDateTime.now());
         creditNodeLockMapper.insert(lock);
+    }
+
+    private String resolveTempLimitId(ApprovalAction action, Long quotaId) {
+        if (action != null) {
+            Object id = parsePayload(action.getPayloadJson()).get("tempLimitId");
+            if (id != null && !String.valueOf(id).isBlank()) {
+                return String.valueOf(id).trim();
+            }
+            if (action.getActionId() != null) {
+                return "TMP-A" + action.getActionId();
+            }
+        }
+        return "TMP-Q" + quotaId;
+    }
+
+    private TempLimitStatus parseTempStatus(String raw) {
+        if (raw == null || raw.isBlank() || STATUS_NONE.equalsIgnoreCase(raw.trim())) {
+            return null;
+        }
+        try {
+            return TempLimitStatus.valueOf(raw.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private Map<String, Object> parsePayload(String payloadJson) {
+        if (payloadJson == null || payloadJson.isBlank()) {
+            return Collections.emptyMap();
+        }
+        try {
+            return JSON.readValue(payloadJson, new TypeReference<>() {});
+        } catch (Exception e) {
+            log.warn("解析临时额度 payload_json 失败: {}", e.getMessage());
+            return Collections.emptyMap();
+        }
+    }
+
+    private String toJson(Map<String, Object> payload) {
+        try {
+            return JSON.writeValueAsString(payload);
+        } catch (Exception e) {
+            throw new IllegalStateException("序列化临时额度 payload 失败", e);
+        }
+    }
+
+    private BigDecimal parseBaseLimit(String beforeState) {
+        if (beforeState == null || !beforeState.startsWith("baseLimit=")) {
+            return BigDecimal.ZERO;
+        }
+        return safe(parseDecimal(beforeState.substring("baseLimit=".length()).trim()));
+    }
+
+    private BigDecimal parseDecimal(Object value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return new BigDecimal(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private LocalDate parseDate(Object value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(String.valueOf(value).trim());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private int normalizeDays(int days) {
@@ -359,29 +616,5 @@ public class TempLimitService {
             }
         }
         return "";
-    }
-
-    private TempLimitRecord copyOf(TempLimitRecord src) {
-        if (src == null) {
-            return null;
-        }
-        TempLimitRecord dst = new TempLimitRecord();
-        dst.setTempLimitId(src.getTempLimitId());
-        dst.setQuotaId(src.getQuotaId());
-        dst.setCustomerId(src.getCustomerId());
-        dst.setBaseLimitAmt(src.getBaseLimitAmt());
-        dst.setTempLimitAmt(src.getTempLimitAmt());
-        dst.setEffectiveLimitAmt(src.getEffectiveLimitAmt());
-        dst.setEffectiveDate(src.getEffectiveDate());
-        dst.setExpireDate(src.getExpireDate());
-        dst.setTempStatus(src.getTempStatus());
-        dst.setApprovalActionId(src.getApprovalActionId());
-        dst.setRequestedBy(src.getRequestedBy());
-        dst.setConfirmedBy(src.getConfirmedBy());
-        dst.setReason(src.getReason());
-        dst.setLockAddedOnExpiry(src.isLockAddedOnExpiry());
-        dst.setOverBaseAmt(src.getOverBaseAmt());
-        dst.setUpdatedTime(src.getUpdatedTime());
-        return dst;
     }
 }

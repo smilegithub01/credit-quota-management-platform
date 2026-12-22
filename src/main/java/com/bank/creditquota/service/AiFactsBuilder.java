@@ -268,7 +268,7 @@ public class AiFactsBuilder {
 
                 facts.add(AiFactDTO.builder()
                         .id("nominal_occupied")
-                        .label("名义总占用")
+                        .label("名义金额")
                         .displayValue(formatCurrency(nominalOcc))
                         .rawValue(nominalOcc.setScale(2, RoundingMode.HALF_UP))
                         .unit("元")
@@ -278,7 +278,7 @@ public class AiFactsBuilder {
                         .build());
                 facts.add(AiFactDTO.builder()
                         .id("mitigant_deducted")
-                        .label("已扣减缓释金额")
+                        .label("低风险缓释")
                         .displayValue(formatCurrency(mitigantDed))
                         .rawValue(mitigantDed.setScale(2, RoundingMode.HALF_UP))
                         .unit("元")
@@ -288,21 +288,21 @@ public class AiFactsBuilder {
                         .build());
                 facts.add(AiFactDTO.builder()
                         .id("exposure_occupied")
-                        .label("敞口总占用")
+                        .label("占用")
                         .displayValue(formatCurrency(exposureOcc))
                         .rawValue(exposureOcc.setScale(2, RoundingMode.HALF_UP))
                         .unit("元")
-                        .formula("SUM(exposure_occupied)")
+                        .formula("占用 = 名义 − 低风险缓释（SUM(exposure_occupied)）")
                         .source(ledgerSrc)
                         .drillPath(quotaDrill)
                         .build());
                 facts.add(AiFactDTO.builder()
                         .id("available_exposure")
-                        .label("可用敞口额度")
+                        .label("可用")
                         .displayValue(formatCurrency(availExp))
                         .rawValue(availExp.setScale(2, RoundingMode.HALF_UP))
                         .unit("元")
-                        .formula("SUM(available_exposure)")
+                        .formula("可用 = max(0, 限额 − 占用 − 冻结占用)（SUM(available_exposure)）")
                         .source(ledgerSrc)
                         .drillPath(quotaDrill)
                         .build());

@@ -83,11 +83,22 @@ class StageB2LifecycleTest {
         CreditQuota quota = buildQuota(1L, 100L, "C001", "1000.00", "1150.00", LocalDate.of(2027, 6, 30));
         when(creditQuotaMapper.selectById(1L)).thenReturn(quota);
 
+        final ApprovalAction[] persistedAction = new ApprovalAction[1];
         doAnswer(inv -> {
             ApprovalAction a = inv.getArgument(0);
             a.setActionId(9001L);
+            persistedAction[0] = a;
             return 1;
         }).when(approvalActionMapper).insert(any(ApprovalAction.class));
+        when(approvalActionMapper.selectList(any(), eq("TEMP_LIMIT"), eq(1L)))
+                .thenAnswer(inv -> persistedAction[0] != null ? List.of(persistedAction[0]) : Collections.emptyList());
+        when(creditQuotaMapper.updateTempLimit(eq(1L), any(), any(), anyString(), any()))
+                .thenAnswer(inv -> {
+                    quota.setTempLimitAmt(inv.getArgument(1));
+                    quota.setTempExpireDate(inv.getArgument(2));
+                    quota.setTempStatus(inv.getArgument(3));
+                    return 1;
+                });
 
         TempLimitRequest req = new TempLimitRequest();
         req.setQuotaId(1L);
@@ -100,20 +111,18 @@ class StageB2LifecycleTest {
         assertEquals(TempLimitStatus.PENDING, pending.getTempStatus());
         assertEquals(new BigDecimal("1000.00"), tempLimitService.getEffectiveLimit(1L, LocalDate.of(2026, 12, 10)));
 
-        // Maker-Checker 复核通过
-        ApprovalAction approved = new ApprovalAction();
-        approved.setActionId(9001L);
-        approved.setTargetType("TEMP_LIMIT");
-        approved.setStatus(ApprovalActionStatus.APPROVED.name());
-        approved.setRequestedBy("maker_01");
-        approved.setConfirmedBy("checker_02");
-        when(approvalActionMapper.selectById(9001L)).thenReturn(approved);
+        // Maker-Checker 复核通过（保留 DB 持久化后的 payloadJson / targetId）
+        persistedAction[0].setStatus(ApprovalActionStatus.APPROVED.name());
+        persistedAction[0].setConfirmedBy("checker_02");
+        when(approvalActionMapper.selectById(9001L)).thenReturn(persistedAction[0]);
 
         TempLimitRecord active = tempLimitService.activateApprovedTempLimit(9001L);
         assertEquals(TempLimitStatus.ACTIVE, active.getTempStatus());
         assertEquals(new BigDecimal("1300.00"), tempLimitService.getEffectiveLimit(1L, LocalDate.of(2026, 12, 10)));
 
         // 到期扫描：存量 1150 > 基础 1000，不动存量、清零临时额、挂 TEMP_EXPIRED 锁、只停新增允许还款
+        when(creditQuotaMapper.selectByTempStatusAndExpireBefore(eq("ACTIVE"), eq(LocalDate.of(2026, 12, 20))))
+                .thenReturn(List.of(quota));
         when(creditNodeLockMapper.selectActiveByQuotaIdSourceAndRef(eq(1L), eq("TEMP_EXPIRED"), any()))
                 .thenReturn(Collections.emptyList());
 
