@@ -31,6 +31,7 @@ public class DashboardService {
     private final RiskMonitoringIndexMapper riskMonitoringIndexMapper;
     private final QuotaUsageDetailMapper quotaUsageDetailMapper;
     private final DataVersionService dataVersionService;
+    private WarningCountService warningCountService;
 
     public DashboardService(CustomerInfoMapper customerInfoMapper,
                             CreditQuotaMapper creditQuotaMapper,
@@ -59,6 +60,11 @@ public class DashboardService {
         this.dataVersionService = dataVersionService;
     }
 
+    @Autowired(required = false)
+    public void setWarningCountService(WarningCountService warningCountService) {
+        this.warningCountService = warningCountService;
+    }
+
     public Map<String, Object> summary() {
         List<CreditQuota> allQuotas = creditQuotaMapper.selectAll();
         List<CreditQuota> topLevelQuotas = QuotaBalanceCalculator.filterTopLevel(allQuotas);
@@ -66,8 +72,10 @@ public class DashboardService {
 
         long pendingApprovals = approvalProcessMapper.selectAll().stream()
             .filter(p -> "RUNNING".equals(p.getProcessStatus())).count();
-        long unhandledWarnings = riskWarningMapper.selectAll().stream()
-            .filter(w -> "UNHANDLED".equals(w.getWarningStatus()) || "HANDLING".equals(w.getWarningStatus())).count();
+        WarningCountService wcs = warningCountService != null
+            ? warningCountService : new WarningCountService(riskWarningMapper);
+        Map<String, Object> warningSummary = wcs.summary(null);
+        long unhandledWarnings = ((Number) warningSummary.get("activeCount")).longValue();
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("customerCount", customerInfoMapper.selectAll().size());
@@ -85,6 +93,8 @@ public class DashboardService {
         result.put("formulaVersion", QuotaBalanceCalculator.FORMULA_VERSION);
         result.put("pendingApprovals", pendingApprovals);
         result.put("unhandledWarnings", unhandledWarnings);
+        result.put("warningCaliber", WarningCountService.ACTIVE_CALIBER_NOTE);
+        result.put("holdTimeoutCount", warningSummary.get("holdTimeoutCount"));
         if (dataVersionService != null) {
             result.putAll(dataVersionService.getMetadata());
         }
