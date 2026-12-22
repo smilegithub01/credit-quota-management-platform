@@ -83,7 +83,7 @@ class DemoSimulatorTest {
         GlobalExceptionHandler handler = new GlobalExceptionHandler();
 
         ResponseEntity<ApiResponse<Void>> notFound = handler.handleNoResource(
-                new NoResourceFoundException(HttpMethod.GET, "api/v1/demo/simulator/status"));
+                new NoResourceFoundException(HttpMethod.GET, "/api/v1/demo/simulator/status", "api/v1/demo/simulator/status"));
         assertEquals(404, notFound.getStatusCode().value());
         assertEquals(404, notFound.getBody().getCode());
 
