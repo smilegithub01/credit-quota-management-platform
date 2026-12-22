@@ -90,7 +90,7 @@
             risk_control_measures, quota_manager, created_by, updated_by,
             approval_id, approval_no, node_code, product_code, risk_category,
             revolving_type, mitigant_mode,
-            exposure_limit_amt, low_risk_limitAmt, ccf_rate, min_margin_ratio, margin_check_scope,
+            exposure_limit_amt, low_risk_limit_amt, ccf_rate, min_margin_ratio, margin_check_scope,
             single_biz_max_maturity, max_tenor_days, quota_clean_up_date,
             pre_occupied_nominal, confirmed_nominal, nominal_occupied, mitigant_deducted, excess_mitigant_amt,
             pre_occupied_exposure, confirmed_exposure, exposure_occupied, over_limit_amt, nominal_over_limit_amt,
