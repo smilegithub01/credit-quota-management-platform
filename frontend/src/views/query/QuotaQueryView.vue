@@ -9,12 +9,6 @@
         <p class="page-head__desc">双层限额（客户限额 + 授信额度）· 独享/共享 · 集团成员汇总、多层额度树与用信流水下钻</p>
       </div>
       <div class="page-head__actions">
-        <el-switch
-          v-model="showDemoData"
-          active-text="含演练"
-          inactive-text="仅主账本"
-          @change="onDemoToggle"
-        />
         <el-button @click="refreshActiveTab">
           <el-icon><Refresh /></el-icon>刷新数据
         </el-button>
@@ -382,6 +376,7 @@
             <el-button type="primary" @click="searchUsage">查询</el-button>
             <el-button @click="resetUsage">重置</el-button>
             <el-button @click="exportUsage">导出CSV</el-button>
+            <DemoOnlyBadge label="仅用于演示" title="导出当前筛选流水用于演示核对" style="margin-left: 8px" />
           </el-form-item>
         </el-form>
 
@@ -554,7 +549,7 @@ import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
 
 const activeTab = ref('hierarchy')
 const layerSubTab = ref('quotas')
-const showDemoData = ref(false)
+const showDemoData = ref(true)
 
 const groupsTableRef = ref(null)
 const groupsData = ref([])
@@ -646,7 +641,7 @@ const loadGroups = async () => {
   groupsLoading.value = true
   groupsError.value = ''
   try {
-    const res = await getGroups({ includeDemo: showDemoData.value })
+    const res = await getGroups({ includeDemo: true })
     groupsData.value = (res.data && res.data.groups) || res.groups || []
   } catch (e) {
     groupsError.value = e?.response?.data?.message || e?.message || '集团与成员额度加载失败'
@@ -703,7 +698,7 @@ const querySingleQuotaHierarchy = async () => {
 const loadLayers = async () => {
   layersLoading.value = true
   try {
-    const res = await getLayers({ includeDemo: showDemoData.value })
+    const res = await getLayers({ includeDemo: true })
     layersData.value = res.data || res || {}
   } catch (e) {
     layersData.value = {}
@@ -772,7 +767,7 @@ const openDrilldown = async (customerId, fromGroup = null) => {
   drillError.value = ''
   drillData.value = null
   try {
-    const res = await getCustomerDrilldown(customerId, { includeDemo: showDemoData.value })
+    const res = await getCustomerDrilldown(customerId, { includeDemo: true })
     drillData.value = res.data || res
   } catch (e) {
     drillError.value = e?.response?.data?.message || e?.message || `加载客户 ${customerId} 下钻数据失败`
