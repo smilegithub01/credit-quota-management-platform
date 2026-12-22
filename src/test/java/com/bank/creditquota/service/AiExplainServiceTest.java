@@ -242,4 +242,27 @@ class AiExplainServiceTest {
         assertTrue(capturedBody.get().contains("只能引用给定结构化数据中的数字和规则编号"));
         assertTrue(capturedBody.get().contains("\"max_tokens\":600"));
     }
+
+    @Test
+    void wrongNumberInLlmOutput_shouldFallbackToNumberMismatch() {
+        server.createContext("/v1/chat/completions", exchange -> {
+            String json = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"最大可通过金额为 5.0 亿元。\"}}]}";
+            byte[] body = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+
+        LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
+        props.setTimeoutSeconds(5);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier());
+
+        AiExplainResponseDTO resp = service.explain("u-mismatch", samplePreflightRequest());
+
+        assertEquals(AiExplainService.SOURCE_TEMPLATE, resp.getSource());
+        assertEquals(AiExplainService.DEGRADE_NUMBER_MISMATCH, resp.getFallbackReason());
+        assertFalse(resp.isSideEffect());
+    }
 }
