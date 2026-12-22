@@ -24,7 +24,7 @@ export default {
     },
     text: {
       type: String,
-      default: '该入口涉及授信设立 / 业务审批 / 新增授信落单，超出额度管控账本边界，仅用于界面演示，不写入真实账本。'
+      default: '该入口仅用于演示，不写入真实账本，不产生授信。'
     },
     title: {
       type: String,
@@ -44,9 +44,9 @@ export default {
   font-size: 11px;
   font-weight: 600;
   line-height: 1.4;
-  color: var(--warn, #d97706);
-  background: var(--warn-bg, #fffbeb);
-  border: 1px solid var(--warn-border, var(--border, #e5e8ee));
+  color: var(--warn-text, #92400E);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
   white-space: nowrap;
   vertical-align: middle;
 }
@@ -64,9 +64,9 @@ export default {
   gap: 10px;
   padding: 10px 14px;
   border-radius: 10px;
-  background: var(--warn-bg, #fffbeb);
-  border: 1px solid var(--warn-border, var(--border, #e5e8ee));
-  color: var(--text-regular, #334155);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--text-regular);
   font-size: 12.5px;
   line-height: 1.5;
   margin-bottom: 14px;
@@ -80,13 +80,13 @@ export default {
   border-radius: 6px;
   font-size: 11px;
   font-weight: 700;
-  color: var(--warn, #d97706);
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--warn-border, var(--border, #e5e8ee));
+  color: var(--warn-text, #92400E);
+  background: var(--surface);
+  border: 1px solid var(--warn-border);
   white-space: nowrap;
 }
 
 .demo-only-banner__text {
-  color: var(--text, #0b1221);
+  color: var(--text);
 }
 </style>
