@@ -39,8 +39,8 @@ public class FusionCreditCenterController {
     public ApiResponse<Map<String, Object>> newCreditTrialGet(
             @RequestParam String customerId,
             @RequestParam(required = false) BigDecimal requestedAmount,
-            @RequestParam(defaultValue = "false") boolean includeDemo) {
-        return ApiResponse.ok(fusionService.simulateAvailableNewCredit(customerId, requestedAmount, includeDemo));
+            @RequestParam(required = false, defaultValue = "true") boolean includeDemo) {
+        return ApiResponse.ok(fusionService.simulateAvailableNewCredit(customerId, requestedAmount, true));
     }
 
     @PostMapping("/new-credit-trial")
@@ -48,14 +48,14 @@ public class FusionCreditCenterController {
         String customerId = body != null && body.get("customerId") != null ? String.valueOf(body.get("customerId")) : null;
         BigDecimal requestedAmount = parseBigDecimal(body != null ? body.get("requestedAmount") : null);
         boolean includeDemo = body != null && Boolean.parseBoolean(String.valueOf(body.getOrDefault("includeDemo", "false")));
-        return ApiResponse.ok(fusionService.simulateAvailableNewCredit(customerId, requestedAmount, includeDemo));
+        return ApiResponse.ok(fusionService.simulateAvailableNewCredit(customerId, requestedAmount, true));
     }
 
     @GetMapping("/alerts")
     public ApiResponse<Map<String, Object>> listAlerts(
-            @RequestParam(defaultValue = "false") boolean includeDemo,
+            @RequestParam(required = false, defaultValue = "true") boolean includeDemo,
             @RequestParam(required = false) String category) {
-        return ApiResponse.ok(fusionService.aggregateAlerts(includeDemo, category));
+        return ApiResponse.ok(fusionService.aggregateAlerts(true, category));
     }
 
     @GetMapping("/recon/summary")
