@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
@@ -47,10 +48,19 @@ public class AiExplainService {
     private final AiDailyQuotaLimiter quotaLimiter;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
+    private final UqmsRuleKnowledgeService ruleKnowledgeService;
 
     public AiExplainService(LlmProperties properties,
                             AiDailyQuotaLimiter quotaLimiter,
                             ObjectMapper objectMapper) {
+        this(properties, quotaLimiter, objectMapper, null);
+    }
+
+    @Autowired
+    public AiExplainService(LlmProperties properties,
+                            AiDailyQuotaLimiter quotaLimiter,
+                            ObjectMapper objectMapper,
+                            @Autowired(required = false) UqmsRuleKnowledgeService ruleKnowledgeService) {
         this.properties = properties;
         this.quotaLimiter = quotaLimiter;
         this.objectMapper = objectMapper;
@@ -58,6 +68,7 @@ public class AiExplainService {
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(connectTimeout))
                 .build();
+        this.ruleKnowledgeService = ruleKnowledgeService;
     }
 
     public AiExplainResponseDTO explain(String userId, AiExplainRequestDTO request) {
@@ -170,6 +181,13 @@ public class AiExplainService {
         StringBuilder sb = new StringBuilder();
         sb.append("意图分类：").append(intent).append("\n");
         sb.append("用户问题：").append(request.getQuestion()).append("\n");
+        if (ruleKnowledgeService != null) {
+            String route = extractRoute(request.getContextData());
+            String ruleCtx = ruleKnowledgeService.buildRuleContext(request.getQuestion(), route);
+            if (ruleCtx != null && !ruleCtx.isBlank()) {
+                sb.append(ruleCtx).append("\n");
+            }
+        }
         if (request.getContextData() != null && !request.getContextData().isEmpty()) {
             try {
                 String contextJson = objectMapper.writeValueAsString(request.getContextData());
@@ -212,6 +230,13 @@ public class AiExplainService {
 
     String buildTemplateExplanation(AiExplainRequestDTO request, String intent) {
         Map<String, Object> ctx = request.getContextData();
+        if ((ctx == null || ctx.isEmpty()) && ruleKnowledgeService != null
+                && ("rules".equals(intent) || ruleKnowledgeService.isRuleQuestion(request.getQuestion()))) {
+            String ruleAnswer = ruleKnowledgeService.buildRuleFallbackAnswer(request.getQuestion(), extractRoute(ctx));
+            if (ruleAnswer != null && !ruleAnswer.isBlank()) {
+                return ruleAnswer;
+            }
+        }
         if ("preflight".equals(intent)) {
             if (ctx == null || ctx.isEmpty()) {
                 return "未查询到最近一次预检结果。请先前往「业务前预检试算」执行一次只读试算（sideEffect=false），再基于返回的规则编号和金额进行解读。";
@@ -331,6 +356,19 @@ public class AiExplainService {
 
     private boolean isNvidiaNim(String baseUrl) {
         return baseUrl != null && baseUrl.toLowerCase(Locale.ROOT).contains("nvidia");
+    }
+
+    String extractRoute(Map<String, Object> ctx) {
+        if (ctx == null || ctx.isEmpty()) {
+            return null;
+        }
+        for (String key : List.of("route", "routePath", "page")) {
+            Object v = ctx.get(key);
+            if (v != null && !String.valueOf(v).isBlank()) {
+                return String.valueOf(v).trim();
+            }
+        }
+        return null;
     }
 
     private String resolveIntent(AiExplainRequestDTO request) {
