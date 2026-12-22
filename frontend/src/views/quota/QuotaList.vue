@@ -4,12 +4,12 @@
       <div>
         <div class="page-head__title-row">
           <h2 class="page-head__title">额度管理</h2>
-          <span class="caliber-badge" :class="showDemoData ? 'caliber-badge--sim' : 'caliber-badge--story'">
+          <span class="caliber-badge caliber-badge--story">
             <span class="caliber-badge__dot" />
-            {{ showDemoData ? '口径：含演练数据 (STORY + SIM)' : '口径：主账本 STORY · 不含 SIM 演练' }}
+            统一账本口径 · 全部记录
           </span>
         </div>
-        <p class="page-head__desc">核定、占用与释放全行授信额度，与工作台默认「仅主账本」同口径可对账</p>
+        <p class="page-head__desc">核定、占用与释放全行授信额度，与工作台、多维查询、预警及生命周期同口径可对账</p>
       </div>
       <div class="page-head__actions">
         <el-dropdown trigger="click" @command="handleFxRecalculate">
@@ -24,8 +24,14 @@
             </el-dropdown-menu>
           </template>
         </el-dropdown>
-        <el-button @click="handleExport"><el-icon><Download /></el-icon>导出</el-button>
-        <el-button v-if="canMutateQuota" type="primary" @click="handleCreate"><el-icon><Plus /></el-icon>新建额度</el-button>
+        <span style="display:inline-flex;align-items:center;gap:6px">
+          <el-button @click="handleExport"><el-icon><Download /></el-icon>导出</el-button>
+          <DemoOnlyBadge label="仅用于演示" title="导出当前页展示记录用于演示核对" />
+        </span>
+        <span v-if="canMutateQuota" style="display:inline-flex;align-items:center;gap:6px">
+          <el-button type="primary" @click="handleCreate"><el-icon><Plus /></el-icon>新建额度</el-button>
+          <DemoOnlyBadge label="仅用于演示" title="授信设立归属信贷审批系统，本入口仅用于演示" />
+        </span>
       </div>
     </div>
     <div class="search-area">
@@ -59,14 +65,6 @@
             <el-form-item>
               <el-button type="primary" @click="handleSearch">{{ $t('message.common.search') }}</el-button>
               <el-button @click="handleReset">{{ $t('message.common.reset') }}</el-button>
-              <el-switch
-                v-model="showDemoData"
-                inline-prompt
-                active-text="含演练"
-                inactive-text="仅主账本"
-                style="margin-left: 12px"
-                @change="handleSearch"
-              />
             </el-form-item>
           </el-col>
         </el-row>
@@ -74,11 +72,19 @@
     </div>
 
     <div class="table-area">
-      <el-table :data="quotaList" v-loading="loading" stripe empty-text="暂无数据" style="width: 100%">
+      <el-table :data="quotaList" v-loading="loading" stripe show-summary :summary-method="getSummary" empty-text="暂无数据" style="width: 100%">
         <el-table-column prop="quotaId" label="额度ID" width="76"><template #default="{ row }"><span class="mono-num">{{ row.quotaId }}</span></template></el-table-column>
         <el-table-column prop="customerId" :label="$t('message.quota.customer')" min-width="126" show-overflow-tooltip><template #default="{ row }"><span class="mono-num">{{ row.customerId }}</span></template></el-table-column>
         <el-table-column prop="quotaType" :label="$t('message.quota.quotaType')" min-width="112" show-overflow-tooltip>
           <template #default="{ row }">{{ getQuotaTypeLabel(row.quotaType) }}</template>
+        </el-table-column>
+        <el-table-column label="循环属性" width="84" align="center">
+          <template #default="{ row }">
+            <span v-if="formatRevolving(row) === '—'" class="muted">—</span>
+            <el-tag v-else size="small" :type="formatRevolving(row) === '循环' ? 'success' : 'info'" effect="plain">
+              {{ formatRevolving(row) }}
+            </el-tag>
+          </template>
         </el-table-column>
         <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" width="122" align="right">
           <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.totalQuota) }}</span></template>
@@ -409,6 +415,7 @@ import { getActiveProductQuotas } from '@/api/productQuota'
 import { exportCsv, formatDateTime } from '@/utils/export'
 import { getGroupOptions, validateGroupQuota } from '@/api/customer'
 import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
+import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
 import { canMutateQuota } from '@/utils/roleView'
 
 const emptyQuotaForm = () => ({
@@ -458,7 +465,7 @@ const LOCK_BUCKET_META = {
 
 export default {
   name: 'QuotaList',
-  components: { QuotaCompositeBar },
+  components: { QuotaCompositeBar, DemoOnlyBadge },
   setup() {
     const searchForm = reactive({
       customerId: '',
@@ -548,7 +555,7 @@ export default {
     const operationTip = computed(() => (OPERATION_META[operationType.value] || {}).tip || '')
     const operationNeedsAmount = computed(() => !!(OPERATION_META[operationType.value] || {}).needsAmount)
 
-    const showDemoData = ref(false)
+    const showDemoData = ref(true)
 
     const isDemoOrSimPrefix = (value) => {
       if (!value) return false
@@ -897,6 +904,49 @@ export default {
       return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     }
 
+    const formatRevolving = (row) => {
+      if (!row) return '—'
+      const raw = row.revolvingFlag ?? row.isRevolving ?? row.revolving
+      if (raw === true || raw === 1 || raw === '1' || raw === 'Y' || raw === 'YES' || raw === 'REVOLVING') return '循环'
+      if (raw === false || raw === 0 || raw === '0' || raw === 'N' || raw === 'NO' || raw === 'NON_REVOLVING') return '非循环'
+      return '—'
+    }
+
+    const getSummary = ({ columns, data }) => {
+      const sums = []
+      const sumKeys = new Set(['totalQuota', 'usedQuota', 'frozenQuota', 'availableQuota'])
+      columns.forEach((column, index) => {
+        if (index === 0) {
+          sums[index] = '本页合计'
+          return
+        }
+        const prop = column.property
+        if (sumKeys.has(prop)) {
+          const valid = (data || [])
+            .map(row => row[prop])
+            .filter(v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)))
+          if (!valid.length) {
+            sums[index] = '—'
+          } else {
+            const total = valid.reduce((acc, v) => acc + Number(v), 0)
+            sums[index] = `¥${formatCurrency(total)}`
+          }
+          return
+        }
+        if (column.label === '额度构成') {
+          const validExp = (data || [])
+            .map(row => row.exposureOccupied ?? row.exposureUsed)
+            .filter(v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)))
+          sums[index] = validExp.length
+            ? `敞口合计 ¥${formatCurrency(validExp.reduce((acc, v) => acc + Number(v), 0))}`
+            : '敞口合计 —'
+          return
+        }
+        sums[index] = ''
+      })
+      return sums
+    }
+
     onMounted(() => {
       loadProductOptions()
       getQuotaListData()
@@ -953,6 +1003,8 @@ export default {
       getLockBuckets,
       getLockBucketLabel,
       getLockBucketTagType,
+      formatRevolving,
+      getSummary,
       formatCurrency,
       formatDateTime
     }
