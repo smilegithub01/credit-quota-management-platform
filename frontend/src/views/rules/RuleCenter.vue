@@ -19,7 +19,7 @@
             effect="dark"
             class="offline-badge"
           >
-            离线口径
+            离线回退 {{ controlRules.length }} 条
           </el-tag>
         </div>
         <p class="page-head__desc">
@@ -28,13 +28,16 @@
       </div>
       <div class="page-head__actions">
         <el-button @click="$router.push('/preflight')">规则试算</el-button>
-        <el-button v-if="isAdmin" type="primary" @click="$router.push('/quota/product-config')">配置产品规则</el-button>
+        <span v-if="isAdmin" style="display:inline-flex;align-items:center;gap:6px">
+          <el-button type="primary" @click="$router.push('/quota/product-config')">配置产品规则</el-button>
+          <DemoOnlyBadge label="仅用于演示" title="产品规则在线变更演示入口，生产须经审批与版本发布" />
+        </span>
       </div>
     </div>
 
     <div v-if="ruleSource === 'offline'" class="offline-banner" role="status">
-      <strong>离线口径</strong>
-      <span>融合策略接口（/api/v1/fusion/rules）暂不可用，当前回退展示内置默认 7 条规则口径；恢复后刷新即可同步 t_control_rule_policy 最新 10 条策略。</span>
+      <strong>离线回退 {{ controlRules.length }} 条</strong>
+      <span>融合策略接口（/api/v1/fusion/rules）暂不可用，当前回退展示内置默认 {{ controlRules.length }} 条规则口径；恢复后刷新即可同步 t_control_rule_policy 实时策略库。</span>
     </div>
 
     <div class="panel">
@@ -145,6 +148,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { getActiveProductQuotas } from '@/api/productQuota'
+import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
 import { getFusionRules } from '@/api/fusion'
 
 // 离线兜底口径：仅在 /api/v1/fusion/rules 请求失败或返回空数组时启用，页面同步显式标注「离线口径」
@@ -203,6 +207,7 @@ const mapPolicyRow = (item) => {
 
 export default {
   name: 'RuleCenter',
+  components: { DemoOnlyBadge },
   setup() {
     const store = useStore()
     const activeTab = ref('matrix')
