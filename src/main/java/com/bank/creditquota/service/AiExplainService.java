@@ -4,10 +4,13 @@ import com.bank.creditquota.config.LlmProperties;
 import com.bank.creditquota.dto.AiExplainRequestDTO;
 import com.bank.creditquota.dto.AiExplainResponseDTO;
 import com.bank.creditquota.dto.AiExplainResponseDTO.TokenUsageDTO;
+import com.bank.creditquota.dto.AiFactDTO;
+import com.bank.creditquota.service.AiNumberVerifier.VerificationResult;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
@@ -34,10 +37,14 @@ public class AiExplainService {
 
     public static final String SOURCE_LLM = "llm";
     public static final String SOURCE_TEMPLATE = "template";
+    public static final String DEGRADE_NUMBER_MISMATCH = "NUMBER_MISMATCH";
 
     public static final String SYSTEM_PROMPT =
             "你是银行信贷额度管控平台（UQMS）的只读规则解读助手。"
                     + "只能引用给定结构化数据中的数字和规则编号，不得计算、改写或编造，缺失信息就说未查询。"
+                    + "金额必须原样照抄 facts 或给定数据中的 displayValue（含 ¥ 与千分位），单位为元，"
+                    + "严禁自行换算为万元/亿元，严禁四舍五入、截断或改写任何数字；"
+                    + "百分比、户数、条数同样必须原样照抄 displayValue。"
                     + "请使用简洁专业的中文直接作答，不要输出思维过程。";
 
     private static final String TRUNCATION_SUFFIX = "…（内容过长已安全截断）";
@@ -47,10 +54,19 @@ public class AiExplainService {
     private final AiDailyQuotaLimiter quotaLimiter;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
+    private final AiNumberVerifier numberVerifier;
 
     public AiExplainService(LlmProperties properties,
                             AiDailyQuotaLimiter quotaLimiter,
                             ObjectMapper objectMapper) {
+        this(properties, quotaLimiter, objectMapper, new AiNumberVerifier());
+    }
+
+    @Autowired
+    public AiExplainService(LlmProperties properties,
+                            AiDailyQuotaLimiter quotaLimiter,
+                            ObjectMapper objectMapper,
+                            AiNumberVerifier numberVerifier) {
         this.properties = properties;
         this.quotaLimiter = quotaLimiter;
         this.objectMapper = objectMapper;
@@ -58,6 +74,7 @@ public class AiExplainService {
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(connectTimeout))
                 .build();
+        this.numberVerifier = numberVerifier != null ? numberVerifier : new AiNumberVerifier();
     }
 
     public AiExplainResponseDTO explain(String userId, AiExplainRequestDTO request) {
@@ -117,6 +134,13 @@ public class AiExplainService {
             boolean truncated = overCharLimit || overTokenLimit || "length".equalsIgnoreCase(finishReason);
 
             String finalText = truncateSafely(rawContent.trim(), overTokenLimit);
+            List<AiFactDTO> verificationFacts = AiDraftReviewService.extractNumericFacts(request.getContextData(), "ctx");
+            VerificationResult verification = numberVerifier.verify(finalText, verificationFacts);
+            if (!verification.unverifiedNumbers().isEmpty() || !verification.invalidRefs().isEmpty()) {
+                log.warn("ai_explain number_mismatch intent={} unverifiedTokens={} invalidRefs={}",
+                        intent, verification.unverifiedNumbers(), verification.invalidRefs());
+                return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs);
+            }
             long latencyMs = System.currentTimeMillis() - startMs;
             int remaining = quotaLimiter.getRemaining(userId, properties.getDailyLimitPerUser());
 
@@ -176,7 +200,7 @@ public class AiExplainService {
                 if (contextJson.length() > 4000) {
                     contextJson = contextJson.substring(0, 4000);
                 }
-                sb.append("给定结构化数据（仅可引用其中字段与数值）：\n").append(contextJson);
+                sb.append("给定结构化数据（仅可引用其中字段与数值；金额原样照抄 displayValue，单位为元，严禁换算万元/亿元）：\n").append(contextJson);
             } catch (Exception e) {
                 sb.append("给定结构化数据：未查询");
             }
