@@ -298,12 +298,20 @@ export default {
       ]
     })
 
+    let lastFocusedEl = null
+
     watch(visible, async (val) => {
       if (val) {
+        lastFocusedEl = document.activeElement instanceof HTMLElement ? document.activeElement : null
         query.value = ''
         selectedIndex.value = 0
         await nextTick()
         inputRef.value?.focus()
+      } else if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
+        const el = lastFocusedEl
+        lastFocusedEl = null
+        await nextTick()
+        el.focus()
       }
     })
 
@@ -315,10 +323,15 @@ export default {
       visible.value = false
     }
 
-    const moveSelection = (delta) => {
+    const moveSelection = async (delta) => {
       const len = filteredItems.value.length
       if (!len) return
       selectedIndex.value = (selectedIndex.value + delta + len) % len
+      await nextTick()
+      const activeEl = document.querySelector('.cmd-item.is-selected')
+      if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+        activeEl.scrollIntoView({ block: 'nearest' })
+      }
     }
 
     const runItem = (item) => {
