@@ -27,6 +27,11 @@ public class DashboardController {
         return ApiResponse.ok(dashboardService.summary());
     }
 
+    @GetMapping("/meta")
+    public ApiResponse<Map<String, Object>> meta() {
+        return ApiResponse.ok(dashboardService.metadata());
+    }
+
     @GetMapping("/quota-trend")
     public ApiResponse<List<Map<String, Object>>> quotaTrend() {
         return ApiResponse.ok(dashboardService.quotaTrend());

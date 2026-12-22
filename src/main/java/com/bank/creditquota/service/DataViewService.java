@@ -89,10 +89,15 @@ public class DataViewService {
             row.put("province", c.getProvince());
             row.put("status", c.getStatus());
             row.put("quotaCount", quotas.size());
-            row.put("totalQuota", total);
-            row.put("usedQuota", used);
-            row.put("availableQuota", ReportMetrics.subtract(total, used));
-            row.put("frozenQuota", frozen);
+            QuotaBalanceCalculator.QuotaBalance custBal = QuotaBalanceCalculator.summarize(quotas, java.time.LocalDate.now());
+            row.put("totalQuota", custBal.limit());
+            row.put("nominalOccupied", custBal.nominalOccupied());
+            row.put("mitigantDeducted", custBal.mitigantDeducted());
+            row.put("usedQuota", custBal.exposureOccupied());
+            row.put("exposureOccupied", custBal.exposureOccupied());
+            row.put("availableQuota", custBal.available());
+            row.put("frozenQuota", custBal.frozenOccupied());
+            row.put("frozenOrExpiredUnavailable", custBal.frozenOrExpiredUnavailable());
             row.put("usageRate", ReportMetrics.usageRate(used, total));
             row.put("overLimit", ReportMetrics.isOverLimit(used, total));
             row.put("applicationCount", apps.size());
@@ -146,9 +151,10 @@ public class DataViewService {
         List<Map<String, Object>> quotaRows = new ArrayList<>();
         for (CreditQuota q : filterQuotas(creditQuotaMapper.selectAll(), includeDemo)) {
             Map<String, Object> row = new LinkedHashMap<>();
-            BigDecimal total = q.getTotalQuota() == null ? BigDecimal.ZERO : q.getTotalQuota();
-            BigDecimal used = q.getUsedQuota() == null ? BigDecimal.ZERO : q.getUsedQuota();
-            BigDecimal avail = q.getAvailableQuota() == null ? ReportMetrics.subtract(total, used) : q.getAvailableQuota();
+            QuotaBalanceCalculator.QuotaBalance qb = QuotaBalanceCalculator.calculate(q, java.time.LocalDate.now());
+            BigDecimal total = qb.limit();
+            BigDecimal used = qb.exposureOccupied();
+            BigDecimal avail = qb.available();
             row.put("quotaId", q.getQuotaId());
             row.put("customerId", q.getCustomerId());
             row.put("customerName", customerNames.getOrDefault(q.getCustomerId(), q.getCustomerId()));
@@ -159,12 +165,16 @@ public class DataViewService {
             row.put("dataRealm", resolveDataRealm(q));
             row.put("isDemo", isDemoQuota(q));
             row.put("totalQuota", total);
+            row.put("nominalOccupied", qb.nominalOccupied());
+            row.put("mitigantDeducted", qb.mitigantDeducted());
             row.put("usedQuota", used);
+            row.put("exposureOccupied", used);
             row.put("availableQuota", avail);
-            row.put("frozenQuota", q.getFrozenQuota());
+            row.put("frozenQuota", qb.frozenOccupied());
+            row.put("frozenOrExpiredUnavailable", qb.frozenOrExpiredUnavailable());
             row.put("quotaStatus", q.getQuotaStatus());
-            row.put("usageRate", ReportMetrics.usageRate(used, total));
-            row.put("overLimit", ReportMetrics.isOverLimit(used, total));
+            row.put("usageRate", qb.utilizationRate());
+            row.put("overLimit", qb.overLimit());
             row.put("effectiveDate", q.getEffectiveDate());
             row.put("expireDate", q.getExpireDate());
             row.put("guaranteeInfo", q.getGuaranteeInfo());
@@ -492,18 +502,18 @@ public class DataViewService {
     private Map<String, Object> customerQuotaSummary(String customerId, boolean includeDemo) {
         List<CreditQuota> quotas = filterQuotas(creditQuotaMapper.selectByCustomerId(customerId), includeDemo);
         List<CreditApplication> apps = filterApplications(creditApplicationMapper.selectByCustomerId(customerId), includeDemo);
-        BigDecimal total = BigDecimal.ZERO;
-        BigDecimal used = BigDecimal.ZERO;
-        for (CreditQuota q : quotas) {
-            total = ReportMetrics.add(total, q.getTotalQuota());
-            used = ReportMetrics.add(used, q.getUsedQuota());
-        }
+        QuotaBalanceCalculator.QuotaBalance b = QuotaBalanceCalculator.summarize(quotas, java.time.LocalDate.now());
         Map<String, Object> row = new LinkedHashMap<>();
-        row.put("totalQuota", total);
-        row.put("usedQuota", used);
-        row.put("availableQuota", ReportMetrics.subtract(total, used));
-        row.put("usageRate", ReportMetrics.usageRate(used, total));
-        row.put("overLimit", ReportMetrics.isOverLimit(used, total));
+        row.put("totalQuota", b.limit());
+        row.put("nominalOccupied", b.nominalOccupied());
+        row.put("mitigantDeducted", b.mitigantDeducted());
+        row.put("usedQuota", b.exposureOccupied());
+        row.put("exposureOccupied", b.exposureOccupied());
+        row.put("frozenQuota", b.frozenOccupied());
+        row.put("availableQuota", b.available());
+        row.put("frozenOrExpiredUnavailable", b.frozenOrExpiredUnavailable());
+        row.put("usageRate", b.utilizationRate());
+        row.put("overLimit", b.overLimit());
         row.put("quotaCount", quotas.size());
         row.put("approvalCount", apps.size());
         return row;
