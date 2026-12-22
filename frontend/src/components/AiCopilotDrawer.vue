@@ -11,7 +11,8 @@
         <span class="cp-logo"><el-icon><MagicStick /></el-icon></span>
         <b>UQMS 协驾</b>
         <span class="cp-context">{{ contextLabel }}</span>
-        <span class="cp-page-ctx" :title="dynamicContextText">{{ dynamicContextText }}</span>
+        <span class="cp-page-ctx" :title="dynamicContextText">当前页：{{ dynamicContextText }}</span>
+        <span class="cp-caliber-tag" :class="currentCaliber === '演练' ? 'is-sim' : 'is-ledger'">{{ currentCaliber }}</span>
       </div>
       <div class="cp-head-actions">
         <el-tooltip v-if="!isMobile" :content="isExpanded ? '还原宽度' : '加宽显示'" placement="bottom">
@@ -152,6 +153,12 @@
           </div>
         </template>
       </div>
+
+      <RuleQuickPrompts
+        v-if="messages.length <= 1"
+        :prompts="quickRulePrompts"
+        @select="sendMessage"
+      />
     </div>
 
     <div class="cp-foot">
@@ -221,18 +228,16 @@ import SourceBadge from './ai/SourceBadge.vue'
 import StepTracePanel from './ai/StepTracePanel.vue'
 import RichAiText from './ai/RichAiText.vue'
 import ReviewDraftModal from './ai/ReviewDraftModal.vue'
+import RuleQuickPrompts from './ai/RuleQuickPrompts.vue'
+import {
+  getPageLabel,
+  detectCaliber,
+  getQuickRulePrompts,
+  isRuleQuestion,
+  buildCopilotContextPayload
+} from '@/utils/aiRulePrompts'
 
 const MAX_INPUT_LEN = 500
-
-const PAGE_LABELS = {
-  '/dashboard': '全行工作台',
-  '/preflight': '预检试算',
-  '/quota': '额度台账',
-  '/customer': '客户管理',
-  '/risk/warning': '风险预警',
-  '/risk/monitor': '风险监控',
-  '/approval': '审批中心'
-}
 
 function formatMoney(val) {
   const num = Number(val || 0)
@@ -241,7 +246,7 @@ function formatMoney(val) {
 
 export default {
   name: 'AiCopilotDrawer',
-  components: { SourceBadge, StepTracePanel, RichAiText, ReviewDraftModal },
+  components: { SourceBadge, StepTracePanel, RichAiText, ReviewDraftModal, RuleQuickPrompts },
   props: {
     modelValue: { type: Boolean, default: false },
     activeRoleView: { type: String, default: 'handler' },
@@ -294,8 +299,12 @@ export default {
 
     const activeCustomerId = computed(() => String(route.query.customerId || '').trim())
 
+    const currentPageName = computed(() => getPageLabel(route.path))
+    const currentCaliber = computed(() => detectCaliber(route))
+    const quickRulePrompts = computed(() => getQuickRulePrompts(route.path))
+
     const dynamicContextText = computed(() => {
-      const pageName = PAGE_LABELS[route.path] || route.path
+      const pageName = currentPageName.value
       return activeCustomerId.value ? `${pageName} · 客户 ${activeCustomerId.value}` : pageName
     })
 
@@ -380,6 +389,11 @@ export default {
     }
 
     const resolveIntentAndContext = async (q) => {
+      const baseCtx = buildCopilotContextPayload({
+        route,
+        roleView: props.activeRoleView,
+        customerId: activeCustomerId.value
+      })
       if (q.includes('态势') || q.includes('汇总') || q.includes('总览') || q.includes('待办')) {
         try {
           const res = await getDashboardSummary()
@@ -390,7 +404,7 @@ export default {
           return {
             intent: 'summary',
             contextData: {
-              customerId: activeCustomerId.value || undefined,
+              ...baseCtx,
               totalQuota: total,
               usedQuota: used,
               usageRate: rate,
@@ -407,14 +421,14 @@ export default {
             }
           }
         } catch (_) {
-          return { intent: 'summary', contextData: {}, card: null }
+          return { intent: 'summary', contextData: { ...baseCtx }, card: null }
         }
       }
 
       if (q.includes('预检结果') || q.includes('解释') || q.includes('卡点')) {
         const res = aiContext.lastPreflightResult
         if (!res) {
-          return { intent: 'preflight', contextData: {}, card: null }
+          return { intent: 'preflight', contextData: { ...baseCtx }, card: null }
         }
         const fillSug = (res.suggestions || []).find((s) => s.type === 'FILL_AMOUNT' && s.recommendedAmount)
         const primaryCard = {
@@ -434,7 +448,8 @@ export default {
         return {
           intent: 'preflight',
           contextData: {
-            customerId: res.customerId || activeCustomerId.value || undefined,
+            ...baseCtx,
+            customerId: res.customerId || baseCtx.customerId,
             verdict: res.verdict,
             passCount: res.passCount ?? 0,
             warnCount: res.warnCount ?? 0,
@@ -453,11 +468,24 @@ export default {
         }
       }
 
-      if (q.includes('规则') || q.includes('口径') || q.includes('锁')) {
+      if (isRuleQuestion(q)) {
         return {
           intent: 'rules',
           contextData: {
-            rulesReference: ['PRODUCT_SINGLE_RATIO', 'PRE_ALLOCATED', 'SHARED', 'PASS/WARN/BLOCK', 'quota_lock_id_{quotaId}']
+            ...baseCtx,
+            rulesReference: [
+              'PRODUCT_SINGLE_RATIO',
+              'PRE_ALLOCATED',
+              'SHARED',
+              'CP_HARD_BLOCK',
+              'HARD_BLOCK',
+              'SOFT_WARN',
+              'WHITELIST',
+              'STORY_VS_SIM',
+              'MAKER_CHECKER',
+              'PASS/WARN/BLOCK',
+              'quota_lock_id_{quotaId}'
+            ]
           },
           card: null
         }
@@ -466,7 +494,7 @@ export default {
       return {
         intent: 'general',
         contextData: {
-          customerId: activeCustomerId.value || undefined
+          ...baseCtx
         },
         card: null
       }
@@ -690,6 +718,8 @@ export default {
       onDraftApplied,
       messages,
       contextLabel,
+      currentCaliber,
+      quickRulePrompts,
       dynamicContextText,
       starterChips,
       close,
@@ -809,6 +839,28 @@ export default {
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+}
+
+.cp-caliber-tag {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.cp-caliber-tag.is-ledger {
+  color: var(--mitigation);
+  background: var(--mitigation-bg);
+  border-color: var(--border);
+}
+
+.cp-caliber-tag.is-sim {
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
 }
 
 .cp-head-actions {

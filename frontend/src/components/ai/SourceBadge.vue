@@ -83,8 +83,9 @@
 import { computed } from 'vue'
 
 const MODE_LABELS = {
-  llm: '实时模型',
-  rule: '确定性规则',
+  llm: 'AI 解读',
+  rule: '规则模板',
+  policy: '实时策略库',
   cache: '缓存结果',
   fallback: '降级兜底',
   unknown: '来源未知'
@@ -109,7 +110,7 @@ export default {
 
     const normalizedMode = computed(() => {
       const m = String(meta.value.mode || '').toLowerCase()
-      if (m === 'llm' || m === 'rule' || m === 'cache' || m === 'fallback') {
+      if (m === 'llm' || m === 'rule' || m === 'policy' || m === 'cache' || m === 'fallback') {
         return m
       }
       return 'unknown'
@@ -203,6 +204,15 @@ export default {
   border-color: var(--border, var(--ld-paper-300, #e5e8ee));
 }
 .ai-source-badge.is-rule .ai-source-dot {
+  background: var(--mitigation, #0f766e);
+}
+
+.ai-source-badge.is-policy {
+  background: var(--mitigation-bg, var(--track, #e9edf2));
+  color: var(--mitigation, var(--text, #0b1221));
+  border-color: var(--mitigation, var(--border, #e5e8ee));
+}
+.ai-source-badge.is-policy .ai-source-dot {
   background: var(--mitigation, #0f766e);
 }
 
