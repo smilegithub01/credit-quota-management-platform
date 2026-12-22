@@ -4,6 +4,7 @@ import com.bank.creditquota.dto.QuotaRequestDTO;
 import com.bank.creditquota.dto.QuotaResponseDTO;
 import com.bank.creditquota.entity.*;
 import com.bank.creditquota.service.UnifiedCreditService;
+import com.bank.creditquota.service.WarningCountService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,6 +17,8 @@ public class UnifiedCreditController {
 
     @Autowired
     private UnifiedCreditService unifiedCreditService;
+    @Autowired(required = false)
+    private WarningCountService warningCountService;
 
     // 客户管理接口
     @PostMapping("/customers")
@@ -497,6 +500,26 @@ public class UnifiedCreditController {
     @GetMapping("/risk-indexes")
     public ResponseEntity<List<RiskMonitoringIndex>> getAllRiskIndexes() {
         return ResponseEntity.ok(unifiedCreditService.getAllRiskMonitoringIndexes());
+    }
+
+    /** 单源预警汇总与预占超时聚合（与工作台、待办、AI facts 同源同数） */
+    @GetMapping("/risk-warnings/summary")
+    public ResponseEntity<java.util.Map<String, Object>> getRiskWarningsSummary(
+            @RequestParam(required = false) String customerId) {
+        if (warningCountService != null) {
+            return ResponseEntity.ok(warningCountService.summary(customerId));
+        }
+        List<RiskWarning> all = (customerId != null && !customerId.isBlank())
+                ? unifiedCreditService.getRiskWarningsByCustomer(customerId.trim())
+                : unifiedCreditService.getAllRiskWarnings();
+        long active = all != null ? all.stream().filter(WarningCountService::isActiveWarning).count() : 0L;
+        java.util.Map<String, Object> fallback = new java.util.LinkedHashMap<>();
+        fallback.put("caliberNote", WarningCountService.ACTIVE_CALIBER_NOTE);
+        fallback.put("total", all != null ? all.size() : 0L);
+        fallback.put("activeCount", active);
+        fallback.put("holdTimeoutCount", 0);
+        fallback.put("holdTimeoutAlerts", java.util.Collections.emptyList());
+        return ResponseEntity.ok(fallback);
     }
 
     @GetMapping("/risk-warnings")
