@@ -56,7 +56,7 @@ class FusionCreditCenterServiceTest {
     }
 
     @Test
-    void newCreditTrial_computesReadOnlyFormulaAndIsolatesSim() {
+    void newCreditTrial_computesReadOnlyFormulaOnSingleLedger() {
         CreditQuota story = new CreditQuota();
         story.setQuotaId(1L);
         story.setCustomerId("CUST001");
@@ -84,8 +84,8 @@ class FusionCreditCenterServiceTest {
 
         assertEquals(true, res.get("readOnly"));
         assertEquals(false, res.get("ledgerWritten"));
-        assertEquals("STORY", res.get("dataRealm"));
-        assertEquals(new BigDecimal("400.00"), res.get("availableNewCredit"));
+        assertEquals("SINGLE_LEDGER", res.get("dataRealm"));
+        assertEquals(new BigDecimal("800.00"), res.get("availableNewCredit"));
         assertEquals(true, res.get("pass"));
         assertEquals(BigDecimal.ZERO, res.get("shortfall"));
     }
