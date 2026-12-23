@@ -5,7 +5,7 @@ import com.bank.creditquota.dto.AiExplainRequestDTO;
 import com.bank.creditquota.dto.AiExplainResponseDTO;
 import com.bank.creditquota.dto.AiExplainResponseDTO.TokenUsageDTO;
 import com.bank.creditquota.dto.AiFactDTO;
-import com.bank.creditquota.service.AiNumberVerifier.VerificationResult;
+import com.bank.creditquota.service.AiFactVerifier.FactVerificationResult;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -38,7 +38,10 @@ public class AiExplainService {
 
     public static final String SOURCE_LLM = "llm";
     public static final String SOURCE_TEMPLATE = "template";
-    public static final String DEGRADE_NUMBER_MISMATCH = "NUMBER_MISMATCH";
+    public static final String DEGRADE_NUMBER_MISMATCH = AiFactVerifier.REASON_NUMBER_MISMATCH;
+    public static final String DEGRADE_UNKNOWN_ENTITY = AiFactVerifier.REASON_UNKNOWN_ENTITY;
+    public static final String DEGRADE_ALERT_TYPE_MISMATCH = AiFactVerifier.REASON_ALERT_TYPE_MISMATCH;
+    public static final String BADGE_FACT_DEGRADED = AiFactVerifier.BADGE_FACT_DEGRADED;
     public static final long MIN_RETRY_BUDGET_MS = 5000L;
     public static final int MAX_UNVERIFIED_TOKENS = 10;
 
@@ -48,6 +51,9 @@ public class AiExplainService {
                     + "金额必须原样照抄 facts 或给定数据中的 displayValue（含 ¥ 与千分位），单位为元，"
                     + "严禁自行换算为万元/亿元，严禁四舍五入、截断或改写任何数字；"
                     + "百分比、户数、条数同样必须原样照抄 displayValue。"
+                    + "客户编号/集团编号/演练编号必须来自 facts 或给定数据白名单，严禁编造不存在的编号；"
+                    + "预警类型分布必须原样引用事实包，严禁把未出现的分类改写或说成「逾期」等其他分类；"
+                    + "保证金与敞口口径必须唯一使用给定 availableExposure 与 名义 - 低风险缓释 = 敞口，严禁输出第二套或旧口径数字。"
                     + "请使用简洁专业的中文直接作答，不要输出思维过程。";
 
     private static final String TRUNCATION_SUFFIX = "…（内容过长已安全截断）";
@@ -59,6 +65,7 @@ public class AiExplainService {
     private final HttpClient httpClient;
     private final UqmsRuleKnowledgeService ruleKnowledgeService;
     private final AiNumberVerifier numberVerifier;
+    private final AiFactVerifier factVerifier;
     private final LongSupplier clockMs;
 
     public AiExplainService(LlmProperties properties,
@@ -106,6 +113,7 @@ public class AiExplainService {
                 .build();
         this.ruleKnowledgeService = ruleKnowledgeService;
         this.numberVerifier = numberVerifier != null ? numberVerifier : new AiNumberVerifier();
+        this.factVerifier = new AiFactVerifier(this.numberVerifier);
         this.clockMs = clockMs != null ? clockMs : System::currentTimeMillis;
     }
 
@@ -146,52 +154,55 @@ public class AiExplainService {
             boolean truncated = firstParsed.truncated;
 
             List<AiFactDTO> verificationFacts = AiDraftReviewService.extractNumericFacts(request.getContextData(), "ctx");
-            VerificationResult verification = numberVerifier.verify(finalText, verificationFacts);
-            if (AiDraftReviewService.hasVerificationIssue(verification)) {
-                List<String> firstBlockedTokens = AiDraftReviewService.collectBlockedTokens(verification);
+            FactVerificationResult verification = factVerifier.verify(finalText, verificationFacts, request.getContextData());
+            if (verification.hasIssue()) {
+                String firstReason = verification.primaryReason();
+                List<String> firstBlockedTokens = verification.allBlockedTokens();
                 long remainingMs = deadlineMs - clockMs.getAsLong();
                 if (remainingMs < MIN_RETRY_BUDGET_MS) {
-                    log.warn("ai_explain number_mismatch_retry_skipped intent={} remainingMs={} minBudgetMs={} unverifiedTokens={} invalidRefs={}",
-                            intent, remainingMs, MIN_RETRY_BUDGET_MS, verification.unverifiedNumbers(), verification.invalidRefs());
-                    return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs, firstBlockedTokens);
+                    log.warn("ai_explain fact_gate_retry_skipped intent={} reason={} remainingMs={} minBudgetMs={} blocked={}",
+                            intent, firstReason, remainingMs, MIN_RETRY_BUDGET_MS, firstBlockedTokens);
+                    return fallback(userId, request, intent, firstReason, startMs, firstBlockedTokens);
                 }
-                log.warn("ai_explain number_mismatch_first_attempt intent={} remainingMs={} unverifiedTokens={} invalidRefs={}",
-                        intent, remainingMs, verification.unverifiedNumbers(), verification.invalidRefs());
-                String correctionPrompt = buildExplainCorrectionPrompt(firstBlockedTokens);
+                log.warn("ai_explain fact_gate_first_attempt intent={} reason={} remainingMs={} blocked={}",
+                        intent, firstReason, remainingMs, firstBlockedTokens);
+                String correctionPrompt = buildExplainCorrectionPrompt(firstBlockedTokens, firstReason);
                 try {
                     HttpResponse<String> retryResponse = sendExplainCompletion(endpoint, apiKey, request, intent, deadlineMs, correctionPrompt);
                     int retryStatus = retryResponse.statusCode();
                     if (retryStatus < 200 || retryStatus >= 300) {
-                        log.warn("ai_explain number_mismatch_retry_http_error intent={} status={} unverifiedTokens={}",
-                                intent, retryStatus, firstBlockedTokens);
-                        return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs, firstBlockedTokens);
+                        log.warn("ai_explain fact_gate_retry_http_error intent={} reason={} status={} blocked={}",
+                                intent, firstReason, retryStatus, firstBlockedTokens);
+                        return fallback(userId, request, intent, firstReason, startMs, firstBlockedTokens);
                     }
                     ParsedExplain retryParsed = parseExplainResponse(retryResponse.body());
                     if (retryParsed.errorReason != null) {
-                        log.warn("ai_explain number_mismatch_retry_empty intent={} reason={} unverifiedTokens={}",
-                                intent, retryParsed.errorReason, firstBlockedTokens);
-                        return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs, firstBlockedTokens);
+                        log.warn("ai_explain fact_gate_retry_empty intent={} reason={} parseError={} blocked={}",
+                                intent, firstReason, retryParsed.errorReason, firstBlockedTokens);
+                        return fallback(userId, request, intent, firstReason, startMs, firstBlockedTokens);
                     }
-                    VerificationResult retryVerification = numberVerifier.verify(retryParsed.finalText, verificationFacts);
-                    if (AiDraftReviewService.hasVerificationIssue(retryVerification)) {
-                        List<String> retryBlockedTokens = AiDraftReviewService.collectBlockedTokens(retryVerification);
-                        log.warn("ai_explain number_mismatch_after_retry intent={} unverifiedTokens={} invalidRefs={}",
-                                intent, retryVerification.unverifiedNumbers(), retryVerification.invalidRefs());
-                        return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs, retryBlockedTokens);
+                    FactVerificationResult retryVerification = factVerifier.verify(
+                            retryParsed.finalText, verificationFacts, request.getContextData());
+                    if (retryVerification.hasIssue()) {
+                        String retryReason = retryVerification.primaryReason();
+                        List<String> retryBlockedTokens = retryVerification.allBlockedTokens();
+                        log.warn("ai_explain fact_gate_after_retry intent={} reason={} blocked={}",
+                                intent, retryReason, retryBlockedTokens);
+                        return fallback(userId, request, intent, retryReason, startMs, retryBlockedTokens);
                     }
                     finalText = retryParsed.finalText;
                     usage = retryParsed.usage;
                     truncated = retryParsed.truncated;
-                    log.info("ai_explain number_mismatch_retry_recovered intent={}", intent);
+                    log.info("ai_explain fact_gate_retry_recovered intent={} firstReason={}", intent, firstReason);
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
-                    log.warn("ai_explain number_mismatch_retry_interrupted intent={} unverifiedTokens={}",
-                            intent, firstBlockedTokens);
-                    return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs, firstBlockedTokens);
+                    log.warn("ai_explain fact_gate_retry_interrupted intent={} reason={} blocked={}",
+                            intent, firstReason, firstBlockedTokens);
+                    return fallback(userId, request, intent, firstReason, startMs, firstBlockedTokens);
                 } catch (Exception retryEx) {
-                    log.warn("ai_explain number_mismatch_retry_failed intent={} type={} unverifiedTokens={}",
-                            intent, retryEx.getClass().getSimpleName(), firstBlockedTokens);
-                    return fallback(userId, request, intent, DEGRADE_NUMBER_MISMATCH, startMs, firstBlockedTokens);
+                    log.warn("ai_explain fact_gate_retry_failed intent={} reason={} type={} blocked={}",
+                            intent, firstReason, retryEx.getClass().getSimpleName(), firstBlockedTokens);
+                    return fallback(userId, request, intent, firstReason, startMs, firstBlockedTokens);
                 }
             }
             long latencyMs = clockMs.getAsLong() - startMs;
@@ -264,10 +275,11 @@ public class AiExplainService {
         return ParsedExplain.ok(truncateSafely(rawContent.trim(), overTokenLimit), usage, truncated);
     }
 
-    private String buildExplainCorrectionPrompt(List<String> blockedTokens) {
-        return "【纠正指令】上一版回答中以下数字与给定数据对不上、不得再出现："
+    private String buildExplainCorrectionPrompt(List<String> blockedTokens, String reason) {
+        return "【纠正指令】上一版回答触发事实硬闸门（" + reason + "），以下内容与事实包不符、严禁再出现："
                 + String.join("、", blockedTokens)
-                + "。金额只能原样照抄给定数据中的 displayValue（单位为元、含 ¥ 与千分位），严禁换算万元/亿元，严禁四舍五入、截断或改写任何数字。请简洁直接重新作答。";
+                + "。客户/集团编号必须来自给定数据白名单，预警类型必须原样照抄事实包分布，保证金/敞口仅可使用给定 availableExposure 与 名义 - 低风险缓释 = 敞口，"
+                + "金额只能原样照抄给定数据中的 displayValue（单位为元、含 ¥ 与千分位），严禁换算万元/亿元。请简洁直接重新作答。";
     }
 
     private record ParsedExplain(String finalText, TokenUsageDTO usage, boolean truncated, String errorReason) {
@@ -350,23 +362,36 @@ public class AiExplainService {
 
         logSafeMetrics(SOURCE_TEMPLATE, intent, reason, latencyMs, null, false);
 
+        boolean isFactGate = isFactGateReason(reason);
         AiExplainResponseDTO.AiExplainResponseDTOBuilder builder = AiExplainResponseDTO.builder()
                 .explanation(templateText)
                 .source(SOURCE_TEMPLATE)
                 .fallbackReason(reason)
+                .reason(reason)
+                .badge(isFactGate ? BADGE_FACT_DEGRADED : null)
                 .sideEffect(false)
                 .truncated(false)
                 .remainingDailyQuota(remaining)
                 .suggestedAction(resolveSuggestedAction(intent, request.getContextData()))
                 .intentSlots(buildIntentSlots(intent, request.getRoleView()))
                 .latencyMs(latencyMs);
-        if (DEGRADE_NUMBER_MISMATCH.equals(reason) && unverifiedNumbers != null && !unverifiedNumbers.isEmpty()) {
+        if (isFactGate && unverifiedNumbers != null && !unverifiedNumbers.isEmpty()) {
             builder.unverifiedNumbers(unverifiedNumbers);
         }
         return builder.build();
     }
 
+    static boolean isFactGateReason(String reason) {
+        return DEGRADE_NUMBER_MISMATCH.equals(reason)
+                || DEGRADE_UNKNOWN_ENTITY.equals(reason)
+                || DEGRADE_ALERT_TYPE_MISMATCH.equals(reason);
+    }
+
     String buildTemplateExplanation(AiExplainRequestDTO request, String intent) {
+        return buildTemplateExplanation(request, intent, List.of());
+    }
+
+    String buildTemplateExplanation(AiExplainRequestDTO request, String intent, List<AiFactDTO> facts) {
         Map<String, Object> ctx = request.getContextData();
         if ((ctx == null || ctx.isEmpty()) && ruleKnowledgeService != null
                 && ("rules".equals(intent) || ruleKnowledgeService.isRuleQuestion(request.getQuestion()))) {
@@ -418,6 +443,7 @@ public class AiExplainService {
                     sb.append("提示规则：").append(String.join("、", warnCodes)).append("。");
                 }
             }
+            appendAuthoritativeExposureClause(sb, ctx, facts);
             return sb.toString();
         }
 
@@ -431,12 +457,18 @@ public class AiExplainService {
             Object customerCount = ctx.getOrDefault("customerCount", "未查询");
             Object pendingApprovals = ctx.getOrDefault("pendingApprovals", "未查询");
             Object unhandledWarnings = ctx.getOrDefault("unhandledWarnings", "未查询");
-            return "基于给定工作台汇总数据：授信总额 " + totalQuota
+            StringBuilder sb = new StringBuilder("基于给定工作台汇总数据：授信总额 " + totalQuota
                     + "，已用 " + usedQuota
                     + "，整体使用率 " + usageRate
                     + "，客户总数 " + customerCount
                     + "，待审批 " + pendingApprovals
-                    + " 笔，未处理预警 " + unhandledWarnings + " 条。";
+                    + " 笔，未处理预警 " + unhandledWarnings + " 条。");
+            Map<String, Long> dist = AiFactVerifier.extractAlertTypeDistribution(facts, ctx);
+            if (!dist.isEmpty()) {
+                sb.append("预警类型分布（事实包直引）：").append(AiFactVerifier.formatAlertDistribution(dist)).append("。");
+            }
+            appendAuthoritativeExposureClause(sb, ctx, facts);
+            return sb.toString();
         }
 
         if ("rules".equals(intent)) {
@@ -447,7 +479,60 @@ public class AiExplainService {
                     + "4. 并发锁：正式交易按额度维度锁 quota_lock_id_{quotaId} 升序加锁，异常强制回滚。";
         }
 
-        return "已按只读规则模板响应：当前未查询到可直接引用的业务明细数据，请先选择预检结果或全行态势汇总后再发起解读。";
+        Map<String, Long> dist = AiFactVerifier.extractAlertTypeDistribution(facts, ctx);
+        if (!dist.isEmpty()) {
+            StringBuilder sb = new StringBuilder("已按确定性事实模板响应（sideEffect=false）：");
+            sb.append("预警类型分布（事实包直引）：").append(AiFactVerifier.formatAlertDistribution(dist)).append("。");
+            appendAuthoritativeExposureClause(sb, ctx, facts);
+            return sb.toString();
+        }
+        StringBuilder fallbackSb = new StringBuilder("已按只读规则模板响应：当前未查询到可直接引用的业务明细数据，请先选择预检结果或全行态势汇总后再发起解读。");
+        appendAuthoritativeExposureClause(fallbackSb, ctx, facts);
+        return fallbackSb.toString();
+    }
+
+    private void appendAuthoritativeExposureClause(StringBuilder sb, Map<String, Object> ctx, List<AiFactDTO> facts) {
+        Object avail = firstNonNull(ctx, "availableExposure");
+        Object nominal = firstNonNull(ctx, "nominalAmount", "nominalOccupied", "cnyNominalAmt");
+        Object mitigant = firstNonNull(ctx, "mitigantDeducted", "lowRiskMitigant", "cnyMitigantAmt");
+        Object exposure = firstNonNull(ctx, "exposureOccupied", "exposureAmount", "cnyExposureAmt");
+
+        if (avail == null && facts != null) {
+            for (AiFactDTO f : facts) {
+                if (f != null && "available_exposure".equals(f.getId())) {
+                    avail = f.getDisplayValue();
+                } else if (f != null && "nominal_occupied".equals(f.getId()) && nominal == null) {
+                    nominal = f.getDisplayValue();
+                } else if (f != null && "mitigant_deducted".equals(f.getId()) && mitigant == null) {
+                    mitigant = f.getDisplayValue();
+                } else if (f != null && "exposure_occupied".equals(f.getId()) && exposure == null) {
+                    exposure = f.getDisplayValue();
+                }
+            }
+        }
+        if (avail != null) {
+            sb.append("权威可用敞口（availableExposure）：").append(avail).append("。");
+        }
+        if (nominal != null && mitigant != null && exposure != null) {
+            sb.append("保证金与敞口口径：名义 ").append(nominal)
+                    .append(" − 低风险缓释 ").append(mitigant)
+                    .append(" = 敞口 ").append(exposure).append("。");
+        } else if (exposure != null) {
+            sb.append("权威敞口（名义 − 低风险缓释）：").append(exposure).append("。");
+        }
+    }
+
+    private Object firstNonNull(Map<String, Object> ctx, String... keys) {
+        if (ctx == null || ctx.isEmpty()) {
+            return null;
+        }
+        for (String key : keys) {
+            Object val = ctx.get(key);
+            if (val != null) {
+                return val;
+            }
+        }
+        return null;
     }
 
     private String truncateSafely(String text, boolean overTokenLimit) {

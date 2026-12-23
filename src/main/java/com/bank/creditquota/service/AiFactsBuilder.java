@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -95,6 +96,7 @@ public class AiFactsBuilder {
         long warningCount;
         String sourceLabel;
         List<CreditQuota> customerQuotas = List.of();
+        List<RiskWarning> activeWarnings = List.of();
 
         if (customerId != null && !customerId.isBlank()) {
             String cid = customerId.trim();
@@ -109,9 +111,10 @@ public class AiFactsBuilder {
             usageRatePct = b.utilizationRate();
             customerCount = customerInfoMapper.selectById(cid) != null ? 1L : 0L;
             List<RiskWarning> warnings = riskWarningMapper.selectByCustomerId(cid);
-            warningCount = warnings.stream()
+            activeWarnings = (warnings != null ? warnings : List.<RiskWarning>of()).stream()
                     .filter(WarningCountService::isActiveWarning)
-                    .count();
+                    .toList();
+            warningCount = activeWarnings.size();
             sourceLabel = "credit_quota & risk_warning (customerId=" + cid + ")";
         } else {
             Map<String, Object> summary = dashboardService.summary();
@@ -128,6 +131,14 @@ public class AiFactsBuilder {
                     : QuotaBalanceCalculator.utilizationRate(usedQuota, totalQuota);
             customerCount = toLong(summary.get("customerCount"));
             warningCount = toLong(summary.get("unhandledWarnings"));
+            if (riskWarningMapper != null) {
+                List<RiskWarning> allWarnings = riskWarningMapper.selectAll();
+                if (allWarnings != null) {
+                    activeWarnings = allWarnings.stream()
+                            .filter(WarningCountService::isActiveWarning)
+                            .toList();
+                }
+            }
             sourceLabel = "/api/v1/dashboard/summary";
         }
 
@@ -341,7 +352,57 @@ public class AiFactsBuilder {
             }
         }
 
+        // Batch 5 PR-2：注入真实存量预警类型分布（禁止模型改写或编造未出现的分类）
+        appendWarningTypeDistributionFacts(facts, activeWarnings, sourceLabel, warningDrill);
+
         return facts;
+    }
+
+    private void appendWarningTypeDistributionFacts(List<AiFactDTO> facts,
+                                                    List<RiskWarning> activeWarnings,
+                                                    String sourceLabel,
+                                                    String warningDrill) {
+        if (activeWarnings == null || activeWarnings.isEmpty()) {
+            return;
+        }
+        Map<String, Long> dist = new LinkedHashMap<>();
+        for (RiskWarning w : activeWarnings) {
+            if (w == null || w.getWarningType() == null || w.getWarningType().isBlank()) {
+                continue;
+            }
+            String category = AiFactVerifier.normalizeAlertCategory(w.getWarningType());
+            dist.merge(category, 1L, Long::sum);
+        }
+        if (dist.isEmpty()) {
+            return;
+        }
+        long totalCategorized = dist.values().stream().mapToLong(Long::longValue).sum();
+        String distText = AiFactVerifier.formatAlertDistribution(dist);
+        facts.add(AiFactDTO.builder()
+                .id(AiFactVerifier.WARNING_TYPE_DIST_FACT_ID)
+                .label("存量预警类型分布")
+                .displayValue(distText)
+                .rawValue(BigDecimal.valueOf(totalCategorized))
+                .unit("条")
+                .formula("GROUP BY warning_type WHERE warning_status IN ('UNHANDLED','HANDLING')")
+                .source(sourceLabel)
+                .drillPath(warningDrill)
+                .build());
+        for (Map.Entry<String, Long> entry : dist.entrySet()) {
+            String code = entry.getKey();
+            long count = entry.getValue();
+            String label = AiFactVerifier.alertCategoryLabel(code);
+            facts.add(AiFactDTO.builder()
+                    .id(AiFactVerifier.WARNING_TYPE_FACT_PREFIX + code)
+                    .label(label + "预警")
+                    .displayValue(count + " 条")
+                    .rawValue(BigDecimal.valueOf(count))
+                    .unit("条")
+                    .formula("COUNT(warning_type=" + code + ")")
+                    .source(sourceLabel)
+                    .drillPath(warningDrill)
+                    .build());
+        }
     }
 
     private BigDecimal sumField(List<CreditQuota> quotas, java.util.function.Function<CreditQuota, BigDecimal> getter) {
