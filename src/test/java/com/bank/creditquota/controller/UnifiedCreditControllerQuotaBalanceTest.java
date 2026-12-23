@@ -40,6 +40,7 @@ class UnifiedCreditControllerQuotaBalanceTest {
         q.setUsedQuota(new BigDecimal(used));
         q.setFrozenQuota(new BigDecimal(frozen));
         q.setAvailableQuota(new BigDecimal(rawAvailable)); // 模拟 DB 原始未扣冻结列
+        q.setAvailableExposure(new BigDecimal(rawAvailable)); // 模拟 DB 原始陈旧 available_exposure 列
         q.setQuotaStatus(status);
         q.setExpireDate(LocalDate.now().plusDays(90).atStartOfDay());
         return q;
@@ -61,11 +62,13 @@ class UnifiedCreditControllerQuotaBalanceTest {
 
         CreditQuota r3 = body.getList().get(0);
         assertEquals(0, r3.getAvailableQuota().compareTo(new BigDecimal("21000000.00")));
+        assertEquals(0, r3.getAvailableExposure().compareTo(new BigDecimal("21000000.00")));
         assertEquals(0, r3.getTotalQuota().compareTo(
                 r3.getExposureOccupied().add(r3.getFrozenQuota()).add(r3.getAvailableQuota())));
 
         CreditQuota r6 = body.getList().get(1);
         assertEquals(0, r6.getAvailableQuota().compareTo(new BigDecimal("34730000.00")));
+        assertEquals(0, r6.getAvailableExposure().compareTo(new BigDecimal("34730000.00")));
         assertEquals(0, r6.getTotalQuota().compareTo(
                 r6.getExposureOccupied().add(r6.getFrozenQuota()).add(r6.getAvailableQuota())));
     }
@@ -82,6 +85,7 @@ class UnifiedCreditControllerQuotaBalanceTest {
         assertNotNull(detail);
         assertEquals(0, detail.getExposureOccupied().compareTo(new BigDecimal("29000000.00")));
         assertEquals(0, detail.getAvailableQuota().compareTo(new BigDecimal("21000000.00")));
+        assertEquals(0, detail.getAvailableExposure().compareTo(new BigDecimal("21000000.00")));
 
         // 冻结状态额度：可用强制为 0
         CreditQuota frozenRow = rawQuota(10L, "CUST0010", "10000000.00", "2000000.00", "0.00", "8000000.00", "FROZEN");
@@ -90,6 +94,7 @@ class UnifiedCreditControllerQuotaBalanceTest {
         CreditQuota frozenDetail = controller.getCreditQuota(10L).getBody();
         assertNotNull(frozenDetail);
         assertEquals(0, frozenDetail.getAvailableQuota().compareTo(BigDecimal.ZERO));
+        assertEquals(0, frozenDetail.getAvailableExposure().compareTo(BigDecimal.ZERO));
     }
 
     @Test
@@ -102,5 +107,6 @@ class UnifiedCreditControllerQuotaBalanceTest {
         List<CreditQuota> list = (List<CreditQuota>) resp.getBody();
         assertNotNull(list);
         assertEquals(0, list.get(0).getAvailableQuota().compareTo(new BigDecimal("21000000.00")));
+        assertEquals(0, list.get(0).getAvailableExposure().compareTo(new BigDecimal("21000000.00")));
     }
 }
