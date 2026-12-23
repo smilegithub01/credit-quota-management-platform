@@ -30,6 +30,8 @@ public final class PreflightLayerEvaluator {
     public static final String STATUS_PASS = "PASS";
     public static final String STATUS_WARN = "WARN";
     public static final String STATUS_BLOCK = "BLOCK";
+    public static final String STATUS_NOT_APPLICABLE = "NOT_APPLICABLE";
+    public static final String NOTE_NOT_APPLICABLE = "无挂接数据（不适用）";
 
     private PreflightLayerEvaluator() {
     }
@@ -69,18 +71,26 @@ public final class PreflightLayerEvaluator {
         if (ctx.productQuota() != null) {
             results.add(evaluateProductLayer(ctx.productQuota(), requested,
                     ctx.interchangeable(), ctx.siblingQuotas(), effectiveToday));
+        } else {
+            results.add(notApplicableLayer(LAYER_PRODUCT, "品种分项"));
         }
         if (ctx.approvalQuota() != null) {
             results.add(evaluateSingleQuotaLayer(LAYER_APPROVAL, "批复",
                     ctx.approvalQuota(), requested, effectiveToday));
+        } else {
+            results.add(notApplicableLayer(LAYER_APPROVAL, "批复"));
         }
         if (ctx.singleQuota() != null) {
             results.add(evaluateSingleQuotaLayer(LAYER_SINGLE, "单一",
                     ctx.singleQuota(), requested, effectiveToday));
+        } else {
+            results.add(notApplicableLayer(LAYER_SINGLE, "单一"));
         }
         if (ctx.groupQuota() != null) {
             results.add(evaluateSingleQuotaLayer(LAYER_GROUP, "集团",
                     ctx.groupQuota(), requested, effectiveToday));
+        } else {
+            results.add(notApplicableLayer(LAYER_GROUP, "集团"));
         }
 
         String blockedCode = null;
@@ -210,6 +220,16 @@ public final class PreflightLayerEvaluator {
             out.add(c);
         }
         return out;
+    }
+
+    private static PreflightLayerResultDTO notApplicableLayer(String layerCode, String layerName) {
+        PreflightLayerResultDTO dto = new PreflightLayerResultDTO();
+        dto.setLayerCode(layerCode);
+        dto.setLayerName(layerName);
+        dto.setStatus(STATUS_NOT_APPLICABLE);
+        dto.setNote(NOTE_NOT_APPLICABLE);
+        // 金额字段（limit/occupied/frozenOccupied/available/requestedExposure/projectedRemaining/shortfall）严格保持 null
+        return dto;
     }
 
     private static String normalizeRevolvingType(String raw) {

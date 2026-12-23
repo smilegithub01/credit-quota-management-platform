@@ -230,4 +230,36 @@ class Batch2PreflightAndWarningTest {
         AiFactDTO warnFact = facts.stream().filter(f -> "warning_count".equals(f.getId())).findFirst().orElseThrow();
         assertEquals(0, warnFact.getRawValue().compareTo(BigDecimal.valueOf(2L)));
     }
+
+    @Test
+    void missingLayers_alwaysEmitFourRowsWithNotApplicableAndNullAmounts() {
+        CreditQuota prod = quota(3L, "CUST0002", "PRODUCT", "30000000.00", "8000000.00", "0.00", "1000000.00", "ACTIVE", "REVOLVING");
+        PreflightLayerEvaluator.EvaluationSummary summary = PreflightLayerEvaluator.evaluate(
+                new PreflightLayerEvaluator.EvaluationContext(
+                        prod, null, null, null, new BigDecimal("5000000.00"), false, List.of(), TODAY));
+
+        assertTrue(summary.allPassed());
+        assertNull(summary.blockedLayerCode());
+        assertEquals(4, summary.layers().size());
+        assertEquals("PRODUCT", summary.layers().get(0).getLayerCode());
+        assertEquals("PASS", summary.layers().get(0).getStatus());
+        assertEquals(0, summary.layers().get(0).getAvailable().compareTo(new BigDecimal("21000000.00")));
+
+        String[] expectedCodes = {"APPROVAL", "SINGLE", "GROUP"};
+        String[] expectedNames = {"批复", "单一", "集团"};
+        for (int i = 0; i < 3; i++) {
+            PreflightLayerResultDTO row = summary.layers().get(i + 1);
+            assertEquals(expectedCodes[i], row.getLayerCode());
+            assertEquals(expectedNames[i], row.getLayerName());
+            assertEquals(PreflightLayerEvaluator.STATUS_NOT_APPLICABLE, row.getStatus());
+            assertEquals(PreflightLayerEvaluator.NOTE_NOT_APPLICABLE, row.getNote());
+            assertNull(row.getLimit());
+            assertNull(row.getOccupied());
+            assertNull(row.getFrozenOccupied());
+            assertNull(row.getAvailable());
+            assertNull(row.getRequestedExposure());
+            assertNull(row.getProjectedRemaining());
+            assertNull(row.getShortfall());
+        }
+    }
 }

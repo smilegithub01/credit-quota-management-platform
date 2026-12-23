@@ -315,6 +315,7 @@ public class UnifiedCreditController {
         quota.setExposureOccupied(bal.exposureOccupied());
         quota.setFrozenQuota(bal.frozenOccupied());
         quota.setAvailableQuota(bal.available());
+        quota.setAvailableExposure(bal.available());
         return quota;
     }
 
