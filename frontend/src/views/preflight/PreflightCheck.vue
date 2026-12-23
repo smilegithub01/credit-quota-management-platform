@@ -37,6 +37,7 @@
         :margin-metrics="marginMetrics"
         :primary-bottleneck-rule="primaryBottleneckRule"
         :bottleneck-count="bottleneckCount"
+        :loading="loading"
         @view-panorama="$router.push('/query')"
         @export-html="exportPrintableHtml"
         @export-csv="exportReport"
@@ -344,6 +345,7 @@ export default {
     }
 
     const runCheck = async () => {
+      if (loading.value) return
       if (!form.customerId && !form.quotaId) {
         ElMessage.warning('请先选择客户编号或输入额度ID')
         return
@@ -392,6 +394,7 @@ export default {
     }
 
     const applySelectCandidate = async (candidate) => {
+      if (loading.value) return
       if (!candidate || candidate.quotaId === undefined || candidate.quotaId === null) return
       form.quotaId = Number(candidate.quotaId)
       if (candidate.productType) {
@@ -607,9 +610,9 @@ export default {
   align-items: start;
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 1366px) {
   .workbench-grid {
-    grid-template-columns: 272px minmax(0, 1fr);
+    grid-template-columns: minmax(240px, 264px) minmax(0, 1fr);
   }
   .workbench-grid > :last-child {
     grid-column: 1 / -1;

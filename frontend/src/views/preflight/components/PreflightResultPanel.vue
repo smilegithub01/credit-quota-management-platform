@@ -150,7 +150,7 @@
           </div>
         </div>
         <div class="table-scroll">
-          <table class="recon-table">
+          <table class="recon-table recon-table--candidates">
             <thead>
               <tr>
                 <th>额度编号</th>
@@ -164,20 +164,27 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="cand in candidates" :key="cand.quotaId" class="row--pass candidate-row" @click="$emit('select-candidate', cand)">
-                <td class="mono-code cell-strong">#{{ cand.quotaId }}</td>
-                <td>{{ cand.productType || '—' }}</td>
-                <td class="cell-muted">{{ levelLabel(cand.quotaLevel) }}</td>
-                <td class="tabular">{{ formatMaybeMoney(cand.limit) }}</td>
-                <td class="tabular cell-strong">{{ formatMaybeMoney(cand.available) }}</td>
-                <td>
+              <tr v-for="cand in candidates" :key="cand.quotaId" class="row--pass candidate-row" @click="onSelectCandidate(cand)">
+                <td class="mono-code cell-strong nowrap-cell">#{{ cand.quotaId }}</td>
+                <td class="nowrap-cell">{{ cand.productType || '—' }}</td>
+                <td class="cell-muted nowrap-cell">{{ levelLabel(cand.quotaLevel) }}</td>
+                <td class="tabular nowrap-cell">{{ formatMaybeMoney(cand.limit) }}</td>
+                <td class="tabular cell-strong nowrap-cell">{{ formatMaybeMoney(cand.available) }}</td>
+                <td class="nowrap-cell">
                   <span class="status-pill" :class="cand.quotaStatus === 'ACTIVE' ? 'pill--pass' : 'pill--warn'">
                     {{ quotaStatusLabel(cand.quotaStatus) }}
                   </span>
                 </td>
-                <td>{{ revolvingTypeLabel(cand.revolvingType) }}</td>
+                <td class="nowrap-cell">{{ revolvingTypeLabel(cand.revolvingType) }}</td>
                 <td class="col-status">
-                  <button type="button" class="link-btn" @click.stop="$emit('select-candidate', cand)">选用并重检</button>
+                  <button
+                    type="button"
+                    class="link-btn"
+                    :disabled="loading"
+                    @click.stop="onSelectCandidate(cand)"
+                  >
+                    选用并重检
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -197,7 +204,7 @@
           </div>
         </div>
         <div class="table-scroll">
-          <table class="recon-table">
+          <table class="recon-table recon-table--layers">
             <thead>
               <tr>
                 <th>层级</th>
@@ -234,12 +241,12 @@
                   </div>
                   <div v-if="layer.note" class="rule-msg">{{ layer.note }}</div>
                 </td>
-                <td class="tabular">{{ formatMaybeMoney(layer.limit) }}</td>
-                <td class="tabular">{{ formatMaybeMoney(layer.occupied) }}</td>
-                <td class="tabular">{{ formatMaybeMoney(layer.frozenOccupied) }}</td>
-                <td class="tabular cell-strong">{{ formatMaybeMoney(layer.available) }}</td>
-                <td class="tabular">{{ formatMaybeMoney(layer.requestedExposure) }}</td>
-                <td class="tabular cell-proj">{{ formatMaybeMoney(layer.projectedRemaining) }}</td>
+                <td class="tabular nowrap-cell">{{ formatMaybeMoney(layer.limit) }}</td>
+                <td class="tabular nowrap-cell">{{ formatMaybeMoney(layer.occupied) }}</td>
+                <td class="tabular nowrap-cell">{{ formatMaybeMoney(layer.frozenOccupied) }}</td>
+                <td class="tabular cell-strong nowrap-cell">{{ formatMaybeMoney(layer.available) }}</td>
+                <td class="tabular nowrap-cell">{{ formatMaybeMoney(layer.requestedExposure) }}</td>
+                <td class="tabular cell-proj nowrap-cell">{{ formatMaybeMoney(layer.projectedRemaining) }}</td>
                 <td class="col-status">
                   <span class="status-pill" :class="layerPillClass(layer)">
                     <span class="dot"></span>
@@ -268,7 +275,7 @@
         </div>
 
         <div class="table-scroll">
-          <table class="recon-table">
+          <table class="recon-table recon-table--rules">
             <thead>
               <tr>
                 <th class="col-rule">规则项</th>
@@ -341,10 +348,15 @@ export default {
     ghostBarData: { type: Object, default: null },
     marginMetrics: { type: Object, default: () => ({ visible: false }) },
     primaryBottleneckRule: { type: Object, default: null },
-    bottleneckCount: { type: Number, default: 0 }
+    bottleneckCount: { type: Number, default: 0 },
+    loading: { type: Boolean, default: false }
   },
   emits: ['view-panorama', 'export-html', 'export-csv', 'export-json', 'supplement-margin', 'select-candidate'],
-  setup(props) {
+  setup(props, { emit }) {
+    const onSelectCandidate = (cand) => {
+      if (props.loading) return
+      emit('select-candidate', cand)
+    }
     const layerResults = computed(() => (
       props.result && Array.isArray(props.result.layerResults) ? props.result.layerResults : []
     ))
@@ -383,6 +395,7 @@ export default {
       layerRowClass,
       layerPillClass,
       layerStatusText,
+      onSelectCandidate,
       formatMoney,
       formatCompactRmb,
       statusLabel,
@@ -764,13 +777,20 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 
-.table-scroll { overflow-x: auto; }
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
 .recon-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 12.5px;
   table-layout: auto;
 }
+.recon-table--candidates { min-width: 680px; }
+.recon-table--layers { min-width: 720px; }
+.recon-table--rules { min-width: 640px; }
+.nowrap-cell { white-space: nowrap; }
 
 .recon-table th {
   text-align: left;
