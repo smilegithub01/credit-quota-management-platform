@@ -10,7 +10,10 @@
         <p class="pf-subtitle">双层限额（客户限额 + 授信额度）· 预占 / 审批预留 / 可新增授信试算（只试算不落授信）</p>
       </div>
       <div class="pf-header-right">
-        <el-button size="small" type="primary" plain @click="simulatorOpen = true">沙箱推演</el-button>
+        <span style="display:inline-flex;align-items:center;gap:6px">
+          <el-button size="small" type="primary" plain @click="simulatorOpen = true">沙箱推演</el-button>
+          <DemoOnlyBadge label="仅用于演示" title="沙箱推演仅做模拟测算，不落真实账本" />
+        </span>
         <span class="pf-meta-pill">只读校验 · 不锁库</span>
       </div>
     </header>
@@ -38,6 +41,7 @@
         :primary-bottleneck-rule="primaryBottleneckRule"
         :bottleneck-count="bottleneckCount"
         :loading="loading"
+        :consistency-warnings="availableMismatchWarnings"
         @view-panorama="$router.push('/query')"
         @export-html="exportPrintableHtml"
         @export-csv="exportReport"
@@ -245,7 +249,7 @@ export default {
       const node = trace.find(n => n.targetNode) || trace[trace.length - 1] || null
       if (!node) return null
       const totalQuota = Number(node.totalQuota ?? node.exposureLimitAmt ?? node.nominalLimit ?? 0)
-      const availableQuota = Number(node.availableExposure ?? node.availableQuota ?? 0)
+      const availableQuota = Number(node.availableExposure ?? node.availableQuota ?? node.available ?? 0)
       const frozenQuota = Number(node.frozenQuota ?? 0)
       const mitigantDeducted = Number(node.mitigantDeducted ?? 0)
       const usedQuota = node.usedQuota !== undefined && node.usedQuota !== null
@@ -266,6 +270,50 @@ export default {
         frozenQuota,
         availableQuota,
         ghostAmount: Math.max(0, Number(result.value.requestAmount || form.amount || 0))
+      }
+    })
+
+    const availableMismatchWarnings = computed(() => {
+      if (!result.value) return []
+      const r = result.value
+      const byQuota = new Map()
+      const record = (quotaId, source, rawVal) => {
+        if (quotaId === null || quotaId === undefined || quotaId === '') return
+        if (rawVal === null || rawVal === undefined || rawVal === '') return
+        const num = Number(rawVal)
+        if (!Number.isFinite(num)) return
+        const key = String(quotaId)
+        if (!byQuota.has(key)) byQuota.set(key, [])
+        byQuota.get(key).push({ source, value: num })
+      }
+
+      record(r.quotaId, '顶层结论', r.availableExposure ?? r.availableQuota)
+      if (Array.isArray(r.hierarchyTrace)) {
+        r.hierarchyTrace.forEach(n => record(n.quotaId, '层级链路', n.availableExposure ?? n.availableQuota))
+      }
+      if (Array.isArray(r.layerResults)) {
+        r.layerResults.forEach(l => record(l.quotaId, `四层明细(${l.layerCode || 'LAYER'})`, l.availableExposure ?? l.available))
+      }
+      if (Array.isArray(r.candidates)) {
+        r.candidates.forEach(c => record(c.quotaId, '候选列表', c.availableExposure ?? c.available))
+      }
+
+      const warnings = []
+      byQuota.forEach((entries, quotaId) => {
+        if (entries.length < 2) return
+        const base = entries[0]
+        const diffs = entries.filter(e => Math.abs(e.value - base.value) > 0.01)
+        if (diffs.length > 0) {
+          const detail = entries.map(e => `${e.source}: ¥${formatMoney(e.value)}`).join(' vs ')
+          warnings.push(`额度 #${quotaId} 可用口径不一致：${detail}`)
+        }
+      })
+      return warnings
+    })
+
+    watch(availableMismatchWarnings, (warns) => {
+      if (warns.length > 0) {
+        console.warn('[Preflight consistency check] 检测到同页可用口径不一致：', warns)
       }
     })
 
@@ -516,6 +564,7 @@ export default {
       bottleneckCount,
       primaryBottleneckRule,
       ghostBarData,
+      availableMismatchWarnings,
       rankedNexusActions,
       runNexusAction,
       setExposureBasis,

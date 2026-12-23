@@ -96,6 +96,10 @@
       </el-col>
     </el-row>
 
+    <div class="dashboard-filter-basis">
+      <FilterBasisNote :basis="summary.filterBasis || null" />
+    </div>
+
     <!-- 主动风险洞察条（异步只读，不阻塞看板渲染） -->
     <InsightBar
       page="dashboard"
@@ -260,6 +264,7 @@ import { getOperationLogList } from '@/api/system'
 import { formatDateTime } from '@/utils/export'
 import InsightBar from '@/components/ai/InsightBar.vue'
 import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
+import FilterBasisNote from '@/components/FilterBasisNote.vue'
 import { isLedgerScope } from '@/utils/navScope'
 
 const CUSTOMER_TYPE_LABELS = {
@@ -361,7 +366,7 @@ function formatDelta(rawDelta, isMoney = true) {
 
 export default {
   name: 'Dashboard',
-  components: { InsightBar, QuotaCompositeBar },
+  components: { InsightBar, QuotaCompositeBar, FilterBasisNote },
   setup() {
     const store = useStore()
     const summary = ref({})
@@ -504,17 +509,12 @@ export default {
       const verified = data.snapshotVerified === true
       const snapLabel = verified ? '快照已核验' : '实时快照'
 
-      let totalCaliberDetail = '统一账本全表 SUM(total_quota)'
-      let totalHintTitle = '来源：GET /api/v1/dashboard/summary（后端全表求和，统一账本口径）'
+      const totalCaliberDetail = data.filterBasis ? '口径已与后端单源同步' : '过滤口径待后端同步'
+      const totalHintTitle = '来源：GET /api/v1/dashboard/summary（严格以服务端返回总额为准，前端不二次加总）'
       if (quotaListRes.status === 'fulfilled') {
         const rows = (quotaListRes.value && quotaListRes.value.data && quotaListRes.value.data.list) || []
         if (rows.length > 0) {
           overviewQuotas.value = rows.slice(0, 5)
-          const rootSum = rows
-            .filter(r => r.parentQuotaId === null || r.parentQuotaId === undefined || r.parentQuotaId === '')
-            .reduce((acc, r) => acc + Number(r.totalQuota || 0), 0)
-          totalCaliberDetail = `顶层根额度 ${formatMoney(rootSum)} · 全层含子项 ${formatMoney(totalQ)}`
-          totalHintTitle = `统一账本全表 SUM(total_quota) = ${formatMoney(totalQ)}；仅顶层根额度 (parentQuotaId=null) = ${formatMoney(rootSum)}`
         }
       }
 
@@ -694,7 +694,8 @@ export default {
 }
 
 // ── KPI ──────────────────────────────────────────────────
-.kpi-row { margin-bottom: 2px; }
+.kpi-row { margin-bottom: 8px; }
+.dashboard-filter-basis { margin-bottom: 12px; display: flex; align-items: center; }
 .kpi {
   background: var(--surface, #FFFFFF);
   border: 1px solid var(--border, #E5E8EE);
