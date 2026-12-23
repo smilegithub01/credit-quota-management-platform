@@ -477,8 +477,8 @@ export default {
 }
 .cell-strong { font-weight: 500; color: var(--ld-ink-900); }
 .cell-sub { color: var(--ld-ink-400); font-size: 11px; }
-.text-success { color: #1f7a4d; font-weight: 600; }
-.text-danger { color: #b3261e; font-weight: 600; }
+.text-success { color: var(--mitigation-solid); font-weight: 600; }
+.text-danger { color: var(--danger); font-weight: 600; }
 .form-preview {
   display: flex;
   gap: 28px;

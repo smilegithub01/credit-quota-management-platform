@@ -304,7 +304,7 @@ export default {
   gap: 4px;
   padding: 3px;
   border-radius: 9px;
-  background: #f1f5f9;
+  background: var(--surface-sunken);
   border: 1px solid var(--ft-border);
 }
 

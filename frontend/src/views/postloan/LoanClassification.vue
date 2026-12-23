@@ -385,8 +385,8 @@ export default {
 <style lang="scss" scoped>
 .cell-strong { font-weight: 500; color: var(--ld-ink-900); }
 .cell-sub { color: var(--ld-ink-400); font-size: 11px; }
-.text-danger { color: #b3261e; font-weight: 600; }
-.provision { color: #b3261e; }
+.text-danger { color: var(--danger); font-weight: 600; }
+.provision { color: var(--danger); }
 
 .distribution {
   display: flex;
@@ -411,9 +411,9 @@ export default {
     background: var(--ld-paper-50);
     color: var(--ld-ink-700);
     b { font-size: 14px; font-variant-numeric: tabular-nums; }
-    &.level-normal { background: #eaf5ef; color: #1f7a4d; }
-    &.level-watch { background: #fbf3e9; color: #a86413; }
-    &.level-substandard, &.level-doubtful, &.level-loss { background: #fbecea; color: #b3261e; }
+    &.level-normal { background: var(--mitigation-bg); color: var(--mitigation-solid); }
+    &.level-watch { background: var(--warn-bg); color: var(--warn-text); }
+    &.level-substandard, &.level-doubtful, &.level-loss { background: var(--danger-bg); color: var(--danger); }
   }
   &__note { margin-left: auto; font-size: 11px; color: var(--ld-ink-400); }
 }

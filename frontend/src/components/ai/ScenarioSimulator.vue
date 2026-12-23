@@ -681,7 +681,7 @@ export default {
   gap: 4px;
   padding: 3px;
   border-radius: 9px;
-  background: #f1f5f9;
+  background: var(--surface-sunken);
   border: 1px solid var(--ft-border);
   align-self: flex-start;
 }
@@ -840,7 +840,7 @@ export default {
   position: relative;
   height: 10px;
   border-radius: 999px;
-  background: #e2e8f0;
+  background: var(--border-strong);
   overflow: hidden;
 }
 
@@ -887,7 +887,7 @@ export default {
 
 .ss-seg {
   display: inline-flex;
-  background: #f1f5f9;
+  background: var(--surface-sunken);
   padding: 3px;
   border-radius: 8px;
   border: 1px solid var(--ft-border);
@@ -983,7 +983,7 @@ export default {
 .ss-tag-sandbox {
   font-size: 11px;
   color: var(--ld-ink-500);
-  background: #f1f5f9;
+  background: var(--surface-sunken);
   border: 1px solid var(--ft-border);
   padding: 1px 8px;
   border-radius: 999px;

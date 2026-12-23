@@ -538,10 +538,10 @@ export default {
         justify-content: center;
         font-size: 24px;
 
-        &.low-risk { background-color: #e8f5e9; color: #4caf50; }
-        &.medium-risk { background-color: #fff3e0; color: #ff9800; }
-        &.high-risk { background-color: #ffebee; color: #f44336; }
-        &.critical-risk { background-color: #f3e5f5; color: #9c27b0; }
+        &.low-risk { background-color: var(--mitigation-bg); color: var(--mitigation-solid); }
+        &.medium-risk { background-color: var(--warn-bg); color: var(--warn-text); }
+        &.high-risk { background-color: var(--danger-bg); color: var(--danger); }
+        &.critical-risk { background-color: var(--ai-bg); color: var(--ai); }
       }
 
       .card-info {
@@ -550,12 +550,12 @@ export default {
         .card-number {
           font-size: 24px;
           font-weight: bold;
-          color: #333;
+          color: var(--text);
         }
 
         .card-label {
           font-size: 14px;
-          color: #666;
+          color: var(--muted);
           margin-top: 4px;
         }
       }

@@ -99,23 +99,36 @@ export default {
   gap: 16px;
   padding: 12px 16px;
   margin-bottom: 16px;
+  position: relative;
+  overflow: hidden;
   border-radius: 10px;
-  background: var(--ft-surface, #ffffff);
-  border: 1px solid var(--ft-border, #e2e8f0);
-  border-left: 3px solid var(--ft-primary, #2563eb);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--exposure-solid);
+  box-shadow: var(--shadow-sm);
+}
+
+.role-banner::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--ai-line);
+  pointer-events: none;
 }
 
 .role-banner.is-amber {
-  border-left-color: #d97706;
+  border-left-color: var(--warn);
 }
 
 .role-banner.is-red {
-  border-left-color: #dc2626;
+  border-left-color: var(--danger);
 }
 
 .role-banner.is-slate {
-  border-left-color: #475569;
+  border-left-color: var(--text-subtle);
 }
 
 .role-banner__main {
@@ -138,26 +151,26 @@ export default {
   gap: 6px;
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--ld-ink-900, #0f172a);
+  color: var(--text);
 }
 
 .role-banner__dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--ft-primary, #2563eb);
+  background: var(--exposure-solid);
 }
 
 .is-amber .role-banner__dot {
-  background: #d97706;
+  background: var(--warn);
 }
 
 .is-red .role-banner__dot {
-  background: #dc2626;
+  background: var(--danger);
 }
 
 .is-slate .role-banner__dot {
-  background: #475569;
+  background: var(--text-subtle);
 }
 
 .role-banner__mode {
@@ -165,27 +178,27 @@ export default {
   font-weight: 600;
   padding: 1px 7px;
   border-radius: 999px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
+  background: var(--active-bg);
+  color: var(--exposure-solid);
+  border: 1px solid var(--active-border);
 }
 
 .is-amber .role-banner__mode {
-  background: #fffbeb;
-  color: #b45309;
-  border-color: #fde68a;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-color: var(--warn-border);
 }
 
 .is-red .role-banner__mode {
-  background: #fef2f2;
-  color: #b91c1c;
-  border-color: #fecaca;
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: var(--danger-border);
 }
 
 .is-slate .role-banner__mode {
-  background: #f1f5f9;
-  color: #334155;
-  border-color: #cbd5e1;
+  background: var(--surface-sunken);
+  color: var(--text-regular);
+  border-color: var(--border-strong);
 }
 
 .role-banner__status {
@@ -193,14 +206,14 @@ export default {
   font-weight: 600;
   padding: 1px 7px;
   border-radius: 999px;
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--warn-bg);
+  color: var(--warn-text);
   font-variant-numeric: tabular-nums;
 }
 
 .is-red .role-banner__status {
-  background: #fee2e2;
-  color: #991b1b;
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .role-banner__cap {
@@ -208,21 +221,21 @@ export default {
   font-weight: 600;
   padding: 1px 7px;
   border-radius: 4px;
-  background: var(--ft-surface-subtle, #f8fafc);
-  color: var(--ld-ink-700, #334155);
-  border: 1px solid var(--ft-border, #cbd5e1);
+  background: var(--surface-sunken);
+  color: var(--text-regular);
+  border: 1px solid var(--border);
 }
 
 .role-banner__hint {
   font-size: 11px;
-  color: var(--ld-ink-400, #94a3b8);
+  color: var(--muted);
 }
 
 .role-banner__desc {
   margin: 0;
   font-size: 12.5px;
   line-height: 1.45;
-  color: var(--ld-ink-500, #64748b);
+  color: var(--text-regular);
 }
 
 .role-banner__metrics {
@@ -235,16 +248,16 @@ export default {
 
 .role-banner__metrics-label {
   font-size: 11px;
-  color: var(--ld-ink-400, #94a3b8);
+  color: var(--muted);
 }
 
 .role-banner__metric-tag {
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: var(--ft-surface-subtle, #f8fafc);
-  border: 1px solid var(--ft-border, #e2e8f0);
-  color: var(--ld-ink-700, #334155);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  color: var(--text-regular);
 }
 
 .role-banner__actions {
@@ -259,9 +272,9 @@ export default {
   height: 30px;
   padding: 0 11px;
   border-radius: 6px;
-  border: 1px solid var(--ft-border, #cbd5e1);
-  background: var(--ft-surface, #ffffff);
-  color: var(--ld-ink-700, #334155);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-regular);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -270,36 +283,36 @@ export default {
 }
 
 .role-banner__btn:hover {
-  border-color: var(--ft-primary, #2563eb);
-  color: var(--ft-primary, #2563eb);
+  border-color: var(--exposure-solid);
+  color: var(--exposure-solid);
 }
 
 .role-banner__btn.is-primary {
-  background: var(--ft-primary, #2563eb);
-  border-color: var(--ft-primary, #2563eb);
-  color: #ffffff;
+  background: var(--exposure-solid);
+  border-color: var(--exposure-solid);
+  color: var(--on-solid);
 }
 
 .role-banner__btn.is-primary:hover {
   opacity: 0.92;
-  color: #ffffff;
+  color: var(--on-solid);
 }
 
 .role-banner__btn.is-current {
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+  box-shadow: 0 0 0 2px var(--active-border);
 }
 
 .role-banner__toggle {
   border: none;
   background: transparent;
-  color: var(--ld-ink-400, #94a3b8);
+  color: var(--muted);
   font-size: 11.5px;
   cursor: pointer;
   padding: 4px 6px;
 }
 
 .role-banner__toggle:hover {
-  color: var(--ld-ink-700, #334155);
+  color: var(--text-regular);
 }
 
 @media (max-width: 767px) {

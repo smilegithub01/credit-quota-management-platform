@@ -3,7 +3,7 @@
   <aside
     v-if="modelValue"
     class="copilot-panel"
-    :class="{ 'is-mobile': isMobile, 'is-expanded': !isMobile && isExpanded }"
+    :class="{ 'is-mobile': isMobile, 'is-expanded': !isMobile && isExpanded, 'is-docked': docked && !isMobile }"
     aria-label="UQMS 智能协驾"
   >
     <div class="cp-head">
@@ -15,6 +15,20 @@
         <span class="cp-caliber-tag" :class="currentCaliber === '演练' ? 'is-sim' : 'is-ledger'">{{ currentCaliber }}</span>
       </div>
       <div class="cp-head-actions">
+        <el-tooltip v-if="!isMobile" :content="docked ? '改为悬浮抽屉' : '停靠为常驻栏'" placement="bottom">
+          <button
+            type="button"
+            class="cp-icon-btn"
+            @click="toggleDock"
+            :aria-label="docked ? '改为悬浮抽屉' : '停靠为常驻栏'"
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+              <line v-if="!docked" x1="10" y1="2.5" x2="10" y2="13.5" stroke-dasharray="2 2" />
+              <rect v-else x="10" y="2.5" width="4" height="11" rx="1" fill="currentColor" fill-opacity="0.25" />
+            </svg>
+          </button>
+        </el-tooltip>
         <el-tooltip v-if="!isMobile" :content="isExpanded ? '还原宽度' : '加宽显示'" placement="bottom">
           <button
             type="button"
@@ -266,9 +280,10 @@ export default {
   props: {
     modelValue: { type: Boolean, default: false },
     activeRoleView: { type: String, default: 'handler' },
-    isMobile: { type: Boolean, default: false }
+    isMobile: { type: Boolean, default: false },
+    docked: { type: Boolean, default: false }
   },
-  emits: ['update:modelValue'],
+  emits: ['update:modelValue', 'toggle-dock'],
   setup(props, { emit }) {
     const route = useRoute()
     const router = useRouter()
@@ -364,6 +379,7 @@ export default {
 
     const close = () => emit('update:modelValue', false)
     const toggleExpand = () => { isExpanded.value = !isExpanded.value }
+    const toggleDock = () => emit('toggle-dock')
     const dismissContextNotice = () => { contextChangedNotice.value = false }
 
     const onKeydown = (e) => {
@@ -779,6 +795,7 @@ export default {
       starterChips,
       close,
       toggleExpand,
+      toggleDock,
       dismissContextNotice,
       copiedMsgId,
       stopGeneration,
@@ -816,7 +833,9 @@ export default {
   width: min(500px, 42vw);
   min-width: 360px;
   max-width: 100vw;
-  background: var(--surface);
+  background: var(--glass-surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border-left: 1px solid var(--border);
   color: var(--text);
   display: flex;
@@ -828,6 +847,24 @@ export default {
 
 .copilot-panel.is-expanded {
   width: min(720px, 60vw);
+}
+
+.copilot-panel.is-docked {
+  position: static;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  height: 100%;
+  width: 380px;
+  min-width: 340px;
+  max-width: none;
+  z-index: auto;
+  box-shadow: none;
+  flex: none;
+}
+
+.copilot-panel.is-docked.is-expanded {
+  width: 520px;
 }
 
 .copilot-panel.is-mobile {
@@ -846,15 +883,28 @@ export default {
 }
 
 .cp-head {
+  position: relative;
+  overflow: hidden;
   height: 48px;
   padding: 0 14px;
   border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--glass-surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   flex-shrink: 0;
+}
+
+.cp-head::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--ai-line);
+  pointer-events: none;
 }
 
 .cp-title {
@@ -868,11 +918,12 @@ export default {
 }
 
 .cp-logo {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: var(--ai-bg);
-  color: var(--ai);
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, var(--ai), var(--exposure-solid));
+  color: var(--on-solid);
+  box-shadow: 0 0 0 3px var(--ai-ring);
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -7,7 +7,7 @@
       <!-- 业务页：双主题顶栏 + 侧栏 + 内容区 -->
       <el-container v-else class="layout">
         <!-- 桌面侧栏 -->
-        <el-aside v-if="!isMobile" :width="collapsed ? '68px' : '228px'" class="sidebar">
+        <el-aside v-if="!isMobile" :width="collapsed ? '68px' : '228px'" class="sidebar nexus-glass">
           <div class="sidebar-logo" :class="{ 'is-collapsed': collapsed }" @click="$router.push('/dashboard')">
             <span class="logo-mark">
               <el-icon><DataLine /></el-icon>
@@ -193,7 +193,7 @@
         </el-drawer>
 
         <el-container class="main" direction="vertical">
-          <el-header class="topbar">
+          <el-header class="topbar nexus-glass">
             <div class="topbar-left">
               <button class="icon-btn" @click="onMenuButton" :aria-label="isMobile ? '打开菜单' : '折叠菜单'">
                 <el-icon><Fold v-if="!collapsed && !isMobile" /><Expand v-else-if="!isMobile" /><Menu v-else /></el-icon>
@@ -232,23 +232,30 @@
                 <span>快速指令</span>
                 <kbd class="kbd-hint">⌘K</kbd>
               </button>
-              <el-tooltip
-                :content="isDark ? '切换为浅色账本模式' : '切换为深色 AI 指挥舱'"
-                placement="bottom"
-              >
+              <div class="theme-switch" role="group" aria-label="界面模式切换">
                 <button
                   type="button"
-                  class="theme-toggle"
-                  :class="{ 'is-dark': isDark }"
-                  @click="onToggleTheme"
-                  :aria-label="isDark ? '切换为浅色账本' : '切换为深色指挥舱'"
+                  class="theme-switch__btn"
+                  :class="{ 'is-active': !isDark }"
+                  :aria-pressed="String(!isDark)"
+                  title="浅色账本模式"
+                  @click="setTheme('light')"
                 >
-                  <el-icon><Sunny v-if="isDark" /><Moon v-else /></el-icon>
-                  <span v-if="!isMobile" class="theme-toggle-label">
-                    {{ isDark ? '深色指挥舱' : '浅色账本' }}
-                  </span>
+                  <el-icon><Sunny /></el-icon>
+                  <span v-if="!isMobile" class="theme-switch__label">浅色账本</span>
                 </button>
-              </el-tooltip>
+                <button
+                  type="button"
+                  class="theme-switch__btn theme-switch__btn--ai"
+                  :class="{ 'is-active': isDark }"
+                  :aria-pressed="String(isDark)"
+                  title="切换为深色 AI 指挥舱"
+                  @click="setTheme('dark')"
+                >
+                  <el-icon><MagicStick /></el-icon>
+                  <span v-if="!isMobile" class="theme-switch__label">AI 指挥舱</span>
+                </button>
+              </div>
               <el-tooltip content="UQMS 智能协驾" placement="bottom">
                 <button
                   type="button"
@@ -292,7 +299,7 @@
             </div>
           </el-header>
 
-          <el-main class="content">
+          <el-main class="content nexus-ambient">
             <RoleViewBanner
               :pending-approvals="pendingApprovals"
               :unhandled-warnings="unhandledWarnings"
@@ -305,6 +312,8 @@
           v-model="aiContext.copilotOpen"
           :active-role-view="activeRoleView"
           :is-mobile="isMobile"
+          :docked="aiContext.copilotDocked"
+          @toggle-dock="toggleCopilotDock"
         />
         <CommandPalette v-model="cmdOpen" :is-admin="isAdmin" />
       </el-container>
@@ -333,7 +342,7 @@ import {
   isRouteRecommended,
   isMenuAllowedForRole
 } from '@/utils/roleView'
-import { currentTheme, toggleTheme } from '@/utils/theme'
+import { applyTheme, currentTheme } from '@/utils/theme'
 
 const TITLES = {
   '/dashboard': '工作台',
@@ -410,8 +419,36 @@ export default {
     let compactQuery = null
 
     const isDark = computed(() => currentTheme.value === 'dark')
-    const onToggleTheme = () => {
-      toggleTheme()
+    const setTheme = (mode) => applyTheme(mode)
+
+    const DOCK_KEY = 'uqms.copilot.dock'
+    const AUTO_OPEN_KEY = 'uqms.copilot.autoOpened'
+    let savedDock = null
+    let autoOpened = false
+    try {
+      savedDock = localStorage.getItem(DOCK_KEY)
+      autoOpened = localStorage.getItem(AUTO_OPEN_KEY) === '1'
+    } catch (e) { /* 隐私模式忽略偏好读取 */ }
+    const preferredDock = ref(savedDock === null ? null : savedDock === '1')
+    let wideQuery = null
+
+    const syncDockLayout = () => {
+      const wide = wideQuery ? wideQuery.matches : window.innerWidth >= 1440
+      const shouldDock = !isMobile.value && wide && preferredDock.value !== false
+      aiContext.copilotDocked = shouldDock
+      if (shouldDock && !autoOpened && preferredDock.value === null) {
+        aiContext.copilotOpen = true
+        autoOpened = true
+        try { localStorage.setItem(AUTO_OPEN_KEY, '1') } catch (e) { /* 忽略 */ }
+      }
+    }
+
+    const toggleCopilotDock = () => {
+      const next = !aiContext.copilotDocked
+      preferredDock.value = next
+      aiContext.copilotDocked = next
+      if (next) aiContext.copilotOpen = true
+      try { localStorage.setItem(DOCK_KEY, next ? '1' : '0') } catch (e) { /* 忽略 */ }
     }
 
     const roleViews = computed(() => getAvailableRoleViews(isAdmin.value))
@@ -464,11 +501,15 @@ export default {
     onMounted(() => {
       mediaQuery = window.matchMedia('(max-width: 767px)')
       compactQuery = window.matchMedia('(max-width: 900px)')
+      wideQuery = window.matchMedia('(min-width: 1440px)')
       updateIsMobile()
       if (mediaQuery.addEventListener) mediaQuery.addEventListener('change', updateIsMobile)
       else mediaQuery.addListener(updateIsMobile)
       if (compactQuery.addEventListener) compactQuery.addEventListener('change', updateCompactSidebar)
       else compactQuery.addListener(updateCompactSidebar)
+      if (wideQuery.addEventListener) wideQuery.addEventListener('change', syncDockLayout)
+      else wideQuery.addListener(syncDockLayout)
+      syncDockLayout()
       if (localStorage.getItem('token') && route.path !== '/login') {
         if (!store.state.user.roles || store.state.user.roles.length === 0) {
           store.dispatch('fetchCurrentUser')
@@ -487,6 +528,10 @@ export default {
       if (compactQuery) {
         if (compactQuery.removeEventListener) compactQuery.removeEventListener('change', updateCompactSidebar)
         else compactQuery.removeListener(updateCompactSidebar)
+      }
+      if (wideQuery) {
+        if (wideQuery.removeEventListener) wideQuery.removeEventListener('change', syncDockLayout)
+        else wideQuery.removeListener(syncDockLayout)
       }
     })
 
@@ -552,7 +597,8 @@ export default {
       isLedgerScope,
       isSimEnabled,
       isDark,
-      onToggleTheme
+      setTheme,
+      toggleCopilotDock
     }
   }
 }
@@ -608,6 +654,17 @@ export default {
       color: var(--exposure-solid) !important;
       font-weight: 600;
       .el-icon { color: var(--exposure-solid); }
+      &::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 8px;
+        bottom: 8px;
+        width: 3px;
+        border-radius: 0 3px 3px 0;
+        background: var(--exposure);
+        box-shadow: 0 0 10px var(--ai-ring);
+      }
     }
   }
 }
@@ -635,6 +692,7 @@ export default {
     border-radius: 8px;
     background: var(--exposure);
     color: var(--on-solid);
+    box-shadow: 0 0 0 3px var(--ai-ring);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -814,42 +872,48 @@ export default {
   &:focus-visible { outline: 2px solid var(--exposure-solid); outline-offset: 2px; }
 }
 
-.theme-toggle {
+.theme-switch {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
   height: 32px;
-  padding: 0 10px;
-  border-radius: 8px;
+  padding: 3px;
+  border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--surface-sunken);
-  color: var(--text-regular);
+  flex-shrink: 0;
+}
+
+.theme-switch__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  flex-shrink: 0;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  transition: background 160ms var(--nexus-ease), color 160ms var(--nexus-ease), box-shadow 160ms var(--nexus-ease);
 
-  .el-icon {
-    font-size: 14px;
-    color: var(--warn);
+  .el-icon { font-size: 13px; }
+
+  &:hover { color: var(--text); }
+
+  &.is-active {
+    background: var(--exposure-solid);
+    color: var(--on-solid);
+    box-shadow: var(--shadow-sm);
   }
 
-  &:hover {
-    background: var(--surface-hover);
-    border-color: var(--border-strong);
-    color: var(--text);
-  }
-
-  &.is-dark {
-    border-color: var(--ai-border);
-    background: var(--ai-bg);
-    color: var(--text);
-
-    .el-icon {
-      color: var(--ai);
-    }
+  &.theme-switch__btn--ai.is-active {
+    background: linear-gradient(135deg, var(--ai), var(--exposure-solid));
+    box-shadow: 0 0 0 2px var(--ai-ring);
+    color: var(--on-solid);
   }
 
   &:focus-visible {
@@ -965,6 +1029,7 @@ export default {
 .copilot-toggle.is-active {
   background: var(--ai-bg);
   color: var(--ai);
+  box-shadow: 0 0 0 3px var(--ai-ring);
 }
 
 .user-chip {
@@ -1049,9 +1114,9 @@ export default {
     span,
     .kbd-hint { display: none; }
   }
-  .theme-toggle {
-    padding: 0 9px;
-    .theme-toggle-label { display: none; }
+  .theme-switch__btn {
+    padding: 0 8px;
+    .theme-switch__label { display: none; }
   }
   .user-chip .user-single-line { max-width: 120px; }
 }
@@ -1094,9 +1159,13 @@ export default {
     height: 28px;
     font-size: 16px;
   }
-  .theme-toggle {
+  .theme-switch {
     height: 28px;
-    padding: 0 7px;
+    padding: 2px;
+  }
+  .theme-switch__btn {
+    height: 22px;
+    padding: 0 6px;
   }
   .search-hint {
     height: 28px;
@@ -1124,7 +1193,7 @@ export default {
 @media (max-width: 767px) {
   .topbar { padding: 0 12px; }
   .crumbs { display: none; }
-  .theme-toggle { padding: 0 8px; }
+  .theme-switch__btn { padding: 0 7px; }
   .user-chip .user-single-line { max-width: 108px; }
   .content { padding: 14px 12px 24px; }
 }

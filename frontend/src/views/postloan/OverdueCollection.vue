@@ -547,7 +547,7 @@ export default {
 <style lang="scss" scoped>
 .cell-strong { font-weight: 500; color: var(--ld-ink-900); }
 .cell-sub { color: var(--ld-ink-400); font-size: 11px; }
-.exposure { color: #b3261e; }
-.text-danger { color: #b3261e; font-weight: 600; }
-.text-warning { color: #a86413; font-weight: 600; }
+.exposure { color: var(--danger); }
+.text-danger { color: var(--danger); font-weight: 600; }
+.text-warning { color: var(--warn-text); font-weight: 600; }
 </style>

@@ -383,14 +383,29 @@ export default {
 }
 
 .cmd-dialog {
+  position: relative;
   width: 100%;
   max-width: 600px;
-  background: var(--surface, var(--ft-surface, #ffffff));
+  background: var(--glass-surface, var(--surface, #ffffff));
+  backdrop-filter: var(--glass-blur, blur(14px));
+  -webkit-backdrop-filter: var(--glass-blur, blur(14px));
   border: 1px solid var(--border, var(--ft-border, #e5e8ee));
   border-radius: 14px;
   box-shadow: 0 22px 54px rgba(7, 11, 20, 0.24);
   overflow: hidden;
   color: var(--text, var(--ld-ink-900, #0b1221));
+}
+
+.cmd-dialog::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--ai-line, linear-gradient(90deg, transparent, var(--ai), transparent));
+  pointer-events: none;
+  z-index: 1;
 }
 
 .cmd-input-row {

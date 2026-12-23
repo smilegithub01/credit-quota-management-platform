@@ -11,7 +11,7 @@
     <template v-else>
       <div class="ib-head">
         <div class="ib-head-left">
-          <span class="ib-ai-dot" aria-hidden="true"></span>
+          <span class="ib-ai-dot nexus-ai-pulse" aria-hidden="true"></span>
           <span class="ib-title">智能监测洞察</span>
           <span
             v-if="warningCount !== null"
@@ -283,13 +283,26 @@ export default {
 
 <style scoped>
 .ai-insight-bar {
+  position: relative;
+  overflow: hidden;
   margin-bottom: 16px;
-  border: 1px solid var(--border, var(--ft-border, #e5e8ee));
+  border: 1px solid var(--ai-border, var(--border, #e5e8ee));
   border-radius: 12px;
-  background: var(--surface, var(--ft-surface, #ffffff));
+  background: linear-gradient(180deg, var(--ai-bg, transparent), var(--surface, #ffffff) 76px);
   box-shadow: var(--ld-shadow-1, 0 1px 2px rgba(11, 18, 33, 0.04));
   padding: 10px 14px;
   color: var(--text, var(--ld-ink-900, #0b1221));
+}
+
+.ai-insight-bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--ai-line, linear-gradient(90deg, transparent, var(--ai), transparent));
+  pointer-events: none;
 }
 
 .ib-fallback-line {
@@ -344,7 +357,7 @@ export default {
 .ib-title {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--text, var(--ld-ink-900, #0b1221));
+  color: var(--ai, #5b4ce6);
   white-space: nowrap;
 }
 

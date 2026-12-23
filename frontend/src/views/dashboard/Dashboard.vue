@@ -23,7 +23,7 @@
 
     <!-- 待办行动区：此刻该处理什么 -->
     <div class="action-strip">
-      <div class="action-card" @click="$router.push('/approval')">
+      <div class="action-card" role="button" tabindex="0" @click="$router.push('/approval')" @keydown.enter="$router.push('/approval')" @keydown.space.prevent="$router.push('/approval')">
         <div class="action-card__icon action-card__icon--amber"><el-icon><DocumentChecked /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">待我审批</span>
@@ -31,7 +31,7 @@
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
-      <div v-if="!isLedgerScope" class="action-card" :title="warningCaliberNote" @click="$router.push('/alerts')">
+      <div v-if="!isLedgerScope" class="action-card" role="button" tabindex="0" :title="warningCaliberNote" @click="$router.push('/alerts')" @keydown.enter="$router.push('/alerts')" @keydown.space.prevent="$router.push('/alerts')">
         <div class="action-card__icon action-card__icon--red"><el-icon><Bell /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">未处理预警</span>
@@ -39,7 +39,7 @@
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
-      <div v-if="!isLedgerScope" class="action-card" @click="$router.push('/risk/monitor')">
+      <div v-if="!isLedgerScope" class="action-card" role="button" tabindex="0" @click="$router.push('/risk/monitor')" @keydown.enter="$router.push('/risk/monitor')" @keydown.space.prevent="$router.push('/risk/monitor')">
         <div class="action-card__icon action-card__icon--blue"><el-icon><Monitor /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">监控中指标</span>
@@ -47,7 +47,7 @@
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
-      <div v-if="!isLedgerScope" class="action-card" @click="$router.push('/postloan/inspection')">
+      <div v-if="!isLedgerScope" class="action-card" role="button" tabindex="0" @click="$router.push('/postloan/inspection')" @keydown.enter="$router.push('/postloan/inspection')" @keydown.space.prevent="$router.push('/postloan/inspection')">
         <div class="action-card__icon action-card__icon--amber"><el-icon><Calendar /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">逾期未检</span>
@@ -55,7 +55,7 @@
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
-      <div v-if="!isLedgerScope" class="action-card" @click="$router.push('/postloan/overdue')">
+      <div v-if="!isLedgerScope" class="action-card" role="button" tabindex="0" @click="$router.push('/postloan/overdue')" @keydown.enter="$router.push('/postloan/overdue')" @keydown.space.prevent="$router.push('/postloan/overdue')">
         <div class="action-card__icon action-card__icon--red"><el-icon><AlarmClock /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">未结清逾期</span>
@@ -63,7 +63,7 @@
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
-      <div v-if="!isLedgerScope" class="action-card" @click="$router.push('/postloan/review')">
+      <div v-if="!isLedgerScope" class="action-card" role="button" tabindex="0" @click="$router.push('/postloan/review')" @keydown.enter="$router.push('/postloan/review')" @keydown.space.prevent="$router.push('/postloan/review')">
         <div class="action-card__icon action-card__icon--blue"><el-icon><Stamp /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">待审批年审</span>
@@ -162,7 +162,7 @@
           <div class="panel__body todo-body">
             <el-tabs v-model="todoTab" class="todo-tabs">
               <el-tab-pane :label="`运维复核 (${summary.pendingApprovals ?? 0})`" name="review">
-                <div class="todo-item" @click="$router.push('/approval')">
+                <div class="todo-item" role="button" tabindex="0" @click="$router.push('/approval')" @keydown.enter="$router.push('/approval')" @keydown.space.prevent="$router.push('/approval')">
                   <div>
                     <div class="todo-title">待复核运维工单</div>
                     <div class="todo-desc">调剂 / 解冻 / 差错调账 / 白名单 / 补录</div>
@@ -182,7 +182,7 @@
                   {{ warningCaliberNote }} · 预占超时 {{ unifiedHoldTimeoutCount }} 条
                 </div>
                 <div v-if="activeWarningPreview.length === 0" class="todo-empty">当前存量未结预警为 0</div>
-                <div v-for="item in activeWarningPreview" :key="item.key" class="todo-item" @click="$router.push('/alerts')">
+                <div v-for="item in activeWarningPreview" :key="item.key" class="todo-item" role="button" tabindex="0" @click="$router.push('/alerts')" @keydown.enter="$router.push('/alerts')" @keydown.space.prevent="$router.push('/alerts')">
                   <div>
                     <div class="todo-title">{{ item.title }}</div>
                     <div class="todo-desc tabular">{{ item.desc }}</div>
@@ -662,7 +662,7 @@ export default {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 16px 18px;
+  padding: 14px 16px;
   background: var(--surface, #FFFFFF);
   border: 1px solid var(--border, #E5E8EE);
   border-radius: var(--ld-radius-md, 12px);
@@ -671,12 +671,12 @@ export default {
   transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
   &:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
-    border-color: var(--exposure-solid, #1D4ED8);
+    box-shadow: 0 6px 18px var(--ai-ring, rgba(0, 0, 0, 0.08));
+    border-color: var(--ai-border, var(--exposure-solid, #1D4ED8));
   }
-  &:focus-visible { outline: 2px solid var(--exposure, #1D4ED8); outline-offset: 2px; }
+  &:focus-visible { outline: 2px solid var(--ai, #1D4ED8); outline-offset: 2px; }
   &__icon {
-    width: 44px; height: 44px; flex: none;
+    width: 40px; height: 40px; flex: none;
     border-radius: 8px; display: flex; align-items: center; justify-content: center;
     font-size: 20px;
     &--amber { background: rgba(217, 119, 6, 0.14); color: var(--warn, #D97706); }
@@ -686,7 +686,7 @@ export default {
   &__body { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
   &__label { font-size: 12px; color: var(--muted, #5A6577); margin-bottom: 5px; }
   &__value {
-    font-size: 25px; font-weight: 650; color: var(--text, #0B1221);
+    font-size: 22px; font-weight: 650; color: var(--text, #0B1221);
     font-variant-numeric: tabular-nums;
     small { font-size: 12px; font-weight: 400; color: var(--muted, #5A6577); margin-left: 4px; }
   }
@@ -704,7 +704,7 @@ export default {
   padding: 16px 18px;
   margin-bottom: 16px;
   transition: border-color 160ms ease;
-  &:hover { border-color: rgba(56, 189, 248, 0.45); }
+  &:hover { border-color: var(--ai-border, rgba(56, 189, 248, 0.45)); }
   &__top { display: flex; align-items: flex-start; justify-content: space-between; }
   &__label { font-size: 12px; color: var(--muted, #5A6577); font-weight: 500; }
   &__icon {
@@ -815,9 +815,10 @@ export default {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 0;
+  padding: 12px 6px;
   border-bottom: 1px solid var(--border, #e5e8ee);
   cursor: pointer;
+  &:focus-visible { outline: 2px solid var(--ai, #1d4ed8); outline-offset: -2px; }
 }
 .todo-item:last-child { border-bottom: none; }
 .todo-title { font-size: 13px; font-weight: 600; color: var(--text, #0b1221); }

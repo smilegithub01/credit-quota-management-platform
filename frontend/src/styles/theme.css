@@ -55,6 +55,15 @@ html[data-theme="light"],
   --on-solid: #FFFFFF;
   --shadow-sm: 0 1px 2px rgba(11, 18, 33, 0.06);
 
+  /* ── NEXUS AI 视觉层（浅色账本） ────────────────────────── */
+  --ambient-glow-1: rgba(91, 76, 230, 0.07);
+  --ambient-glow-2: rgba(29, 78, 216, 0.06);
+  --glass-surface: rgba(255, 255, 255, 0.86);
+  --glass-blur: blur(14px) saturate(130%);
+  --ai-line: linear-gradient(90deg, transparent, var(--ai), var(--exposure-solid), transparent);
+  --ai-ring: rgba(91, 76, 230, 0.20);
+  --nexus-ease: cubic-bezier(.22, .61, .36, 1);
+
   /* ── 字体栈 ──────────────────────────────────────────────── */
   --font-sans: 'PingFang SC', 'HarmonyOS Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -160,6 +169,14 @@ html[data-theme="dark"],
   --on-solid: #070B14;
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.36);
 
+  /* ── NEXUS AI 视觉层（深色 AI 指挥舱） ──────────────────── */
+  --ambient-glow-1: rgba(139, 92, 246, 0.14);
+  --ambient-glow-2: rgba(56, 189, 248, 0.11);
+  --glass-surface: rgba(14, 23, 41, 0.82);
+  --glass-blur: blur(16px) saturate(140%);
+  --ai-line: linear-gradient(90deg, transparent, var(--ai), var(--exposure-solid), transparent);
+  --ai-ring: rgba(167, 139, 250, 0.32);
+
   /* ── 兼容旧 Ledger / Fintech 变量兜底重映射 ──────────────── */
   --ld-paper-0: var(--surface);
   --ld-paper-50: var(--bg);
@@ -243,6 +260,48 @@ body {
   color: var(--text);
   font-family: var(--font-sans);
   transition: background-color 160ms ease, color 160ms ease;
+}
+
+/* ── NEXUS 氛围层与 AI 发光描边（克制，不覆盖内容表面对比度） ── */
+.nexus-ambient {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(1000px 520px at 6% -10%, var(--ambient-glow-1), transparent 60%),
+    radial-gradient(820px 460px at 100% -4%, var(--ambient-glow-2), transparent 56%);
+  background-attachment: fixed;
+}
+
+.nexus-glass {
+  background: var(--glass-surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+.nexus-glow-top {
+  position: relative;
+}
+.nexus-glow-top::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--ai-line);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.nexus-ai-pulse {
+  animation: nexusPulse 2.4s ease-in-out infinite;
+}
+@keyframes nexusPulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 var(--ai-ring); }
+  50% { opacity: 0.75; box-shadow: 0 0 0 4px transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexus-ai-pulse { animation: none; }
 }
 
 .tabular-nums {

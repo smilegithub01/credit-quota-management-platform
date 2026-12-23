@@ -127,13 +127,13 @@ export default {
 .stat-value {
   font-size: 32px;
   font-weight: bold;
-  color: #409EFF;
+  color: var(--exposure-solid);
   margin-bottom: 8px;
 }
 
 .stat-label {
   font-size: 14px;
-  color: #909399;
+  color: var(--muted);
 }
 
 .card-header {

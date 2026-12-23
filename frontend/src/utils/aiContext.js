@@ -7,6 +7,7 @@ import { reactive } from 'vue'
  */
 export const aiContext = reactive({
   copilotOpen: false,
+  copilotDocked: false,
   pendingPrompt: '',
   lastPreflightResult: null,
   lastPreflightRequest: null,

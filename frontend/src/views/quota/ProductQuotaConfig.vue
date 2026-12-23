@@ -330,7 +330,7 @@ onMounted(loadData)
 }
 .page-head__desc {
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 .search-area {
