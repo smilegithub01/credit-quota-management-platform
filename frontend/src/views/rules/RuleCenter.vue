@@ -19,7 +19,15 @@
             effect="dark"
             class="offline-badge"
           >
-            离线回退 {{ controlRules.length }} 条
+            规则服务离线
+          </el-tag>
+          <el-tag
+            v-else
+            size="small"
+            type="info"
+            effect="plain"
+          >
+            加载中…
           </el-tag>
         </div>
         <p class="page-head__desc">
@@ -36,8 +44,9 @@
     </div>
 
     <div v-if="ruleSource === 'offline'" class="offline-banner" role="status">
-      <strong>离线回退 {{ controlRules.length }} 条</strong>
-      <span>融合策略接口（/api/v1/fusion/rules）暂不可用，当前回退展示内置默认 {{ controlRules.length }} 条规则口径；恢复后刷新即可同步 t_control_rule_policy 实时策略库。</span>
+      <strong>规则服务离线 / 暂无实时数据</strong>
+      <span>融合策略接口（/api/v1/fusion/rules）暂不可用或未返回规则记录，已诚实留空（不展示硬编码假规则）。</span>
+      <el-button size="small" type="warning" plain @click="loadRules">重试</el-button>
     </div>
 
     <div class="panel">
@@ -58,7 +67,7 @@
             </div>
           </div>
 
-          <el-table :data="controlRules" v-loading="rulesLoading" size="small" style="width: 100%">
+          <el-table :data="controlRules" v-loading="rulesLoading" :empty-text="ruleSource === 'loading' ? '正在加载实时策略库…' : '暂无实时策略数据，请点击上方重试'" size="small" style="width: 100%">
             <el-table-column label="规则编码" min-width="136">
               <template #default="{ row }"><span class="mono-cell">{{ row.code }}</span></template>
             </el-table-column>
@@ -115,7 +124,7 @@
                   :type="ruleSource === 'live' ? 'success' : 'warning'"
                   effect="plain"
                 >
-                  {{ ruleSource === 'live' ? '实时策略库' : '离线回退' }}
+                  {{ ruleSource === 'live' ? '实时策略库' : '离线' }}
                 </el-tag>
               </template>
             </el-table-column>
@@ -223,9 +232,9 @@ export default {
     const store = useStore()
     const activeTab = ref('matrix')
     const loading = ref(false)
-    const rulesLoading = ref(false)
+    const rulesLoading = ref(true)
     const productRules = ref([])
-    const controlRules = ref(CONTROL_RULES)
+    const controlRules = ref([])
     const ruleSource = ref('loading') // 'loading' | 'live' | 'offline'
     const isAdmin = computed(() => store.getters.isAdmin)
 
@@ -259,11 +268,11 @@ export default {
           controlRules.value = list.map(mapPolicyRow)
           ruleSource.value = 'live'
         } else {
-          controlRules.value = CONTROL_RULES
+          controlRules.value = []
           ruleSource.value = 'offline'
         }
       } catch (e) {
-        controlRules.value = CONTROL_RULES
+        controlRules.value = []
         ruleSource.value = 'offline'
       } finally {
         rulesLoading.value = false
@@ -296,6 +305,7 @@ export default {
       controlRules,
       ruleSource,
       isAdmin,
+      loadRules,
       levelTag,
       modeLabel,
       categoryLabel,
@@ -360,8 +370,13 @@ export default {
 }
 
 .offline-banner strong {
-  color: var(--warn, #d97706);
+  color: var(--warn-text, #92400e);
   flex-shrink: 0;
+}
+
+.offline-banner span {
+  flex: 1;
+  min-width: 0;
 }
 
 .panel {

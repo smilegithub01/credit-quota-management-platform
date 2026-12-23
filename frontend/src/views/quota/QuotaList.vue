@@ -12,18 +12,21 @@
         <p class="page-head__desc">核定、占用与释放全行授信额度，与工作台、多维查询、预警及生命周期同口径可对账</p>
       </div>
       <div class="page-head__actions">
-        <el-dropdown trigger="click" @command="handleFxRecalculate">
-          <el-button :loading="recalculatingFx">
-            <el-icon><Refresh /></el-icon>按最新牌价重算<el-icon class="el-icon--right"><ArrowDown /></el-icon>
-          </el-button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="APPROVAL">按批复</el-dropdown-item>
-              <el-dropdown-item command="CUSTOMER">按客户</el-dropdown-item>
-              <el-dropdown-item command="GROUP">按集团</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+        <span style="display:inline-flex;align-items:center;gap:6px">
+          <el-dropdown trigger="click" @command="handleFxRecalculate">
+            <el-button :loading="recalculatingFx">
+              <el-icon><Refresh /></el-icon>按最新牌价重算<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="APPROVAL">按批复</el-dropdown-item>
+                <el-dropdown-item command="CUSTOMER">按客户</el-dropdown-item>
+                <el-dropdown-item command="GROUP">按集团</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+          <DemoOnlyBadge label="仅用于演示" title="牌价重算为演示触发入口，不替代日终批量任务" />
+        </span>
         <span style="display:inline-flex;align-items:center;gap:6px">
           <el-button @click="handleExport"><el-icon><Download /></el-icon>导出</el-button>
           <DemoOnlyBadge label="仅用于演示" title="导出当前页展示记录用于演示核对" />
@@ -72,6 +75,10 @@
     </div>
 
     <div class="table-area">
+      <div class="table-caliber-bar">
+        <FilterBasisNote :basis="serverFilterBasis" />
+        <span class="table-caliber-hint">注：底部「本页合计」仅为当前分页可见行小计，全量总额请以工作台服务端汇总为准</span>
+      </div>
       <el-table :data="quotaList" v-loading="loading" stripe show-summary :summary-method="getSummary" empty-text="暂无数据" style="width: 100%">
         <el-table-column prop="quotaId" label="额度ID" width="76"><template #default="{ row }"><span class="mono-num">{{ row.quotaId }}</span></template></el-table-column>
         <el-table-column prop="customerId" :label="$t('message.quota.customer')" min-width="126" show-overflow-tooltip><template #default="{ row }"><span class="mono-num">{{ row.customerId }}</span></template></el-table-column>
@@ -419,6 +426,7 @@ import { exportCsv, formatDateTime } from '@/utils/export'
 import { getGroupOptions, validateGroupQuota } from '@/api/customer'
 import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
 import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
+import FilterBasisNote from '@/components/FilterBasisNote.vue'
 import { canMutateQuota } from '@/utils/roleView'
 
 const emptyQuotaForm = () => ({
@@ -468,7 +476,7 @@ const LOCK_BUCKET_META = {
 
 export default {
   name: 'QuotaList',
-  components: { QuotaCompositeBar, DemoOnlyBadge },
+  components: { QuotaCompositeBar, DemoOnlyBadge, FilterBasisNote },
   setup() {
     const searchForm = reactive({
       customerId: '',
@@ -477,6 +485,7 @@ export default {
     })
 
     const quotaList = ref([])
+    const serverFilterBasis = ref(null)
     const loading = ref(false)
     const saving = ref(false)
     const operating = ref(false)
@@ -601,6 +610,7 @@ export default {
           if (reqSeq !== listReqSeq) return
           const rawList = (response.data && response.data.list) || []
           quotaList.value = rawList
+          serverFilterBasis.value = (response.data && response.data.filterBasis) || null
           pagination.total = (response.data && response.data.total) || rawList.length
         } else {
           // 后端 pageQuotas 单页上限为 200，这里按页拉全再过滤 SIM/DEMO_，避免截断丢行
@@ -972,6 +982,7 @@ export default {
       searchForm,
       canMutateQuota,
       quotaList,
+      serverFilterBasis,
       loading,
       saving,
       operating,
@@ -1106,6 +1117,20 @@ export default {
 
   .top-operation {
     margin-bottom: 20px;
+  }
+
+  .table-caliber-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .table-caliber-hint {
+    font-size: 11.5px;
+    color: var(--muted, #5A6577);
   }
 
   .table-area {

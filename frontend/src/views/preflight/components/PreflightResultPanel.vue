@@ -16,6 +16,19 @@
     </template>
 
     <template v-else>
+      <!-- 同页口径一致性自检告警（非阻断） -->
+      <div
+        v-if="consistencyWarnings.length > 0"
+        class="consistency-warn-strip"
+        role="alert"
+      >
+        <el-icon><WarningFilled /></el-icon>
+        <div>
+          <strong>口径一致性自检提示：</strong>
+          <span>{{ consistencyWarnings.join('；') }}</span>
+        </div>
+      </div>
+
       <!-- 结论横幅 -->
       <section class="verdict-banner" :class="`verdict--${result.verdict.toLowerCase()}`">
         <div class="verdict-icon-box">
@@ -108,6 +121,7 @@
           </span>
         </div>
 
+        <div class="margin-caliber-line">口径：名义 − 低风险缓释 = 敞口（与预检引擎保持同一权威可用口径）</div>
         <div class="margin-stats-row tabular">
           <span>实际保证金比例：<b :class="{ 'text-danger': marginMetrics.isBelow }">{{ marginMetrics.actualPct.toFixed(2) }}%</b></span>
           <span>最低要求阈值：<b>{{ marginMetrics.requiredPct.toFixed(2) }}%</b></span>
@@ -169,7 +183,7 @@
                 <td class="nowrap-cell">{{ cand.productType || '—' }}</td>
                 <td class="cell-muted nowrap-cell">{{ levelLabel(cand.quotaLevel) }}</td>
                 <td class="tabular nowrap-cell">{{ formatMaybeMoney(cand.limit) }}</td>
-                <td class="tabular cell-strong nowrap-cell">{{ formatMaybeMoney(cand.available) }}</td>
+                <td class="tabular cell-strong nowrap-cell">{{ formatMaybeMoney(cand.availableExposure ?? cand.available) }}</td>
                 <td class="nowrap-cell">
                   <span class="status-pill" :class="cand.quotaStatus === 'ACTIVE' ? 'pill--pass' : 'pill--warn'">
                     {{ quotaStatusLabel(cand.quotaStatus) }}
@@ -244,7 +258,7 @@
                 <td class="tabular nowrap-cell">{{ formatMaybeMoney(layer.limit) }}</td>
                 <td class="tabular nowrap-cell">{{ formatMaybeMoney(layer.occupied) }}</td>
                 <td class="tabular nowrap-cell">{{ formatMaybeMoney(layer.frozenOccupied) }}</td>
-                <td class="tabular cell-strong nowrap-cell">{{ formatMaybeMoney(layer.available) }}</td>
+                <td class="tabular cell-strong nowrap-cell">{{ formatMaybeMoney(layer.availableExposure ?? layer.available) }}</td>
                 <td class="tabular nowrap-cell">{{ formatMaybeMoney(layer.requestedExposure) }}</td>
                 <td class="tabular cell-proj nowrap-cell">{{ formatMaybeMoney(layer.projectedRemaining) }}</td>
                 <td class="col-status">
@@ -349,7 +363,8 @@ export default {
     marginMetrics: { type: Object, default: () => ({ visible: false }) },
     primaryBottleneckRule: { type: Object, default: null },
     bottleneckCount: { type: Number, default: 0 },
-    loading: { type: Boolean, default: false }
+    loading: { type: Boolean, default: false },
+    consistencyWarnings: { type: Array, default: () => [] }
   },
   emits: ['view-panorama', 'export-html', 'export-csv', 'export-json', 'supplement-margin', 'select-candidate'],
   setup(props, { emit }) {
@@ -369,7 +384,7 @@ export default {
       if (!layer) return true
       const status = String(layer.status || '').trim().toUpperCase()
       if (status === 'NOT_APPLICABLE' || status === 'N/A') return true
-      return [layer.limit, layer.occupied, layer.frozenOccupied, layer.available, layer.projectedRemaining]
+      return [layer.limit, layer.occupied, layer.frozenOccupied, layer.availableExposure ?? layer.available, layer.projectedRemaining]
         .every(val => !hasNumber(val))
     }
     const layerRowClass = (layer) => (
@@ -465,6 +480,25 @@ export default {
   border: 1px solid var(--border, #E5E8EE);
   padding: 4px 10px;
   border-radius: 999px;
+}
+
+.consistency-warn-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--warn-border, rgba(217, 119, 6, 0.35));
+  background: var(--warn-bg, rgba(217, 119, 6, 0.10));
+  color: var(--warn-text, #92400E);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.margin-caliber-line {
+  font-size: 11.5px;
+  color: var(--muted, #5A6577);
+  margin-bottom: 6px;
 }
 
 .verdict-banner {

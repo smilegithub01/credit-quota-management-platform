@@ -266,6 +266,9 @@
           <div class="kpi-box"><span>汇总授信总额</span><b class="num">¥{{ fmt(layersData.summary.totalQuota) }}</b></div>
           <div class="kpi-box"><span>汇总已用</span><b class="num">¥{{ fmt(layersData.summary.usedQuota) }}</b></div>
         </div>
+        <div v-if="layersData.summary" style="margin-bottom: 12px">
+          <FilterBasisNote :basis="layersData.filterBasis || layersData.summary.filterBasis || null" />
+        </div>
 
         <el-radio-group v-model="layerSubTab" style="margin-bottom: 12px">
           <el-radio-button label="quotas">限额层明细</el-radio-button>
@@ -546,6 +549,7 @@ import { getLayers, getGroups, getUsageDetails, getCustomerDrilldown } from '@/a
 import { getQuotaHierarchy, getCustomerQuotaHierarchy } from '@/api/quota'
 import { exportCsv, formatDateTime } from '@/utils/export'
 import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
+import FilterBasisNote from '@/components/FilterBasisNote.vue'
 
 const activeTab = ref('hierarchy')
 const layerSubTab = ref('quotas')
