@@ -10,6 +10,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -219,7 +220,23 @@ public final class PreflightLayerEvaluator {
             c.setRevolvingType(normalizeRevolvingType(q.getRevolvingType()));
             out.add(c);
         }
+        out.sort(CANDIDATE_ORDER);
         return out;
+    }
+
+    private static final Comparator<PreflightCandidateDTO> CANDIDATE_ORDER = Comparator
+            .comparingInt((PreflightCandidateDTO c) -> isDemoProductType(c.getProductType()) ? 1 : 0)
+            .thenComparingInt(c -> isActiveWithPositiveAvailable(c) ? 0 : 1)
+            .thenComparing(PreflightCandidateDTO::getQuotaId, Comparator.nullsLast(Comparator.naturalOrder()));
+
+    private static boolean isDemoProductType(String productType) {
+        return productType != null && productType.trim().toUpperCase().startsWith("DEMO_");
+    }
+
+    private static boolean isActiveWithPositiveAvailable(PreflightCandidateDTO c) {
+        return "ACTIVE".equalsIgnoreCase(c.getQuotaStatus())
+                && c.getAvailable() != null
+                && c.getAvailable().compareTo(BigDecimal.ZERO) > 0;
     }
 
     private static PreflightLayerResultDTO notApplicableLayer(String layerCode, String layerName) {
