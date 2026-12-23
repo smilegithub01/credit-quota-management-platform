@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UQMS NEXUS · AI 原生信贷额度管控驾驶舱</title>
+<style>
+/* ═══════════════════════════════════════════════════════════
+   UQMS NEXUS — Design Tokens
+   ═══════════════════════════════════════════════════════════ */
+:root{
+  --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --font-mono:"SF Mono","JetBrains Mono",Consolas,"Roboto Mono",monospace;
+  --r-xs:5px;--r-sm:8px;--r-md:12px;--r-lg:16px;--r-xl:22px;
+  --space:4px;
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --copilot-w:392px;
+  --sidebar-w:232px;
+  --topbar-h:60px;
+}
+/* ── DARK (default) ── */
+html[data-theme="dark"]{
+  --bg:#0a0f1c;
+  --bg-grad:radial-gradient(1200px 600px at 12% -8%,rgba(79,140,255,.10),transparent 60%),
+            radial-gradient(900px 500px at 100% 0%,rgba(139,92,246,.08),transparent 55%),
+            #0a0f1c;
+  --sidebar:rgba(13,21,38,.82);
+  --topbar:rgba(13,21,38,.72);
+  --card:rgba(17,26,46,.72);
+  --card-solid:#111a2e;
+  --card-hover:rgba(24,36,62,.82);
+  --glass-blur:blur(18px) saturate(140%);
+  --line:rgba(148,163,184,.12);
+  --line-strong:rgba(148,163,184,.22);
+  --glow-line:linear-gradient(90deg,transparent,rgba(79,140,255,.55),rgba(34,211,238,.35),transparent);
+  --txt:#e8eefb;
+  --txt-2:#a9b6cd;
+  --txt-3:#71809b;
+  --txt-4:#4c5a73;
+  --brand-1:#4f8cff;
+  --brand-2:#22d3ee;
+  --brand-soft:rgba(79,140,255,.14);
+  --ai:#8b5cf6;
+  --ai-soft:rgba(139,92,246,.15);
+  --ok:#22c55e;
+  --ok-soft:rgba(34,197,94,.13);
+  --warn:#f5a623;
+  --warn-soft:rgba(245,166,35,.13);
+  --danger:#ff5470;
+  --danger-soft:rgba(255,84,112,.13);
+  --shadow:0 10px 36px rgba(0,0,0,.34),0 2px 8px rgba(0,0,0,.2);
+  --shadow-glow:0 8px 30px rgba(79,140,255,.14);
+  --track:rgba(148,163,184,.14);
+  --grid-line:rgba(148,163,184,.07);
+  --chip:rgba(148,163,184,.08);
+  --sel:rgba(79,140,255,.16);
+}
+/* ── LIGHT ── */
+html[data-theme="light"]{
+  --bg:#f4f7fc;
+  --bg-grad:radial-gradient(1000px 500px at 10% -10%,rgba(79,140,255,.10),transparent 60%),
+            radial-gradient(800px 400px at 100% 0%,rgba(139,92,246,.08),transparent 55%),
+            #f4f7fc;
+  --sidebar:rgba(255,255,255,.86);
+  --topbar:rgba(255,255,255,.8);
+  --card:rgba(255,255,255,.82);
+  --card-solid:#ffffff;
+  --card-hover:rgba(255,255,255,.96);
+  --glass-blur:blur(16px) saturate(130%);
+  --line:rgba(15,23,42,.09);
+  --line-strong:rgba(15,23,42,.16);
+  --glow-line:linear-gradient(90deg,transparent,rgba(79,140,255,.5),rgba(34,150,180,.3),transparent);
+  --txt:#16213a;
+  --txt-2:#475569;
+  --txt-3:#7c8aa3;
+  --txt-4:#a2aec1;
+  --brand-1:#2f6fe4;
+  --brand-2:#0891b2;
+  --brand-soft:rgba(47,111,228,.10);
+  --ai:#7c3aed;
+  --ai-soft:rgba(124,58,237,.10);
+  --ok:#16a34a;
+  --ok-soft:rgba(22,163,74,.11);
+  --warn:#d97706;
+  --warn-soft:rgba(217,119,6,.11);
+  --danger:#dc2f4b;
+  --danger-soft:rgba(220,47,75,.11);
+  --shadow:0 10px 34px rgba(15,23,42,.08),0 2px 8px rgba(15,23,42,.04);
+  --shadow-glow:0 8px 30px rgba(47,111,228,.10);
+  --track:rgba(15,23,42,.10);
+  --grid-line:rgba(15,23,42,.06);
+  --chip:rgba(15,23,42,.045);
+  --sel:rgba(47,111,228,.12);
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:var(--font-sans);
+  background:var(--bg-grad);
+  background-attachment:fixed;
+  color:var(--txt);
+  font-size:13px;
+  line-height:1.5;
+  overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+  transition:background .4s var(--ease),color .4s var(--ease);
+}
+.num{font-family:var(--font-mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:8px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ═══════════════════════════════════════════════════════════
+   Layout
+   ═══════════════════════════════════════════════════════════ */
+.app{display:flex;height:100vh;width:100vw;overflow:hidden}
+.sidebar{
+  width:var(--sidebar-w);flex:none;height:100%;
+  background:var(--sidebar);backdrop-filter:var(--glass-blur);
+  border-right:1px solid var(--line);
+  display:flex;flex-direction:column;
+  transition:width .3s var(--ease);
+  z-index:30;
+}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;height:100%}
+.topbar{
+  height:var(--topbar-h);flex:none;
+  background:var(--topbar);backdrop-filter:var(--glass-blur);
+  border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 22px;gap:16px;z-index:20;
+}
+.content{flex:1;overflow-y:auto;overflow-x:hidden;padding:22px 26px 40px}
+.copilot{
+  width:var(--copilot-w);flex:none;height:100%;
+  background:var(--sidebar);backdrop-filter:var(--glass-blur);
+  border-left:1px solid var(--line);
+  display:flex;flex-direction:column;
+  transition:width .35s var(--ease),opacity .3s var(--ease);
+  z-index:25;overflow:hidden;
+}
+body.copilot-closed .copilot{width:0;opacity:0;border-left-color:transparent}
+
+/* ═══════════════════════════════════════════════════════════
+   Sidebar
+   ═══════════════════════════════════════════════════════════ */
+.sidebar .brand{height:var(--topbar-h);display:flex;align-items:center;gap:11px;padding:0 20px;border-bottom:1px solid var(--line);flex:none;cursor:pointer}
+.brand-mark{
+  width:34px;height:34px;flex:none;border-radius:10px;
+  background:linear-gradient(135deg,var(--brand-1),var(--ai));
+  display:grid;place-items:center;color:#fff;
+  box-shadow:0 4px 16px rgba(79,140,255,.4);position:relative;overflow:hidden;
+}
+.brand-mark::after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.3),transparent 50%)}
+.brand-mark svg{width:19px;height:19px;position:relative;z-index:1}
+.brand-txt{display:flex;flex-direction:column;line-height:1.15;white-space:nowrap}
+.brand-txt b{font-size:14px;letter-spacing:.3px;font-weight:700}
+.brand-txt small{font-size:8px;letter-spacing:1.6px;color:var(--txt-3);margin-top:3px;font-weight:600}
+.brand-txt .nexus{color:var(--brand-2)}
+.nav{flex:1;overflow-y:auto;padding:12px 10px}
+.nav-group{margin-bottom:14px}
+.nav-label{font-size:9px;letter-spacing:1.6px;color:var(--txt-4);font-weight:700;padding:8px 12px 7px;text-transform:uppercase;white-space:nowrap}
+.nav-item{
+  display:flex;align-items:center;gap:11px;height:40px;padding:0 12px;
+  border-radius:var(--r-sm);color:var(--txt-2);cursor:pointer;
+  font-size:12.5px;font-weight:500;position:relative;white-space:nowrap;
+  transition:all .18s var(--ease);margin-bottom:2px;
+}
+.nav-item svg{width:17px;height:17px;flex:none;opacity:.85}
+.nav-item:hover{background:var(--chip);color:var(--txt)}
+.nav-item.active{
+  background:linear-gradient(90deg,var(--brand-soft),transparent);
+  color:var(--txt);font-weight:650;
+}
+.nav-item.active::before{
+  content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;
+  background:linear-gradient(180deg,var(--brand-1),var(--brand-2));box-shadow:0 0 10px var(--brand-1);
+}
+.nav-item.active svg{color:var(--brand-2);opacity:1}
+.nav-badge{margin-left:auto;font-size:9px;font-weight:700;padding:1px 7px;border-radius:20px;background:var(--ai-soft);color:var(--ai);font-family:var(--font-mono)}
+.nav-badge.hot{background:var(--danger-soft);color:var(--danger)}
+.sidebar-foot{padding:12px 16px;border-top:1px solid var(--line);font-size:10.5px;color:var(--txt-3);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.status-dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft);animation:pulseDot 2.4s infinite}
+.sidebar-foot .ver{margin-left:auto;font-family:var(--font-mono);color:var(--txt-4)}
+body.sidebar-collapsed .sidebar{width:68px}
+body.sidebar-collapsed .brand-txt,body.sidebar-collapsed .nav-label,
+body.sidebar-collapsed .nav-item span,body.sidebar-collapsed .nav-badge,
+body.sidebar-collapsed .sidebar-foot span:not(.status-dot){display:none}
+body.sidebar-collapsed .nav-item{justify-content:center;padding:0}
+body.sidebar-collapsed .brand{justify-content:center;padding:0}
+
+/* ═══════════════════════════════════════════════════════════
+   Topbar
+   ═══════════════════════════════════════════════════════════ */
+.top-left,.top-right{display:flex;align-items:center;gap:12px}
+.icon-btn{
+  width:34px;height:34px;border:1px solid var(--line);border-radius:9px;
+  background:var(--chip);color:var(--txt-2);display:grid;place-items:center;cursor:pointer;
+  transition:all .18s var(--ease);
+}
+.icon-btn:hover{color:var(--txt);border-color:var(--line-strong);background:var(--sel)}
+.icon-btn svg{width:16px;height:16px}
+.crumb{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--txt-3)}
+.crumb b{color:var(--txt);font-weight:600}
+.crumb svg{width:13px;height:13px;color:var(--txt-4)}
+.cmdk{
+  height:32px;max-width:300px;min-width:210px;padding:0 10px;
+  display:flex;align-items:center;gap:9px;border:1px solid var(--line);
+  border-radius:9px;background:var(--chip);color:var(--txt-3);cursor:pointer;
+  font-size:12px;transition:all .18s var(--ease);
+}
+.cmdk:hover{border-color:var(--line-strong)}
+.cmdk svg{width:14px;height:14px}
+.cmdk kbd{margin-left:auto;font-family:var(--font-mono);font-size:10px;padding:2px 6px;border:1px solid var(--line-strong);border-radius:5px;color:var(--txt-3)}
+.theme-toggle{
+  width:58px;height:30px;border-radius:20px;border:1px solid var(--line);
+  background:var(--chip);position:relative;cursor:pointer;flex:none;transition:all .3s var(--ease);
+}
+.theme-toggle .knob{
+  position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;
+  background:linear-gradient(135deg,var(--brand-1),var(--ai));
+  display:grid;place-items:center;color:#fff;
+  transition:transform .35s var(--ease);box-shadow:0 2px 8px rgba(79,140,255,.45);
+}
+html[data-theme="light"] .theme-toggle .knob{transform:translateX(28px)}
+.theme-toggle svg{width:12px;height:12px}
+.avatar{
+  width:32px;height:32px;border-radius:9px;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--brand-1),var(--ai));color:#fff;font-weight:700;font-size:12px;
+  box-shadow:0 3px 12px rgba(79,140,255,.3);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Page / Shared
+   ═══════════════════════════════════════════════════════════ */
+.page{display:none;animation:pageIn .45s var(--ease)}
+.page.active{display:block}
+@keyframes pageIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap}
+.page-title{font-size:22px;font-weight:750;letter-spacing:-.4px;display:flex;align-items:center;gap:10px}
+.page-title .spark{font-size:16px;filter:drop-shadow(0 0 8px var(--ai))}
+.ai-grad{background:linear-gradient(100deg,var(--brand-2),var(--ai));-webkit-background-clip:text;background-clip:text;color:transparent}
+.page-sub{font-size:12px;color:var(--txt-3);margin-top:5px}
+.head-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+
+.card{
+  background:var(--card);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--line);border-radius:var(--r-md);
+  box-shadow:var(--shadow);position:relative;overflow:hidden;
+}
+.card.glow::before{
+  content:"";position:absolute;top:0;left:0;right:0;height:1px;background:var(--glow-line);
+}
+.card.pad{padding:18px}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:15px 18px 0}
+.card-h h3{font-size:13px;font-weight:650;display:flex;align-items:center;gap:8px}
+.card-h .hint{font-size:10.5px;color:var(--txt-3)}
+.card-b{padding:15px 18px}
+
+.grid{display:grid;gap:14px}
+.g-4{grid-template-columns:repeat(4,1fr)}
+.g-3{grid-template-columns:repeat(3,1fr)}
+.g-2{grid-template-columns:repeat(2,1fr)}
+.row{margin-bottom:14px}
+
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:650;padding:3px 9px;border-radius:20px;white-space:nowrap}
+.tag svg{width:11px;height:11px}
+.tag.ok{background:var(--ok-soft);color:var(--ok)}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.tag.danger{background:var(--danger-soft);color:var(--danger)}
+.tag.ai{background:var(--ai-soft);color:var(--ai)}
+.tag.brand{background:var(--brand-soft);color:var(--brand-2)}
+.tag.muted{background:var(--chip);color:var(--txt-3)}
+.dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+
+.btn{
+  height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--line-strong);
+  background:var(--chip);color:var(--txt-2);font-size:12px;font-weight:600;cursor:pointer;
+  display:inline-flex;align-items:center;gap:7px;transition:all .18s var(--ease);font-family:inherit;
+}
+.btn:hover{color:var(--txt);border-color:var(--brand-1);background:var(--sel)}
+.btn svg{width:14px;height:14px}
+.btn.primary{
+  border-color:transparent;color:#fff;
+  background:linear-gradient(135deg,var(--brand-1),var(--brand-2));
+  box-shadow:0 4px 16px rgba(79,140,255,.3);
+}
+.btn.primary:hover{filter:brightness(1.1);color:#fff}
+.btn.ai{
+  border-color:transparent;color:#fff;
+  background:linear-gradient(135deg,var(--ai),var(--brand-1));
+  box-shadow:0 4px 16px rgba(139,92,246,.3);
+}
+.btn.ai:hover{filter:brightness(1.1);color:#fff}
+.btn.sm{height:28px;padding:0 10px;font-size:11px}
+
+/* ── KPI card ── */
+.kpi{padding:16px 17px;transition:transform .25s var(--ease),border-color .25s var(--ease)}
+.kpi:hover{transform:translateY(-3px);border-color:var(--line-strong)}
+.kpi::after{
+  content:"";position:absolute;right:-28px;top:-28px;width:100px;height:100px;border-radius:50%;
+  background:radial-gradient(circle,var(--brand-soft),transparent 70%);pointer-events:none;
+}
+.kpi.ai-card::after{background:radial-gradient(circle,var(--ai-soft),transparent 70%)}
+.kpi-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.kpi-label{font-size:11.5px;color:var(--txt-3);font-weight:600;display:flex;align-items:center;gap:7px}
+.kpi-ico{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand-2)}
+.kpi-ico svg{width:15px;height:15px}
+.kpi.ai-card .kpi-ico{background:var(--ai-soft);color:var(--ai)}
+.kpi-val{font-size:27px;font-weight:750;letter-spacing:-1px;line-height:1.1;position:relative;display:inline-block}
+.kpi-val .unit{font-size:13px;font-weight:600;color:var(--txt-3);margin-left:3px;letter-spacing:0}
+.kpi-val.glow{text-shadow:0 0 22px rgba(79,140,255,.35)}
+.kpi-foot{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:10.5px;color:var(--txt-3)}
+.delta{font-family:var(--font-mono);font-weight:700;font-size:10px;padding:2px 6px;border-radius:5px}
+.delta.up{color:var(--ok);background:var(--ok-soft)}
+.delta.down{color:var(--danger);background:var(--danger-soft)}
+.conf{
+  font-size:9px;font-family:var(--font-mono);color:var(--ai);
+  display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:5px;background:var(--ai-soft);font-weight:600;
+}
+.conf svg{width:10px;height:10px}
+
+/* ── AI Insight card ── */
+.ai-insight{padding:0;overflow:hidden}
+.ai-insight::before{content:"";position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--ai),var(--brand-2),transparent)}
+.ai-head{
+  display:flex;align-items:center;gap:10px;padding:14px 18px;
+  background:linear-gradient(90deg,var(--ai-soft),transparent 70%);
+  border-bottom:1px solid var(--line);
+}
+.ai-head .spark{font-size:17px;filter:drop-shadow(0 0 9px var(--ai));animation:sparkFloat 3s ease-in-out infinite}
+@keyframes sparkFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(8deg)}}
+.ai-head h3{font-size:13px;font-weight:700}
+.ai-head .live{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:10px;color:var(--ai);font-weight:650;font-family:var(--font-mono)}
+.ai-head .live .d{width:6px;height:6px;border-radius:50%;background:var(--ai);animation:pulseDot 1.6s infinite}
+.ai-body{padding:16px 18px}
+.insight-title{font-size:14px;font-weight:650;line-height:1.5;margin-bottom:10px}
+.insight-title em{font-style:normal;color:var(--brand-2)}
+.fact-row{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}
+.fact{
+  display:inline-flex;align-items:center;gap:6px;font-size:10.5px;
+  padding:5px 10px;border-radius:7px;background:var(--chip);border:1px solid var(--line);
+  color:var(--txt-2);
+}
+.fact b{font-family:var(--font-mono);color:var(--txt);font-weight:700}
+.fact .fl{width:5px;height:5px;border-radius:50%;background:var(--brand-2)}
+.fact.warn .fl{background:var(--warn)}
+.fact.danger .fl{background:var(--danger)}
+.ask-box{
+  display:flex;align-items:center;gap:10px;padding:9px 10px 9px 13px;
+  border:1px solid var(--line-strong);border-radius:10px;background:var(--chip);
+}
+.ask-box input{flex:1;background:transparent;border:none;outline:none;color:var(--txt);font-size:12px;font-family:inherit}
+.ask-box input::placeholder{color:var(--txt-4)}
+.ask-box .send{
+  width:28px;height:28px;border-radius:7px;border:none;cursor:pointer;flex:none;
+  background:linear-gradient(135deg,var(--ai),var(--brand-1));color:#fff;display:grid;place-items:center;
+}
+.ask-box .send svg{width:14px;height:14px}
+
+/* ── Chart ── */
+.chart-wrap{position:relative}
+.trend-svg{width:100%;height:210px;display:block;overflow:visible}
+.glow-line{filter:drop-shadow(0 0 6px rgba(79,140,255,.65)) drop-shadow(0 0 14px rgba(34,211,238,.35))}
+.axis-txt{fill:var(--txt-4);font-size:9.5px;font-family:var(--font-mono)}
+.grid-l{stroke:var(--grid-line);stroke-width:1}
+
+.donut-wrap{display:flex;align-items:center;justify-content:center;gap:18px;padding:6px 0 2px}
+.donut{width:132px;height:132px;flex:none;position:relative}
+.donut svg{width:100%;height:100%;transform:rotate(-90deg)}
+.donut .seg{fill:none;stroke-width:11;stroke-linecap:round;transition:stroke-dashoffset 1.2s var(--ease)}
+.donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.donut-center b{font-size:23px;font-weight:750;letter-spacing:-1px}
+.donut-center small{font-size:9.5px;color:var(--txt-3);margin-top:1px}
+.legend{display:flex;flex-direction:column;gap:9px;flex:1;min-width:0}
+.legend-row{display:flex;align-items:center;gap:8px;font-size:11px}
+.legend-row .sw{width:8px;height:8px;border-radius:3px;flex:none}
+.legend-row .lb{color:var(--txt-2);flex:1;white-space:nowrap}
+.legend-row .vl{font-family:var(--font-mono);font-weight:700;color:var(--txt)}
+
+.bar-list{display:flex;flex-direction:column;gap:12px}
+.bar-item .bar-top{display:flex;justify-content:space-between;font-size:11px;margin-bottom:6px}
+.bar-item .bar-top .n{color:var(--txt-2)}
+.bar-item .bar-top .v{font-family:var(--font-mono);font-weight:700}
+.bar-track{height:7px;border-radius:6px;background:var(--track);overflow:hidden}
+.bar-fill{height:100%;border-radius:6px;width:0;transition:width 1.1s var(--ease)}
+
+/* ── Table ── */
+.tbl-wrap{overflow-x:auto}
+table.tbl{width:100%;border-collapse:collapse;font-size:11.5px;white-space:nowrap}
+.tbl th{
+  text-align:left;font-size:10px;font-weight:650;color:var(--txt-3);
+  padding:10px 12px;border-bottom:1px solid var(--line);letter-spacing:.3px;text-transform:uppercase;
+  position:sticky;top:0;background:var(--card-solid);z-index:2;
+}
+.tbl td{padding:11px 12px;border-bottom:1px solid var(--line);color:var(--txt-2)}
+.tbl tr:last-child td{border-bottom:none}
+.tbl tbody tr{transition:background .15s var(--ease)}
+.tbl tbody tr:hover{background:var(--chip)}
+.tbl .cid{font-family:var(--font-mono);font-size:10.5px;color:var(--brand-2);font-weight:600}
+.tbl .cname{color:var(--txt);font-weight:600}
+.tbl .money{font-family:var(--font-mono);font-variant-numeric:tabular-nums;color:var(--txt);font-weight:600}
+.tbl .rate{font-family:var(--font-mono);font-weight:700}
+.tbl .rate.hi{color:var(--danger)}
+.tbl .rate.mid{color:var(--warn)}
+.tbl .rate.lo{color:var(--ok)}
+.mini-bar{width:90px;height:6px;border-radius:5px;background:var(--track);overflow:hidden;display:inline-block;vertical-align:middle}
+.mini-bar i{display:block;height:100%;border-radius:5px}
+
+/* ── Tree (六级额度 / 三层管控) ── */
+.tree{font-size:11.5px}
+.tnode{
+  display:flex;align-items:center;gap:9px;padding:8px 11px;border-radius:8px;
+  border:1px solid var(--line);background:var(--chip);margin-bottom:7px;position:relative;
+  transition:all .18s var(--ease);cursor:pointer;
+}
+.tnode:hover{border-color:var(--line-strong);background:var(--sel)}
+.tnode .lv{
+  font-family:var(--font-mono);font-size:9px;font-weight:700;padding:2px 6px;border-radius:5px;flex:none;
+  background:var(--brand-soft);color:var(--brand-2);
+}
+.tnode.l2{margin-left:18px}.tnode.l3{margin-left:36px}.tnode.l4{margin-left:54px}.tnode.l5{margin-left:72px}.tnode.l6{margin-left:90px}
+.tnode .tname{font-weight:600;color:var(--txt);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tnode .tval{font-family:var(--font-mono);font-size:10.5px;color:var(--txt-2)}
+.tnode .trate{font-family:var(--font-mono);font-size:10px;font-weight:700;color:var(--warn)}
+.tnode .trail::before{content:"";position:absolute;left:-14px;top:-9px;bottom:50%;width:1px;background:var(--line-strong)}
+
+/* ═══════════════════════════════════════════════════════════
+   Copilot
+   ═══════════════════════════════════════════════════════════ */
+.cop-inner{width:var(--copilot-w);height:100%;display:flex;flex-direction:column}
+.cop-head{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:11px;flex:none}
+.cop-logo{
+  width:34px;height:34px;border-radius:10px;flex:none;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--ai),var(--brand-1));color:#fff;
+  box-shadow:0 4px 16px rgba(139,92,246,.35);position:relative;
+}
+.cop-logo svg{width:18px;height:18px}
+.cop-logo::after{content:"";position:absolute;inset:-3px;border-radius:12px;border:1px solid var(--ai);opacity:.4;animation:ring 2.5s infinite}
+@keyframes ring{0%{transform:scale(.9);opacity:.5}100%{transform:scale(1.25);opacity:0}}
+.cop-head h3{font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px}
+.cop-head .sub{font-size:10px;color:var(--txt-3);margin-top:2px}
+.cop-head .collapse{margin-left:auto}
+.cop-body{flex:1;overflow-y:auto;padding:16px 18px}
+.cop-msg{margin-bottom:16px;animation:pageIn .4s var(--ease)}
+.cop-msg.user{text-align:right}
+.cop-bubble{
+  display:inline-block;max-width:92%;text-align:left;padding:10px 13px;border-radius:12px;
+  font-size:11.5px;line-height:1.6;color:var(--txt-2);
+  background:var(--chip);border:1px solid var(--line);
+}
+.cop-msg.user .cop-bubble{background:var(--brand-soft);border-color:transparent;color:var(--txt)}
+.cop-msg.ai .cop-bubble{background:var(--ai-soft);border-color:rgba(139,92,246,.2)}
+.cop-msg.ai .who{font-size:9.5px;color:var(--ai);font-weight:700;margin-bottom:5px;display:flex;align-items:center;gap:5px}
+
+.src-badge{
+  display:inline-flex;align-items:center;gap:5px;font-size:9.5px;font-family:var(--font-mono);
+  padding:2px 7px;border-radius:5px;background:var(--chip);border:1px solid var(--line);
+  color:var(--txt-3);margin:4px 4px 0 0;
+}
+.src-badge svg{width:10px;height:10px;color:var(--brand-2)}
+
+.think{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:10px;background:var(--ai-soft);border:1px solid rgba(139,92,246,.2);font-size:11px;color:var(--ai);font-weight:600;margin-bottom:14px}
+.think .dots{display:flex;gap:4px}
+.think .dots i{width:5px;height:5px;border-radius:50%;background:var(--ai);animation:bounce 1.2s infinite}
+.think .dots i:nth-child(2){animation-delay:.15s}
+.think .dots i:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-5px);opacity:1}}
+
+.step-trace{border-left:1px solid var(--line-strong);margin:6px 0 6px 6px;padding-left:14px}
+.step{position:relative;padding:6px 0;font-size:10.5px;color:var(--txt-2)}
+.step::before{content:"";position:absolute;left:-19px;top:11px;width:8px;height:8px;border-radius:50%;background:var(--track);border:2px solid var(--card-solid)}
+.step.done::before{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+.step.run::before{background:var(--ai);box-shadow:0 0 0 3px var(--ai-soft);animation:pulseDot 1.4s infinite}
+.step b{color:var(--txt);font-weight:650}
+.step .st{font-family:var(--font-mono);font-size:9px;margin-left:6px;color:var(--txt-4)}
+
+.cop-input{border-top:1px solid var(--line);padding:13px 16px;flex:none}
+.cop-input .ask-box input{font-size:11.5px}
+
+/* ═══════════════════════════════════════════════════════════
+   P2 preflight specials
+   ═══════════════════════════════════════════════════════════ */
+.pf-grid{display:grid;grid-template-columns:minmax(240px,270px) minmax(300px,1fr) minmax(280px,308px);gap:14px;align-items:start}
+.form-row{margin-bottom:13px}
+.form-row label{display:block;font-size:10.5px;color:var(--txt-3);font-weight:600;margin-bottom:6px}
+.form-ctl{
+  width:100%;height:36px;border:1px solid var(--line-strong);border-radius:8px;
+  background:var(--chip);color:var(--txt);padding:0 11px;font-size:12px;font-family:inherit;outline:none;
+}
+.form-ctl:focus{border-color:var(--brand-1);box-shadow:0 0 0 3px var(--brand-soft)}
+select.form-ctl{appearance:none;cursor:pointer}
+.seg-ctl{display:flex;gap:5px}
+.seg-ctl button{
+  flex:1;height:32px;border-radius:7px;border:1px solid var(--line);background:var(--chip);
+  color:var(--txt-3);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;
+}
+.seg-ctl button.on{background:var(--brand-soft);border-color:var(--brand-1);color:var(--txt)}
+.sandbox-note{
+  display:flex;gap:8px;align-items:flex-start;font-size:10px;color:var(--txt-3);
+  padding:9px 10px;border-radius:8px;background:var(--chip);border:1px dashed var(--line-strong);margin-top:4px;
+}
+.sandbox-note svg{width:13px;height:13px;flex:none;color:var(--ok);margin-top:1px}
+
+.verdict{padding:18px;border-radius:var(--r-md);background:linear-gradient(135deg,var(--warn-soft),transparent 70%);border:1px solid rgba(245,166,35,.25)}
+.verdict-top{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.verdict-ico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--warn-soft);color:var(--warn);flex:none}
+.verdict-ico svg{width:22px;height:22px}
+.verdict h2{font-size:16px;font-weight:750;white-space:nowrap}
+.verdict .meta{font-size:10px;color:var(--txt-3);margin-top:3px;font-family:var(--font-mono);white-space:nowrap}
+.snap-id{margin-left:auto;text-align:right;flex:none}
+.snap-id small{display:block;font-size:9px;color:var(--txt-4);margin-bottom:3px}
+.snap-id code{font-family:var(--font-mono);font-size:10px;color:var(--brand-2);background:var(--chip);padding:3px 7px;border-radius:6px;border:1px solid var(--line)}
+@media(max-width:1440px){.verdict-top{flex-wrap:wrap}.snap-id{margin-left:0;width:100%;text-align:left;display:flex;align-items:center;gap:8px}.snap-id small{margin:0}}
+.recon-tbl{width:100%;border-collapse:collapse;font-size:10.5px}
+.recon-tbl th{text-align:left;color:var(--txt-3);font-weight:600;padding:7px 8px;border-bottom:1px solid var(--line);font-size:9.5px}
+.recon-tbl td{padding:8px;border-bottom:1px solid var(--line);color:var(--txt-2)}
+.recon-tbl tr:last-child td{border:none}
+.recon-tbl .rule{font-family:var(--font-mono);font-size:9.5px;color:var(--txt-3)}
+
+.solution{padding:11px 12px;border-radius:9px;border:1px solid var(--line);background:var(--chip);margin-bottom:9px;transition:all .18s var(--ease);cursor:pointer}
+.solution:hover{border-color:var(--ai);background:var(--ai-soft)}
+.solution .s-top{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.solution .s-num{width:19px;height:19px;border-radius:6px;display:grid;place-items:center;background:var(--ai-soft);color:var(--ai);font-size:10px;font-weight:700;font-family:var(--font-mono)}
+.solution .s-t{font-size:11.5px;font-weight:650}
+.solution .s-d{font-size:10.5px;color:var(--txt-3);line-height:1.55;padding-left:27px}
+.solution .s-tag{margin-left:auto;font-size:9px;font-family:var(--font-mono);color:var(--ok)}
+
+/* ═══════════════════════════════════════════════════════════
+   Animations
+   ═══════════════════════════════════════════════════════════ */
+@keyframes pulseDot{0%,100%{box-shadow:0 0 0 0 currentColor;opacity:1}50%{box-shadow:0 0 0 5px transparent;opacity:.6}}
+.rise{opacity:0;transform:translateY(14px)}
+.page.active .rise{animation:riseIn .55s var(--ease) forwards}
+@keyframes riseIn{to{opacity:1;transform:none}}
+.d1{animation-delay:.04s!important}.d2{animation-delay:.09s!important}.d3{animation-delay:.14s!important}
+.d4{animation-delay:.19s!important}.d5{animation-delay:.24s!important}.d6{animation-delay:.29s!important}
+
+/* ── Toast ── */
+.toast{
+  position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);
+  padding:11px 18px;border-radius:10px;background:var(--card-solid);border:1px solid var(--line-strong);
+  box-shadow:var(--shadow);font-size:12px;color:var(--txt);z-index:100;opacity:0;pointer-events:none;
+  transition:all .3s var(--ease);display:flex;align-items:center;gap:9px;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast svg{width:15px;height:15px;color:var(--ok)}
+
+/* ── responsive ── */
+@media(max-width:1280px){.pf-grid{grid-template-columns:1fr 1fr}.pf-grid .pf-ai{grid-column:1/-1}}
+@media(max-width:1100px){
+  .g-4{grid-template-columns:repeat(2,1fr)}
+  .cmdk{min-width:0;width:34px;padding:0;justify-content:center}.cmdk span,.cmdk kbd{display:none}
+}
+@media(max-width:991px){
+  :root{--sidebar-w:0px}
+  .sidebar{position:fixed;left:0;top:0;bottom:0;width:232px;transform:translateX(-100%);transition:transform .3s var(--ease)}
+  body.mobile-nav-open .sidebar{transform:translateX(0)}
+  .copilot{position:fixed;right:0;top:0;bottom:0;box-shadow:-10px 0 40px rgba(0,0,0,.3)}
+  body.copilot-closed .copilot{transform:translateX(100%)}
+  .pf-grid{grid-template-columns:1fr}
+}
+@media(max-width:767px){
+  .content{padding:16px 14px 32px}
+  .g-4,.g-3,.g-2{grid-template-columns:1fr 1fr}
+  .page-title{font-size:19px}
+  .crumb{display:none}
+  .topbar{padding:0 13px}
+  .kpi-val{font-size:22px}
+  .g-2.single,.g-3.single{grid-template-columns:1fr}
+}
+@media(max-width:480px){.g-4,.g-3,.g-2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<!-- SVG icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <linearGradient id="lg1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="var(--brand-1)"/><stop offset="1" stop-color="var(--brand-2)"/></linearGradient>
+  <linearGradient id="areaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--brand-1)" stop-opacity=".32"/><stop offset="1" stop-color="var(--brand-1)" stop-opacity="0"/></linearGradient>
+  <linearGradient id="lineG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="var(--brand-1)"/><stop offset=".5" stop-color="var(--brand-2)"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M4 18V9m5 9V5m5 13v-7m5 7V8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/><circle cx="19" cy="8" r="2" fill="currentColor"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M20 8V5a1 1 0 0 0-1-1h-3M4 16v3a1 1 0 0 0 1 1h3m12-4v3a1 1 0 0 1-1 1h-3M4 12h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .8-3 2s1.2 1.8 3 2 3 .8 3 2-1.3 2-3 2c-1.3 0-2.4-.5-3-1.5M12 6v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5M16 5.5a3.2 3.2 0 0 1 0 6M18 15c2 .8 3 2.4 3 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 19h5a4 4 0 0 0 0-8h-2a4 4 0 0 1 0-8h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M13.7 20a2 2 0 0 1-3.4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" fill="currentColor"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z" fill="currentColor"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" fill="currentColor" opacity=".7"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3L2 20h20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v5m0 3v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 7h6v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</defs>
+</svg>
+
+<div class="app">
+  <!-- ══════════ Sidebar ══════════ -->
+  <aside class="sidebar">
+    <div class="brand" onclick="closeMobileNav()">
+      <div class="brand-mark"><svg><use href="#i-logo"/></svg></div>
+      <div class="brand-txt"><b>UQMS <span class="nexus">NEXUS</span></b><small>AI-NATIVE CREDIT OPS</small></div>
+    </div>
+    <nav class="nav">
+      <div class="nav-group">
+        <div class="nav-label">驾驶舱</div>
+        <div class="nav-item active" data-page="p1"><svg><use href="#i-home"/></svg><span>智能工作台</span></div>
+        <div class="nav-item" data-page="p2"><svg><use href="#i-scan"/></svg><span>业务前预检</span><span class="nav-badge">AI</span></div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">额度管控</div>
+        <div class="nav-item" data-page="p3"><svg><use href="#i-coin"/></svg><span>额度管理</span></div>
+        <div class="nav-item" data-page="p4"><svg><use href="#i-grid"/></svg><span>多维查询视图</span></div>
+        <div class="nav-item"><svg><use href="#i-users"/></svg><span>客户管理</span></div>
+        <div class="nav-item"><svg><use href="#i-route"/></svg><span>审批流程</span><span class="nav-badge hot">3</span></div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">智能中心</div>
+        <div class="nav-item" onclick="toggleCopilot()"><svg><use href="#i-spark"/></svg><span>AI Copilot</span><span class="nav-badge">LIVE</span></div>
+      </div>
+    </nav>
+    <div class="sidebar-foot">
+      <span class="status-dot"></span><span>所有系统运行正常</span><span class="ver">v3.0 NEXUS</span>
+    </div>
+  </aside>
+
+  <!-- ══════════ Main ══════════ -->
+  <div class="main">
+    <header class="topbar">
+      <div class="top-left">
+        <button class="icon-btn" onclick="toggleSidebar()" aria-label="菜单"><svg><use href="#i-menu"/></svg></button>
+        <div class="crumb"><span>管控平台</span><svg><use href="#i-chev"/></svg><b id="crumbNow">智能工作台</b></div>
+      </div>
+      <div class="top-right">
+        <div class="cmdk" onclick="toast('⌘K 命令面板（原型演示）')"><svg><use href="#i-search"/></svg><span>搜索客户、额度、功能...</span><kbd>⌘ K</kbd></div>
+        <div class="theme-toggle" onclick="toggleTheme()" title="切换主题"><div class="knob"><svg><use href="#i-moon" id="themeIcon"/></svg></div></div>
+        <button class="icon-btn" onclick="toast('您有 3 条待处理预警')" style="position:relative" aria-label="通知"><svg><use href="#i-bell"/></svg><span class="status-dot" style="position:absolute;top:6px;right:7px;background:var(--danger)"></span></button>
+        <button class="icon-btn" onclick="toggleCopilot()" aria-label="AI 助手" style="color:var(--ai)"><svg><use href="#i-spark"/></svg></button>
+        <div class="avatar">管</div>
+      </div>
+    </header>
+
+    <main class="content">
+
+      <!-- ══════════ P1 智能工作台 ══════════ -->
+      <section class="page active" id="page-p1">
+        <div class="page-head rise d1">
+          <div>
+            <div class="page-title">下午好，管理员 <span class="spark">✨</span></div>
+            <div class="page-sub">2026年12月20日 星期六 · <span class="ai-grad">AI 已为您完成今日全量额度巡检</span></div>
+          </div>
+          <div class="head-actions">
+            <span class="tag ai"><svg><use href="#i-spark"/></svg>AI 增强视图</span>
+            <button class="btn" onclick="toast('数据已刷新至最新')"><svg><use href="#i-refresh"/></svg>刷新数据</button>
+          </div>
+        </div>
+
+        <!-- KPI -->
+        <div class="grid g-4 row">
+          <div class="card glow kpi rise d1">
+            <div class="kpi-top"><span class="kpi-label">客户总数</span><span class="kpi-ico"><svg><use href="#i-users"/></svg></span></div>
+            <div class="kpi-val num glow">7<span class="unit">家</span></div>
+            <div class="kpi-foot"><span class="delta up">+2</span> 本月新增 2 家客户</div>
+          </div>
+          <div class="card glow kpi rise d2">
+            <div class="kpi-top"><span class="kpi-label">授信总额</span><span class="kpi-ico"><svg><use href="#i-coin"/></svg></span></div>
+            <div class="kpi-val num glow">10.89<span class="unit">亿元</span></div>
+            <div class="kpi-foot"><span class="delta up">+5.2%</span> 较上月 <span class="conf"><svg><use href="#i-spark"/></svg>98%</span></div>
+          </div>
+          <div class="card glow kpi rise d3">
+            <div class="kpi-top"><span class="kpi-label">已用额度</span><span class="kpi-ico"><svg><use href="#i-trend"/></svg></span></div>
+            <div class="kpi-val num glow">3.26<span class="unit">亿元</span></div>
+            <div class="kpi-foot"><span class="delta up">+1.8%</span> 整体占用率 <b class="num" style="color:var(--txt)">29.9%</b></div>
+          </div>
+          <div class="card glow kpi ai-card rise d4">
+            <div class="kpi-top"><span class="kpi-label">可用额度</span><span class="kpi-ico"><svg><use href="#i-shield"/></svg></span></div>
+            <div class="kpi-val num glow">7.63<span class="unit">亿元</span></div>
+            <div class="kpi-foot"><span class="delta down">-0.4%</span> <span class="conf"><svg><use href="#i-spark"/></svg>AI 校验通过</span></div>
+          </div>
+        </div>
+
+        <!-- AI 智能监测摘要 -->
+        <div class="card ai-insight row rise d3">
+          <div class="ai-head">
+            <span class="spark">✨</span><h3>智能监测摘要</h3>
+            <span class="tag muted" style="margin-left:6px">确定性规则</span>
+            <span class="tag ai">AI 解读</span>
+            <div class="live"><span class="d"></span>LIVE · 刚刚更新</div>
+          </div>
+          <div class="ai-body">
+            <div class="insight-title">华东建设集团（<em class="num">CUST0001</em>）集团总限额占用率已达 <em class="num">87.4%</em>，逼近 90% 预警线；同时其担保业务系统近 24h 占用笔数环比上升 <em class="num">38%</em>。</div>
+            <div class="fact-row">
+              <span class="fact"><span class="fl"></span>占用率 <b>87.4%</b></span>
+              <span class="fact warn"><span class="fl"></span>预警阈值 <b>90%</b></span>
+              <span class="fact"><span class="fl"></span>近24h占用 <b>12 笔</b></span>
+              <span class="fact danger"><span class="fl"></span>集中度 <b>高</b></span>
+              <span class="src-badge"><svg><use href="#i-link"/></svg>来源：额度台账 · 流水明细</span>
+            </div>
+            <div class="ask-box">
+              <svg style="width:15px;height:15px;color:var(--ai);flex:none"><use href="#i-spark"/></svg>
+              <input placeholder="追问 AI：分析华东建设集团的集中度风险..." onkeydown="if(event.key==='Enter')askAi(this)">
+              <button class="send" onclick="askAi(this.parentElement.querySelector('input'))" aria-label="发送"><svg><use href="#i-send"/></svg></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 趋势 + 风险分布 -->
+        <div class="grid row" style="grid-template-columns:1.6fr 1fr">
+          <div class="card rise d4">
+            <div class="card-h"><h3><svg style="width:14px;height:14px;color:var(--brand-2)"><use href="#i-trend"/></svg>额度占用趋势</h3><span class="hint">近 12 个月 · 月度净占用（流量）</span></div>
+            <div class="card-b chart-wrap">
+              <svg class="trend-svg" viewBox="0 0 640 210" preserveAspectRatio="none">
+                <g class="grid-l">
+                  <line x1="40" y1="30" x2="620" y2="30"/><line x1="40" y1="75" x2="620" y2="75"/>
+                  <line x1="40" y1="120" x2="620" y2="120"/><line x1="40" y1="165" x2="620" y2="165"/>
+                </g>
+                <text class="axis-txt" x="4" y="34">8亿</text><text class="axis-txt" x="4" y="79">6亿</text>
+                <text class="axis-txt" x="4" y="124">4亿</text><text class="axis-txt" x="4" y="169">2亿</text>
+                <path d="M40,150 L98,138 L156,142 L214,118 L272,126 L330,96 L388,104 L446,78 L504,88 L562,60 L620,52 L620,200 L40,200 Z" fill="url(#areaG)"/>
+                <path class="glow-line" d="M40,150 L98,138 L156,142 L214,118 L272,126 L330,96 L388,104 L446,78 L504,88 L562,60 L620,52" fill="none" stroke="url(#lineG)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                <g fill="var(--card-solid)" stroke="var(--brand-2)" stroke-width="2">
+                  <circle cx="330" cy="96" r="3.5"/><circle cx="562" cy="60" r="3.5"/><circle cx="620" cy="52" r="4.5" style="filter:drop-shadow(0 0 6px var(--brand-2))"/>
+                </g>
+                <g class="axis-txt" text-anchor="middle">
+                  <text x="40" y="198">1月</text><text x="156" y="198">3月</text><text x="272" y="198">5月</text>
+                  <text x="388" y="198">7月</text><text x="504" y="198">9月</text><text x="620" y="198">12月</text>
+                </g>
+              </svg>
+            </div>
+          </div>
+          <div class="card rise d5">
+            <div class="card-h"><h3>风险分布</h3><span class="hint">按客户</span></div>
+            <div class="card-b">
+              <div class="donut-wrap">
+                <div class="donut">
+                  <svg viewBox="0 0 120 120">
+                    <circle cx="60" cy="60" r="50" fill="none" stroke="var(--track)" stroke-width="11"/>
+                    <circle class="seg" cx="60" cy="60" r="50" stroke="var(--ok)" stroke-dasharray="314" stroke-dashoffset="94" data-off="94"/>
+                    <circle class="seg" cx="60" cy="60" r="50" stroke="var(--warn)" stroke-dasharray="314" stroke-dashoffset="267" data-off="267"/>
+                    <circle class="seg" cx="60" cy="60" r="50" stroke="var(--danger)" stroke-dasharray="314" stroke-dashoffset="298" data-off="298"/>
+                  </svg>
+                  <div class="donut-center"><b class="num">7</b><small>客户总数</small></div>
+                </div>
+                <div class="legend">
+                  <div class="legend-row"><span class="sw" style="background:var(--ok)"></span><span class="lb">正常</span><span class="vl">5</span></div>
+                  <div class="legend-row"><span class="sw" style="background:var(--warn)"></span><span class="lb">关注</span><span class="vl">1</span></div>
+                  <div class="legend-row"><span class="sw" style="background:var(--danger)"></span><span class="lb">预警</span><span class="vl">1</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 近期操作 -->
+        <div class="card rise d6">
+          <div class="card-h"><h3>近期操作</h3><span class="hint">实时</span></div>
+          <div class="card-b tbl-wrap">
+            <table class="tbl">
+              <thead><tr><th>操作人</th><th>操作内容</th><th>对象</th><th>时间</th><th>状态</th></tr></thead>
+              <tbody>
+                <tr><td>张风险</td><td>调整风险预警阈值</td><td class="cid">RISK-2026-0142</td><td class="num">12-20 14:32</td><td><span class="tag ok"><span class="dot"></span>成功</span></td></tr>
+                <tr><td>李审批</td><td>完成三级审批节点</td><td class="cid">APPR-2026-0887</td><td class="num">12-20 11:08</td><td><span class="tag ok"><span class="dot"></span>成功</span></td></tr>
+                <tr><td>系统</td><td>AI 日度额度巡检</td><td class="cid">AI-SCAN-1220</td><td class="num">12-20 08:00</td><td><span class="tag ai"><svg><use href="#i-spark"/></svg>AI 自动</span></td></tr>
+                <tr><td>王经办</td><td>担保业务系统占额</td><td class="cid">GAR-20261220-039</td><td class="num">12-19 17:45</td><td><span class="tag ok"><span class="dot"></span>成功</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════ P2 业务前预检试算 ══════════ -->
+      <section class="page" id="page-p2">
+        <div class="page-head rise d1">
+          <div>
+            <div class="page-title">业务前预检试算 <span class="spark">✨</span></div>
+            <div class="page-sub">零副作用沙箱推演 · <span class="ai-grad">先试算，再落库，全程不占用真实额度</span></div>
+          </div>
+          <div class="head-actions"><span class="tag ai"><svg><use href="#i-lock"/></svg>SANDBOX 隔离</span></div>
+        </div>
+
+        <div class="pf-grid">
+          <!-- 左：试算要素 -->
+          <div class="card rise d2">
+            <div class="card-h"><h3>试算要素配置</h3></div>
+            <div class="card-b">
+              <div class="form-row"><label>申请客户</label><select class="form-ctl"><option>华东建设集团 (CUST0001)</option><option>华南智造股份 (CUST0002)</option><option>东方物流集团 (CUST0003)</option></select></div>
+              <div class="form-row"><label>业务类型</label><select class="form-ctl"><option>流动资金贷款</option><option>银行承兑汇票</option><option>履约保函</option></select></div>
+              <div class="form-row"><label>申请金额（元）</label><input class="form-ctl num" value="80,000,000"></div>
+              <div class="form-row"><label>业务期限</label><div class="seg-ctl"><button>6个月</button><button class="on">12个月</button><button>24个月</button></div></div>
+              <div class="form-row"><label>担保方式</label><select class="form-ctl"><option>连带责任保证</option><option>抵押</option><option>信用</option></select></div>
+              <button class="btn ai" style="width:100%;justify-content:center;margin-top:4px" onclick="toast('沙箱推演完成 · 已生成试算快照')"><svg><use href="#i-spark"/></svg>运行 AI 沙箱推演</button>
+              <div class="sandbox-note"><svg><use href="#i-shield"/></svg><span>本次推演在隔离沙箱中执行，不产生占用流水、不修改 used_quota，可放心反复试算。</span></div>
+            </div>
+          </div>
+
+          <!-- 中：试算结果 -->
+          <div class="card rise d3">
+            <div class="card-h"><h3>试算结果</h3><span class="hint">规则引擎 + AI 联合判定</span></div>
+            <div class="card-b">
+              <div class="verdict">
+                <div class="verdict-top">
+                  <div class="verdict-ico"><svg><use href="#i-warn"/></svg></div>
+                  <div><h2 style="color:var(--warn)">条件通过 · 需关注</h2><div class="meta">占用后集团总限额达 87.4%，接近预警阈值</div></div>
+                  <div class="snap-id"><small>试算快照号</small><code>SNAP-1220-0842</code></div>
+                </div>
+                <table class="recon-tbl">
+                  <thead><tr><th>校验规则</th><th>阈值</th><th>试算值</th><th>结果</th></tr></thead>
+                  <tbody>
+                    <tr><td>可用额度充足性</td><td class="num">≥ 0</td><td class="num">+1.26亿</td><td><span class="tag ok"><svg><use href="#i-check"/></svg>通过</span></td></tr>
+                    <tr><td class="rule">GROUP_TOTAL_LIMIT</td><td class="num">≤ 90%</td><td class="num">87.4%</td><td><span class="tag warn"><svg><use href="#i-warn"/></svg>关注</span></td></tr>
+                    <tr><td>单一客户集中度</td><td class="num">≤ 30%</td><td class="num">26.2%</td><td><span class="tag ok"><svg><use href="#i-check"/></svg>通过</span></td></tr>
+                    <tr><td>期限匹配</td><td class="num">≤ 36月</td><td class="num">12月</td><td><span class="tag ok"><svg><use href="#i-check"/></svg>通过</span></td></tr>
+                    <tr><td>^t担保覆盖率</td><td class="num">≥ 100%</td><td class="num">115%</td><td><span class="tag ok"><svg><use href="#i-check"/></svg>通过</span></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- 右：AI 卡点解读 -->
+          <div class="card ai-insight pf-ai rise d4">
+            <div class="ai-head"><span class="spark">✨</span><h3>AI 卡点解读</h3><div class="live"><span class="d"></span>AI 推理中</div></div>
+            <div class="card-b">
+              <div class="think"><div class="dots"><i></i><i></i><i></i></div>正在分析 5 条规则关联影响…</div>
+              <div class="cop-bubble" style="max-width:100%;margin-bottom:12px">
+                本次唯一卡点为<b style="color:var(--warn)">集团总限额占用率偏高</b>。虽然仍在阈值内（87.4% &lt; 90%），但叠加该集团近 24h 担保业务占用上升 38%，若本笔 8000 万落地，未来 7 天内触发预警的概率约为 <b class="num" style="color:var(--danger)">64%</b>。
+                <div style="margin-top:8px"><span class="src-badge"><svg><use href="#i-link"/></svg>source: quota_tree#Q-GRP-001</span><span class="src-badge"><svg><use href="#i-link"/></svg>source: usage_detail</span></div>
+              </div>
+              <div style="font-size:11px;font-weight:650;margin:14px 0 9px;display:flex;align-items:center;gap:6px"><svg style="width:13px;height:13px;color:var(--ai)"><use href="#i-spark"/></svg>AI 建议可行解法</div>
+              <div class="solution" onclick="toast('已应用方案：分两笔 4000 万错峰放款')"><div class="s-top"><span class="s-num">1</span><span class="s-t">错峰分笔放款</span><span class="s-tag">推荐</span></div><div class="s-d">拆为两笔 4000 万，间隔 7 天，占用率峰值降至 82.1%。</div></div>
+              <div class="solution" onclick="toast('已应用方案：追加集团总限额 2000 万')"><div class="s-top"><span class="s-num">2</span><span class="s-t">临时追加集团限额</span></div><div class="s-d">上调集团总限额 2000 万，占用率回落至 81.6%，需审批。</div></div>
+              <div class="solution" onclick="toast('已应用方案：增加抵押担保')"><div class="s-top"><span class="s-num">3</span><span class="s-t">增信降低集中度</span></div><div class="s-d">追加抵押物提升担保覆盖率至 140%，缓释集中风险。</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════ P3 额度管理 ══════════ -->
+      <section class="page" id="page-p3">
+        <div class="page-head rise d1">
+          <div><div class="page-title">额度管理</div><div class="page-sub">全量额度台账 · 六级管控层级 · <span class="ai-grad">数字均为等宽对齐</span></div></div>
+          <div class="head-actions">
+            <span class="tag muted">共 12 条额度</span>
+            <button class="btn" onclick="toast('已触发批量按最新牌价重算')"><svg><use href="#i-refresh"/></svg>批量重算</button>
+            <button class="btn primary" onclick="toast('新建额度表单（原型演示）')"><svg><use href="#i-plus"/></svg>新建额度</button>
+          </div>
+        </div>
+        <div class="card rise d2">
+          <div class="card-h"><h3>额度台账明细</h3><span class="hint">单位：元 · 进度条为额度构成占比</span></div>
+          <div class="card-b tbl-wrap" style="padding-top:6px">
+            <table class="tbl">
+              <thead><tr><th>额度ID</th><th>客户</th><th>总额</th><th>已用</th><th>冻结</th><th>可用</th><th>额度构成</th><th>生效 / 到期 / 年审</th><th>状态</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td class="cid">Q-2026-0001</td><td class="cname">华东建设集团</td>
+                  <td class="money">285,000,000</td><td class="money">112,000,000</td><td class="money">8,000,000</td><td class="money">165,000,000</td>
+                  <td><span class="mini-bar"><i style="width:39%;background:linear-gradient(90deg,var(--brand-1),var(--brand-2))"></i></span> <span class="num" style="font-size:10px">39%</span></td>
+                  <td class="num" style="font-size:10px">01-05 / 12-31 / 06-15</td>
+                  <td><span class="tag warn"><span class="dot"></span>关注</span></td>
+                </tr>
+                <tr>
+                  <td class="cid">Q-2026-0002</td><td class="cname">华南智造股份</td>
+                  <td class="money">168,000,000</td><td class="money">72,000,000</td><td class="money">0</td><td class="money">96,000,000</td>
+                  <td><span class="mini-bar"><i style="width:43%;background:var(--warn)"></i></span> <span class="num" style="font-size:10px">43%</span></td>
+                  <td class="num" style="font-size:10px">02-01 / 12-31 / 07-20</td>
+                  <td><span class="tag ok"><span class="dot"></span>正常</span></td>
+                </tr>
+                <tr>
+                  <td class="cid">Q-2026-0003</td><td class="cname">东方物流集团</td>
+                  <td class="money">152,000,000</td><td class="money">61,000,000</td><td class="money">3,500,000</td><td class="money">87,500,000</td>
+                  <td><span class="mini-bar"><i style="width:40%;background:var(--brand-2)"></i></span> <span class="num" style="font-size:10px">40%</span></td>
+                  <td class="num" style="font-size:10px">01-18 / 12-31 / 05-30</td>
+                  <td><span class="tag ok"><span class="dot"></span>正常</span></td>
+                </tr>
+                <tr>
+                  <td class="cid">Q-2026-0004</td><td class="cname">星辰科技有限</td>
+                  <td class="money">135,000,000</td><td class="money">35,000,000</td><td class="money">0</td><td class="money">100,000,000</td>
+                  <td><span class="mini-bar"><i style="width:26%;background:var(--ok)"></i></span> <span class="num" style="font-size:10px">26%</span></td>
+                  <td class="num" style="font-size:10px">03-10 / 12-31 / 09-12</td>
+                  <td><span class="tag ok"><span class="dot"></span>正常</span></td>
+                </tr>
+                <tr>
+                  <td class="cid">Q-2026-0005</td><td class="cname">西部能源开发</td>
+                  <td class="money">124,000,000</td><td class="money">28,000,000</td><td class="money">12,000,000</td><td class="money">84,000,000</td>
+                  <td><span class="mini-bar"><i style="width:23%;background:var(--ok)"></i></span> <span class="num" style="font-size:10px">23%</span></td>
+                  <td class="num" style="font-size:10px">04-02 / 12-31 / 08-08</td>
+                  <td><span class="tag ok"><span class="dot"></span>正常</span></td>
+                </tr>
+                <tr>
+                  <td class="cid">Q-2026-0006</td><td class="cname">海通国际贸易</td>
+                  <td class="money">110,000,000</td><td class="money">12,000,000</td><td class="money">0</td><td class="money">98,000,000</td>
+                  <td><span class="mini-bar"><i style="width:11%;background:var(--ok)"></i></span> <span class="num" style="font-size:10px">11%</span></td>
+                  <td class="num" style="font-size:10px">05-20 / 12-31 / 10-15</td>
+                  <td><span class="tag ok"><span class="dot"></span>正常</span></td>
+                </tr>
+                <tr>
+                  <td class="cid">Q-2026-0007</td><td class="cname">中诚信托投资</td>
+                  <td class="money">115,000,000</td><td class="money">6,000,000</td><td class="money">0</td><td class="money">109,000,000</td>
+                  <td><span class="mini-bar"><i style="width:5%;background:var(--ok)"></i></span> <span class="num" style="font-size:10px">5%</span></td>
+                  <td class="num" style="font-size:10px">06-01 / 12-31 / 11-02</td>
+                  <td><span class="tag ok"><span class="dot"></span>正常</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════ P4 多维查询视图 ══════════ -->
+      <section class="page" id="page-p4">
+        <div class="page-head rise d1">
+          <div><div class="page-title">多维查询视图</div><div class="page-sub">集团 → 客户 → 产品 三层管控穿透 · <span class="ai-grad">六级额度树可视化</span></div></div>
+          <div class="head-actions"><span class="tag brand">集团视图</span><button class="btn" onclick="toast('已展开全部层级')"><svg><use href="#i-grid"/></svg>展开全部</button></div>
+        </div>
+
+        <div class="grid row" style="grid-template-columns:1fr 1fr">
+          <!-- 六级额度树 -->
+          <div class="card rise d2">
+            <div class="card-h"><h3>六级额度管控树</h3><span class="hint">华东建设集团</span></div>
+            <div class="card-b tree">
+              <div class="tnode l1" onclick="toast('下钻：集团总限额')"><span class="lv">L1</span><span class="tname">华东建设集团 · 集团总限额</span><span class="tval num">2.85亿</span><span class="trate num">87.4%</span></div>
+              <div class="tnode l2 trail" onclick="toast('下钻：集团分项')"><span class="lv">L2</span><span class="tname">集团产品分项额度</span><span class="tval num">2.85亿</span></div>
+              <div class="tnode l3 trail" onclick="toast('下钻：客户总限额')"><span class="lv">L3</span><span class="tname">客户总限额 · CUST0001</span><span class="tval num">2.40亿</span><span class="trate num">78.2%</span></div>
+              <div class="tnode l4 trail" onclick="toast('下钻：客户分项')"><span class="lv">L4</span><span class="tname">客户产品分项额度</span><span class="tval num">2.40亿</span></div>
+              <div class="tnode l5 trail" onclick="toast('下钻：产品限额')"><span class="lv">L5</span><span class="tname">流动资金贷款 · LOAN</span><span class="tval num">1.20亿</span><span class="trate num">91.6%</span></div>
+              <div class="tnode l6 trail" onclick="toast('下钻：单笔子限额')"><span class="lv">L6</span><span class="tname">单笔/子限额 · SUB-0831</span><span class="tval num">0.30亿</span></div>
+            </div>
+          </div>
+          <!-- 集团成员汇总 -->
+          <div class="card rise d3">
+            <div class="card-h"><h3>集团成员汇总</h3><span class="hint">集团 3 家成员</span></div>
+            <div class="card-b tbl-wrap" style="padding-top:6px">
+              <table class="tbl">
+                <thead><tr><th>成员客户</th><th>授信</th><th>已用</th><th>占用率</th></tr></thead>
+                <tbody>
+                  <tr><td class="cname">华东建设集团</td><td class="money">2.85亿</td><td class="money">1.12亿</td><td class="rate hi">39.3%</td></tr>
+                  <tr><td class="cname">华东建材子公司</td><td class="money">0.86亿</td><td class="money">0.31亿</td><td class="rate mid">36.0%</td></tr>
+                  <tr><td class="cname">华东物流子公司</td><td class="money">0.42亿</td><td class="money">0.08亿</td><td class="rate lo">19.0%</td></tr>
+                </tbody>
+              </table>
+              <div style="display:flex;gap:14px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+                <div style="flex:1"><div style="font-size:10px;color:var(--txt-3);margin-bottom:4px">集团合计授信</div><div class="num" style="font-size:18px;font-weight:700">4.13亿</div></div>
+                <div style="flex:1"><div style="font-size:10px;color:var(--txt-3);margin-bottom:4px">合计已用</div><div class="num" style="font-size:18px;font-weight:700;color:var(--brand-2)">1.51亿</div></div>
+                <div style="flex:1"><div style="font-size:10px;color:var(--txt-3);margin-bottom:4px">集团占用率</div><div class="num" style="font-size:18px;font-weight:700;color:var(--warn)">36.6%</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 流水明细 -->
+        <div class="card rise d4">
+          <div class="card-h"><h3>占用流水明细</h3><span class="hint">带业务单号 · 可下钻至业务系统</span></div>
+          <div class="card-b tbl-wrap" style="padding-top:6px">
+            <table class="tbl">
+              <thead><tr><th>流水ID</th><th>业务单号</th><th>业务系统</th><th>业务类型</th><th>占用金额</th><th>类型</th><th>时间</th></tr></thead>
+              <tbody>
+                <tr><td class="cid">UD-00891</td><td class="num">LOAN-20261220-0031</td><td><span class="tag brand">LOAN_SYS</span></td><td>流动资金贷款</td><td class="money">30,000,000</td><td><span class="tag ok">OCCUPY</span></td><td class="num">12-20 14:02</td></tr>
+                <tr><td class="cid">UD-00890</td><td class="num">GAR-20261220-0039</td><td><span class="tag ai">GUARANTEE_SYS</span></td><td>履约保函</td><td class="money">8,000,000</td><td><span class="tag ok">OCCUPY</span></td><td class="num">12-19 17:45</td></tr>
+                <tr><td class="cid">UD-00888</td><td class="num">CARD-20261219-0112</td><td><span class="tag muted">CARD_SYS</span></td><td>信用卡透支</td><td class="money">2,500,000</td><td><span class="tag danger">RELEASE</span></td><td class="num">12-19 15:20</td></tr>
+                <tr><td class="cid">UD-00885</td><td class="num">LOAN-20261218-0028</td><td><span class="tag brand">LOAN_SYS</span></td><td>流动资金贷款</td><td class="money">20,000,000</td><td><span class="tag ok">OCCUPY</span></td><td class="num">12-18 10:11</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ══════════ AI Copilot ══════════ -->
+  <aside class="copilot" id="copilot">
+    <div class="cop-inner">
+      <div class="cop-head">
+        <div class="cop-logo"><svg><use href="#i-spark"/></svg></div>
+        <div><h3>UQMS Copilot <span class="tag ai" style="font-size:8px;padding:1px 6px">AI</span></h3><div class="sub">额度管控智能助手 · 在线</div></div>
+        <button class="icon-btn collapse" onclick="toggleCopilot()" aria-label="收起"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <div class="cop-body" id="copBody">
+        <div class="think"><div class="dots"><i></i><i></i><i></i></div>正在思考您的询问…</div>
+
+        <div class="cop-msg user"><div class="cop-bubble">帮我看看今天有什么需要重点关注的额度风险？</div></div>
+
+        <div class="cop-msg ai">
+          <div class="who"><svg style="width:11px;height:11px"><use href="#i-spark"/></svg>UQMS Copilot · 置信度 96%</div>
+          <div class="cop-bubble">
+            已扫描全部 <b class="num">7</b> 家客户与 <b class="num">12</b> 条额度，发现 <b style="color:var(--warn)">1 项需重点关注</b>：
+            <br><br>
+            <b>华东建设集团</b> 集团总限额占用率达 <b class="num" style="color:var(--danger)">87.4%</b>，其 LOAN 产品额度占用率更高达 <b class="num">91.6%</b>，逼近预警线。
+            <div>
+              <span class="src-badge"><svg><use href="#i-link"/></svg>quota_tree#Q-GRP-001</span>
+              <span class="src-badge"><svg><use href="#i-link"/></svg>quota_tree#Q-LOAN-005</span>
+              <span class="src-badge"><svg><use href="#i-link"/></svg>risk_index#R-0142</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="cop-msg ai">
+          <div class="who"><svg style="width:11px;height:11px"><use href="#i-spark"/></svg>推理步骤</div>
+          <div class="cop-bubble" style="width:100%">
+            <div class="step-trace">
+              <div class="step done"><b>① 拉取全量额度快照</b><span class="st">0.4s</span></div>
+              <div class="step done"><b>② 计算占用率与集中度</b><span class="st">0.7s</span></div>
+              <div class="step done"><b>③ 匹配确定性规则</b><span class="st">0.3s</span></div>
+              <div class="step run"><b>④ 生成解读与溯源</b><span class="st">进行中</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cop-msg ai" id="aiReply" style="display:none">
+          <div class="who"><svg style="width:11px;height:11px"><use href="#i-spark"/></svg>UQMS Copilot</div>
+          <div class="cop-bubble" id="aiReplyText"></div>
+        </div>
+      </div>
+      <div class="cop-input">
+        <div class="ask-box">
+          <input id="copInput" placeholder="向 Copilot 提问额度相关问题..." onkeydown="if(event.key==='Enter')copSend()">
+          <button class="send" onclick="copSend()" aria-label="发送"><svg><use href="#i-send"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div class="toast" id="toast"><svg><use href="#i-check"/></svg><span id="toastTxt">操作成功</span></div>
+
+<script>
+/* ── Theme ── */
+function toggleTheme(){
+  const h=document.documentElement;
+  const next=h.getAttribute('data-theme')==='dark'?'light':'dark';
+  h.setAttribute('data-theme',next);
+  document.getElementById('themeIcon').setAttribute('href',next==='dark'?'#i-moon':'#i-sun');
+  toast(next==='dark'?'已切换深色模式 · AI 视觉增强':'已切换浅色模式 · 银行合规场景');
+}
+/* ── Page switch ── */
+const TITLES={p1:'智能工作台',p2:'业务前预检',p3:'额度管理',p4:'多维查询视图'};
+document.querySelectorAll('.nav-item[data-page]').forEach(it=>{
+  it.addEventListener('click',()=>{
+    const p=it.dataset.page;
+    document.querySelectorAll('.nav-item[data-page]').forEach(x=>x.classList.remove('active'));
+    it.classList.add('active');
+    document.querySelectorAll('.page').forEach(pg=>pg.classList.remove('active'));
+    const target=document.getElementById('page-'+p);
+    target.classList.add('active');
+    document.getElementById('crumbNow').textContent=TITLES[p];
+    document.querySelector('.content').scrollTop=0;
+    // replay entrance animation
+    target.querySelectorAll('.rise').forEach(el=>{el.style.animation='none';void el.offsetWidth;el.style.animation='';});
+    animateChart();
+  });
+});
+/* ── Sidebar / Copilot ── */
+function toggleSidebar(){document.body.classList.toggle('sidebar-collapsed')}
+function toggleCopilot(){document.body.classList.toggle('copilot-closed')}
+function closeMobileNav(){document.body.classList.remove('mobile-nav-open')}
+/* ── Toast ── */
+let toastTimer;
+function toast(msg){
+  document.getElementById('toastTxt').textContent=msg;
+  const t=document.getElementById('toast');t.classList.add('show');
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600);
+}
+/* ── Chart animation ── */
+function animateChart(){
+  document.querySelectorAll('.donut .seg').forEach(c=>{
+    c.style.strokeDashoffset=c.getAttribute('data-off');
+  });
+}
+/* ── AI ask interactions ── */
+function askAi(input){
+  const q=input.value.trim();if(!q)return;
+  input.value='';
+  toast('已提交追问给 Copilot');
+  document.body.classList.remove('copilot-closed');
+  setTimeout(()=>{
+    document.getElementById('aiReply').style.display='block';
+    document.getElementById('aiReplyText').innerHTML=
+      '针对「'+q+'」：结合当前数据，华东建设集团占用率 87.4% 为最高，建议优先关注其 LOAN 产品额度（91.6%）。<div><span class="src-badge"><svg><use href="#i-link"/></svg>quota_tree</span><span class="src-badge"><svg><use href="#i-link"/></svg>usage_detail</span></div>';
+    document.getElementById('copBody').scrollTop=document.getElementById('copBody').scrollHeight;
+  },900);
+}
+function copSend(){
+  const inp=document.getElementById('copInput');const q=inp.value.trim();if(!q)return;
+  const body=document.getElementById('copBody');
+  const u=document.createElement('div');u.className='cop-msg user';
+  u.innerHTML='<div class="cop-bubble">'+q+'</div>';body.appendChild(u);inp.value='';
+  const r=document.createElement('div');r.className='cop-msg ai';
+  r.innerHTML='<div class="who"><svg style="width:11px;height:11px"><use href="#i-spark"/></svg>UQMS Copilot · 置信度 94%</div>'+
+    '<div class="cop-bubble">已收到，正在基于额度台账与占用流水分析「'+q+'」。当前全量数据均已纳入推理上下文。'+
+    '<div style="margin-top:8px"><span class="src-badge"><svg><use href="#i-link"/></svg>quota_tree</span><span class="src-badge"><svg><use href="#i-link"/></svg>risk_index</span></div></div>';
+  body.appendChild(r);body.scrollTop=body.scrollHeight;
+}
+/* ── init ── */
+window.addEventListener('DOMContentLoaded',()=>{setTimeout(animateChart,150)});
+</script>
+</body>
+</html>

@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UQMS · 界面重构高保真设计稿</title>
+<style>
+:root{
+  --canvas:#f5f7fa;--surface:#fff;--subtle:#f8fafc;--border:#e2e8f0;--border-strong:#cbd5e1;
+  --ink:#0f172a;--ink-700:#334155;--ink-500:#64748b;--ink-400:#94a3b8;
+  --primary:#2563eb;--primary-hover:#1d4ed8;--primary-soft:#eff6ff;--primary-border:#bfdbfe;
+  --success:#059669;--success-bg:#ecfdf5;--success-bd:#a7f3d0;
+  --warning:#d97706;--warning-bg:#fffbeb;--warning-bd:#fde68a;
+  --danger:#dc2626;--danger-bg:#fef2f2;--danger-bd:#fecaca;
+  --info-bg:#f1f5f9;--shadow:0 1px 2px rgba(15,23,42,.04);--shadow-2:0 8px 28px rgba(15,23,42,.12);
+  --radius:12px;--sidebar-w:224px;--topbar-h:60px;
+}
+html[data-theme="dark"]{
+  --canvas:#070b14;--surface:#0e1729;--subtle:#0a1120;--border:#1e2c47;--border-strong:#2c3f63;
+  --ink:#e8edf7;--ink-700:#cbd5e8;--ink-500:#94a3bf;--ink-400:#7d8aa5;
+  --primary:#38bdf8;--primary-hover:#7dd3fc;--primary-soft:rgba(56,189,248,.14);--primary-border:rgba(56,189,248,.36);
+  --success:#2dd4bf;--success-bg:rgba(45,212,191,.14);--success-bd:rgba(45,212,191,.36);
+  --warning:#fbbf24;--warning-bg:rgba(251,191,36,.14);--warning-bd:rgba(251,191,36,.36);
+  --danger:#f87171;--danger-bg:rgba(248,113,113,.15);--danger-bd:rgba(248,113,113,.38);
+  --info-bg:rgba(148,163,191,.14);--shadow:0 2px 8px rgba(0,0,0,.36);--shadow-2:0 16px 40px rgba(0,0,0,.56);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--canvas);color:var(--ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:none}
+.num{font-variant-numeric:tabular-nums}
+.app{display:flex;min-height:100vh}
+.sidebar{width:var(--sidebar-w);background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;flex-shrink:0;transition:width .18s;z-index:30}
+.app.collapsed .sidebar{width:66px}
+.logo{height:var(--topbar-h);display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--border);cursor:pointer;white-space:nowrap}
+.logo-mark{width:30px;height:30px;border-radius:8px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex-shrink:0}
+html[data-theme="dark"] .logo-mark{color:#06101f}
+.logo b{font-size:14px;display:block;line-height:1.2}
+.logo small{font-size:9px;color:var(--ink-400);letter-spacing:.08em}
+.nav{flex:1;overflow-y:auto;padding:12px 10px}
+.group{margin-bottom:16px}
+.group-label{font-size:11px;color:var(--ink-400);padding:0 10px 6px;letter-spacing:.04em}
+.nav-item{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:8px;color:var(--ink-700);text-align:left;margin-bottom:2px;white-space:nowrap}
+.nav-item:hover{background:var(--subtle)}
+.nav-item.active{background:var(--primary-soft);color:var(--primary);font-weight:600}
+.nav-item .ico{width:17px;text-align:center;font-size:14px;flex-shrink:0}
+.nav-item .badge{margin-left:auto;font-size:10px;background:var(--danger);color:#fff;border-radius:999px;padding:0 6px;line-height:16px}
+.app.collapsed .logo-text,.app.collapsed .group-label,.app.collapsed .nav-item span:not(.ico):not(.badge){display:none}
+.app.collapsed .nav-item{justify-content:center;padding:10px 0}
+.app.collapsed .nav-item .badge{position:absolute;margin-left:24px;margin-top:-16px}
+.side-foot{padding:12px 16px;border-top:1px solid var(--border);font-size:11px;color:var(--ink-400);display:flex;align-items:center;gap:7px;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--success);display:inline-block;flex-shrink:0}
+.main-wrap{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{height:var(--topbar-h);background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;padding:0 22px;position:sticky;top:0;z-index:25}
+.icon-btn{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-500);font-size:15px;flex-shrink:0}
+.icon-btn:hover{background:var(--subtle);color:var(--ink)}
+.crumb{font-size:12px;color:var(--ink-500);display:flex;align-items:center;gap:6px}
+.crumb b{color:var(--ink);font-weight:600}
+.spacer{flex:1}
+.cmd-btn{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--border);border-radius:8px;color:var(--ink-500);background:var(--subtle);font-size:12px}
+.cmd-btn kbd{font-family:inherit;font-size:10px;border:1px solid var(--border-strong);border-radius:4px;padding:0 4px;color:var(--ink-500)}
+.view-wrap{position:relative}
+.view-btn{height:32px;padding:0 10px;border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-700);background:var(--surface)}
+.view-menu{position:absolute;right:0;top:38px;width:248px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-2);padding:8px;display:none;z-index:60}
+.view-menu.open{display:block}
+.view-menu .vm-title{font-size:11px;color:var(--ink-400);padding:6px 8px 4px}
+.vm-opt{display:flex;align-items:center;justify-content:space-between;width:100%;padding:7px 8px;border-radius:7px;text-align:left;font-size:12px}
+.vm-opt:hover{background:var(--subtle)}
+.vm-opt.on{color:var(--primary);background:var(--primary-soft)}
+.vm-sep{height:1px;background:var(--border);margin:6px 0}
+.vm-note{font-size:11px;color:var(--ink-400);padding:4px 8px 6px;line-height:1.5}
+.avatar{width:30px;height:30px;border-radius:50%;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.icon-badge{position:relative}
+.icon-badge i{position:absolute;top:-1px;right:-2px;background:var(--danger);color:#fff;font-size:9px;font-style:normal;border-radius:999px;min-width:15px;height:15px;line-height:15px;text-align:center;padding:0 3px}
+.content{padding:24px 28px 40px;max-width:1520px;width:100%;margin:0 auto}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px;flex-wrap:wrap}
+.page-title{font-size:20px;font-weight:700;letter-spacing:-.02em}
+.page-sub{font-size:12px;color:var(--ink-500);margin-top:2px}
+.page-actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{height:34px;padding:0 14px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink-700);font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:var(--border-strong)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+html[data-theme="dark"] .btn.primary{color:#06101f}
+.btn.primary:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+.btn.sm{height:28px;padding:0 10px;font-size:11px}
+.btn.link{height:auto;padding:0;border:none;color:var(--primary);background:none}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+.card-h{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.card-h b{font-size:14px;font-weight:600}
+.card-h .sub{font-size:11px;color:var(--ink-500)}
+.card-b{padding:18px}
+.grid{display:grid;gap:14px}
+.g-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g-main{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+.g-preflight{grid-template-columns:264px minmax(0,1.25fr) minmax(250px,.85fr)}
+.tag{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.tag.ok{color:var(--success);background:var(--success-bg);border-color:var(--success-bd)}
+.tag.warn{color:var(--warning);background:var(--warning-bg);border-color:var(--warning-bd)}
+.tag.bad{color:var(--danger);background:var(--danger-bg);border-color:var(--danger-bd)}
+.tag.info{color:var(--primary);background:var(--primary-soft);border-color:var(--primary-border)}
+.tag.muted{color:var(--ink-500);background:var(--info-bg);border-color:var(--border)}
+.note{display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:9px;background:var(--primary-soft);border:1px solid var(--primary-border);color:var(--primary);font-size:12px;margin-bottom:16px}
+.note.neutral{background:var(--subtle);border-color:var(--border);color:var(--ink-500)}
+.note.warn{background:var(--warning-bg);border-color:var(--warning-bd);color:var(--warning)}
+.decision{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px;flex-wrap:wrap}
+.decision h2{font-size:16px;font-weight:600}
+.decision p{font-size:12px;color:var(--ink-500);margin-top:4px}
+.decision-actions{display:flex;gap:8px}
+.kpi-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.kpi-label{font-size:12px;color:var(--ink-500)}
+.kpi-value{font-size:26px;font-weight:700;letter-spacing:-.03em;margin-top:3px;line-height:1.25}
+.kpi-sub{font-size:11px;color:var(--ink-500);margin-top:2px}
+.bar{height:8px;border-radius:999px;background:var(--info-bg);overflow:hidden;margin-top:14px;display:flex}
+.bar>span{background:var(--primary);display:block;height:100%}
+.bar-legend{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-500);margin-top:6px}
+.queue-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--border)}
+.queue-row:first-child{border-top:none;padding-top:0}
+.queue-row h4{font-size:13px;font-weight:600}
+.queue-row p{font-size:11px;color:var(--ink-500);margin-top:2px}
+.stack{display:flex;height:10px;border-radius:999px;overflow:hidden;gap:2px;margin:10px 0}
+.stack i{display:block;height:100%}
+.legend{font-size:11px;color:var(--ink-500);line-height:1.9}
+.legend em{font-style:normal;display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:110px;color:var(--ink-400);font-size:12px;text-align:center}
+.empty .ring{width:34px;height:34px;border-radius:50%;border:2px dashed var(--border-strong);display:flex;align-items:center;justify-content:center;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{background:var(--subtle);color:var(--ink-700);font-size:11.5px;font-weight:600;text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:11px 12px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:var(--subtle)}
+.t-right{text-align:right}
+.t-mono{font-variant-numeric:tabular-nums;font-weight:600}
+.mini-bar{width:96px;height:6px;border-radius:999px;background:var(--info-bg);overflow:hidden;display:inline-block;vertical-align:middle;margin-right:7px}
+.mini-bar i{display:block;height:100%;background:var(--primary)}
+.mini-bar.hot i{background:var(--danger)}
+.mini-bar.mid i{background:var(--warning)}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:11px;color:var(--ink-500)}
+input[type=text],input[type=number],select,textarea{border:1px solid var(--border);border-radius:8px;background:var(--surface);height:34px;padding:0 10px;font-size:12px;outline:none;min-width:0}
+textarea{height:auto;padding:8px 10px;resize:vertical}
+input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:16px}
+.tab{padding:9px 14px;font-size:12px;color:var(--ink-500);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.on{color:var(--primary);border-bottom-color:var(--primary);font-weight:600}
+.rule-item{display:flex;gap:12px;padding:13px 0;border-top:1px solid var(--border)}
+.rule-item:first-child{border-top:none;padding-top:0}
+.rule-ico{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0}
+.rule-ico.ok{background:var(--success-bg);color:var(--success)}
+.rule-ico.warn{background:var(--warning-bg);color:var(--warning)}
+.rule-ico.bad{background:var(--danger-bg);color:var(--danger)}
+.rule-item h4{font-size:12.5px;font-weight:600}
+.rule-item p{font-size:11px;color:var(--ink-500);margin-top:2px}
+.rule-item code{font-size:10px;color:var(--ink-400);font-family:ui-monospace,Consolas,monospace}
+.cust-card{padding:16px;cursor:pointer;transition:border-color .15s}
+.cust-card:hover{border-color:var(--primary)}
+.cust-card .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.cust-card .name{font-size:14px;font-weight:600}
+.cust-card .metrics{display:flex;gap:16px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
+.cust-card .metrics div span{display:block;font-size:10px;color:var(--ink-500)}
+.cust-card .metrics div b{font-size:13px;font-variant-numeric:tabular-nums}
+.steps{display:flex;gap:0;margin-bottom:18px;overflow-x:auto}
+.step{flex:1;min-width:110px;padding:10px 12px;border:1px solid var(--border);background:var(--surface);font-size:11px;text-align:center;position:relative}
+.step:first-child{border-radius:8px 0 0 8px}
+.step:last-child{border-radius:0 8px 8px 0}
+.step.on{background:var(--primary-soft);border-color:var(--primary-border);color:var(--primary);font-weight:600}
+.step small{display:block;color:var(--ink-400);font-size:10px;margin-top:2px}
+.cmd-mask{position:fixed;inset:0;background:rgba(15,23,42,.42);display:none;align-items:flex-start;justify-content:center;padding-top:12vh;z-index:100}
+.cmd-mask.open{display:flex}
+.cmd-box{width:min(560px,92vw);background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-2);overflow:hidden}
+.cmd-input{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border)}
+.cmd-input input{flex:1;border:none;box-shadow:none;height:auto;font-size:14px;padding:0}
+.cmd-list{max-height:340px;overflow-y:auto;padding:8px}
+.cmd-row{display:flex;align-items:center;justify-content:space-between;padding:9px 10px;border-radius:8px;cursor:pointer;font-size:12px}
+.cmd-row:hover{background:var(--primary-soft)}
+.cmd-row small{color:var(--ink-400)}
+.cmd-foot{padding:8px 14px;border-top:1px solid var(--border);font-size:11px;color:var(--ink-400);display:flex;justify-content:space-between}
+.drawer{position:fixed;right:0;top:0;bottom:0;width:min(392px,94vw);background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow-2);z-index:80;display:none;flex-direction:column}
+.drawer.open{display:flex}
+.drawer-h{padding:16px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.drawer-b{flex:1;overflow-y:auto;padding:16px 18px}
+.drawer-f{padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:8px}
+.msg{background:var(--subtle);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:12px;line-height:1.7}
+.msg h4{font-size:13px;margin-bottom:6px}
+.msg ul{padding-left:18px;margin:6px 0}
+.msg .src{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px solid var(--border)}
+.fact{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--border);font-size:12px}
+.fact:last-child{border-bottom:none}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(16px);background:var(--ink);color:var(--surface);padding:9px 16px;border-radius:9px;font-size:12px;opacity:0;pointer-events:none;transition:.2s;z-index:120}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.banner-tag{font-size:10px;background:var(--warning-bg);color:var(--warning);border:1px solid var(--warning-bd);border-radius:999px;padding:1px 8px;font-weight:600}
+@media(max-width:1180px){.g-preflight{grid-template-columns:1fr}.g-main{grid-template-columns:1fr}}
+@media(max-width:820px){.sidebar{position:fixed;left:-240px;top:0}.app.mobile-open .sidebar{left:0;box-shadow:var(--shadow-2)}.content{padding:16px}.g-2,.g-3,.kpi-row{grid-template-columns:1fr}.crumb{display:none}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar">
+    <div class="logo" onclick="go('dashboard')">
+      <div class="logo-mark">U</div>
+      <div class="logo-text"><b>额度管控工作台</b><small>CREDIT QUOTA WORKBENCH</small></div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot"><span class="dot"></span><span class="logo-text">额度引擎在线 · v1.0</span></div>
+  </aside>
+  <div class="main-wrap">
+    <header class="topbar">
+      <button class="icon-btn" onclick="toggleSide()" title="收起/展开导航">☰</button>
+      <div class="crumb">额度管控平台 <span>›</span> <b id="crumbNow">工作台</b></div>
+      <div class="spacer"></div>
+      <button class="cmd-btn" onclick="openCmd()"><span>⌕</span> 快速指令 <kbd>⌘K</kbd></button>
+      <div class="view-wrap">
+        <button class="view-btn" onclick="toggleViewMenu()" id="viewBtn">◐ 视图模式 ▾</button>
+        <div class="view-menu" id="viewMenu">
+          <div class="vm-title">界面主题</div>
+          <button class="vm-opt on" id="optLight" onclick="setTheme('light')">浅色 · 账本工作台 <span>✓</span></button>
+          <button class="vm-opt" id="optDark" onclick="setTheme('dark')">深色 · AI 指挥舱 <span></span></button>
+          <div class="vm-sep"></div>
+          <div class="vm-title">关注视角</div>
+          <button class="vm-opt on" data-role="经办岗" onclick="setLens('经办岗')">经办岗 <span>✓</span></button>
+          <button class="vm-opt" data-role="风控岗" onclick="setLens('风控岗')">风控岗 <span></span></button>
+          <button class="vm-opt" data-role="管理员" onclick="setLens('管理员')">管理员 <span></span></button>
+          <div class="vm-note">仅调整推荐入口与默认排序，不改变账号真实权限。</div>
+        </div>
+      </div>
+      <button class="icon-btn icon-badge" onclick="go('alerts')" title="预警中心">🔔<i id="alertBadge">6</i></button>
+      <div class="avatar" title="系统管理员">管</div>
+    </header>
+    <main class="content" id="main"></main>
+  </div>
+</div>
+
+<div class="cmd-mask" id="cmdMask" onclick="if(event.target===this)closeCmd()">
+  <div class="cmd-box">
+    <div class="cmd-input"><span>⌕</span><input id="cmdInput" placeholder="输入页面名称、预警或向 AI 提问…" oninput="renderCmd()" onkeydown="if(event.key==='Enter')runCmd()"><kbd>ESC</kbd></div>
+    <div class="cmd-list" id="cmdList"></div>
+    <div class="cmd-foot"><span>↑↓ 选择 · Enter 执行</span><span>只读指令不修改真实额度</span></div>
+  </div>
+</div>
+
+<aside class="drawer" id="drawer">
+  <div class="drawer-h"><div><b style="font-size:14px">UQMS 协驾</b><div style="font-size:11px;color:var(--ink-500)">只读分析 · 数字与工作台同源</div></div><button class="icon-btn" onclick="toggleDrawer(false)">✕</button></div>
+  <div class="drawer-b" id="drawerBody"></div>
+  <div class="drawer-f"><input id="aiInput" style="flex:1" placeholder="向协驾提问额度相关问题…" onkeydown="if(event.key==='Enter')askAi()"><button class="btn primary" onclick="askAi()">发送</button></div>
+</aside>
+<div class="toast" id="toast"></div>
+
+<script>
+const NAV=[
+ {label:'总览',items:[['dashboard','工作台','◫']]},
+ {label:'额度业务',items:[['quota','额度台账','▤'],['preflight','事前预检试算','◎'],['lifecycle','额度生命周期','↻'],['query','多维查询视图','▦'],['customer','客户管理','◉']]},
+ {label:'风控与处置',items:[['alerts','预警中心','⚑','6'],['rules','规则管理','⚙'],['review','运维复核','✓'],['recon','对账差错中心','⇄']]},
+ {label:'配置与系统',items:[['product-config','产品额度配置','▣'],['system','系统管理','☷']]}
+];
+const TITLES=Object.fromEntries(NAV.flatMap(g=>g.items).map(i=>[i[0],i[1]]));
+const CUSTOMERS=[
+ {id:'C10001',name:'华东制造集团',type:'集团客户',arch:'正常循环户',total:3.20,used:0.86,frozen:0.00,status:'ACTIVE',product:'流动资金贷款',tag:'ok'},
+ {id:'C10002',name:'华南科技实业',type:'单一客户',arch:'低风险缓释抵扣户',total:1.50,used:0.42,frozen:0.00,status:'ACTIVE',product:'银行承兑汇票',tag:'ok'},
+ {id:'C10003',name:'West 供应链公司',type:'集团成员',arch:'非循环项目贷户',total:1.80,used:0.65,frozen:0.00,status:'ACTIVE',product:'固定资产项目贷',tag:'warn'},
+ {id:'C10004',name:'滨海物流控股',type:'集团客户',arch:'减额超占锁死户',total:1.20,used:1.20,frozen:0.00,status:'LOCKED',product:'流动资金贷款',tag:'bad'},
+ {id:'C10005',name:'中原有色金属',type:'单一客户',arch:'多源冻结锁桶户',total:0.89,used:0.30,frozen:0.12,status:'FROZEN',product:'信用证',tag:'warn'},
+ {id:'C10006',name:'西南农业开发',type:'单一客户',arch:'正常循环户',total:0.70,used:0.08,frozen:0.00,status:'ACTIVE',product:'经营性物业贷',tag:'ok'},
+ {id:'C10007',name:'北辰能源贸易',type:'集团成员',arch:'正常循环户',total:0.60,used:0.05,frozen:0.00,status:'ACTIVE',product:'国内保理',tag:'ok'}
+];
+const ALERTS=[
+ {id:'A-01',level:'阻断',title:'敞口不足 · 华东制造集团',desc:'申请 5,000,000 元超可用敞口，命中 UQMS-B001；建议补足保证金 500 万',time:'10:42',cust:'C10001',status:'待处置'},
+ {id:'A-02',level:'阻断',title:'减额超占锁死 · 滨海物流控股',desc:'LIMIT_REDUCTION_LOCK 生效，压降前禁止解锁恢复',time:'09:58',cust:'C10004',status:'待处置'},
+ {id:'A-03',level:'关注',title:'多源冻结锁桶 · 中原有色金属',desc:'2 类锁源同时活跃，仅解其中 1 把不会恢复 ACTIVE',time:'昨日',cust:'C10005',status:'待处置'},
+ {id:'A-04',level:'关注',title:'非循环额度还款语义 · West 供应链公司',desc:'REPAY 不恢复可用额度，放款前 RELEASE 才恢复',time:'昨日',cust:'C10003',status:'待处置'},
+ {id:'A-05',level:'关注',title:'保证金比例临近阈值 · 华南科技实业',desc:'最低保证金比例余量不足 3%，大额放款前建议试算',time:'昨日',cust:'C10002',status:'待处置'},
+ {id:'A-06',level:'提示',title:'汇率重算待确认 · 北辰能源贸易',desc:'USD 敞口按当日牌价重算后无缺口，仅作留痕',time:'前日',cust:'C10007',status:'待处置'}
+];
+const RULES=[
+ ['UQMS-B001','敞口不足阻断','可用敞口小于申请金额，反推补足保证金或压降方案','阻断','1,284'],
+ ['UQMS-B020','一般押品拒入缓释池','仅 5 类低风险白名单允许入池','阻断','37'],
+ ['UQMS-B021','缓释模式冲突','同节点禁止混用 PER_CONTRACT 与 POOL_NETTING','阻断','12'],
+ ['UQMS-B022','一担保多笔分摊越界','累计分摊不得超过缓释净额','阻断','19'],
+ ['UQMS-B023','最低保证金比例不足','按规则反推需补足差额','阻断','63'],
+ ['UQMS-B024','乐观锁并发冲突','版本冲突强制回滚，禁止部分写入','阻断','8'],
+ ['UQMS-S003','预检引擎 Fail-Closed','DB 超时或异常一律阻断，不静默放行','系统','2']
+];
+const PRODUCTS=[
+ ['流动资金贷款','5,000 万','12 个月','10%','循环','启用'],
+ ['银行承兑汇票','3,000 万','6 个月','20%','循环','启用'],
+ ['固定资产项目贷','2 亿','60 个月','—','非循环','启用'],
+ ['信用证','1,500 万','12 个月','15%','循环','启用'],
+ ['国内保理','2,000 万','9 个月','10%','循环','启用']
+];
+let page='dashboard', lens='经办岗', theme='light', alertHandled=new Set(), preflightScenario='pass';
+const fmt=v=>'¥'+v.toFixed(2)+' 亿';
+const tag=(text,cls)=>`<span class="tag ${cls}">${text}</span>`;
+const head=(title,sub,actions='')=>`<div class="page-head"><div><div class="page-title">${title}</div><div class="page-sub">${sub}</div></div><div class="page-actions">${actions}</div></div>`;
+
+function renderNav(){
+ const open=ALERTS.length-alertHandled.size;
+ document.getElementById('nav').innerHTML=NAV.map(g=>`<div class="group"><div class="group-label">${g.label}</div>${g.items.map(it=>`<button class="nav-item ${page===it[0]?'active':''}" onclick="go('${it[0]}')"><span class="ico">${it[2]}</span><span>${it[1]}</span>${it[3]&&open?`<span class="badge">${open}</span>`:''}</button>`).join('')}</div>`).join('');
+ document.getElementById('alertBadge').textContent=open;
+ document.getElementById('alertBadge').style.display=open?'':'none';
+}
+function go(p){
+ page=p;document.getElementById('app').classList.remove('mobile-open');
+ document.getElementById('crumbNow').textContent=TITLES[p]||'工作台';
+ renderNav();renderPage();window.scrollTo(0,0);closeCmd();
+}
+function renderPage(){
+ const m=document.getElementById('main');
+ m.innerHTML=({dashboard:pgDashboard,quota:pgQuota,preflight:pgPreflight,lifecycle:pgLifecycle,query:pgQuery,customer:pgCustomer,alerts:pgAlerts,rules:pgRules,review:pgReview,recon:pgRecon,'product-config':pgProduct,system:pgSystem})[page]();
+ bindPage();
+}
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),2000)}
+
+function pgDashboard(){
+ const open=ALERTS.length-alertHandled.size;
+ return head('工作台','今日决策首页 · 全行额度态势与待办行动',`<span class="banner-tag">演示数据 · 只读口径</span><button class="btn" onclick="go('query')">查看账本口径</button>`)
+ +`<div class="card decision" style="margin-bottom:14px">
+   <div><h2>今日态势 · ${open} 项预警待处置</h2><p>全行 7 户授信运行正常，整体占用率 25.9%；2 户临近敞口上限或已锁死，放款前建议先做无副作用试算。</p></div>
+   <div class="decision-actions"><button class="btn primary" onclick="go('alerts')">处置预警 ${open}</button><button class="btn" onclick="go('preflight')">发起预检试算</button></div>
+  </div>
+  <div class="card card-b" style="margin-bottom:14px">
+   <div class="kpi-row">
+    <div><div class="kpi-label">授信总额</div><div class="kpi-value num">¥9.89 亿</div><div class="kpi-sub">全行批复总额 · 7 户</div></div>
+    <div><div class="kpi-label">已用额度</div><div class="kpi-value num">¥2.56 亿</div><div class="kpi-sub">占用率 25.9% · 含冻结 0.12 亿</div></div>
+    <div><div class="kpi-label">可用敞口</div><div class="kpi-value num">¥7.33 亿</div><div class="kpi-sub">可即时投放敞口</div></div>
+   </div>
+   <div class="bar"><span style="width:25.9%"></span></div>
+   <div class="bar-legend"><span>已占用 25.9%（2.56 亿）</span><span>可用 74.1%（7.33 亿）</span></div>
+  </div>
+  <div class="grid g-main">
+   <div class="card"><div class="card-h"><b>待办行动 · ${open}</b><span class="sub">按风险优先级排序</span></div><div class="card-b" style="padding-top:6px">
+    ${ALERTS.filter(a=>!alertHandled.has(a.id)).map(a=>`<div class="queue-row"><div><h4>${a.title}</h4><p>${a.desc}</p></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0">${tag(a.level,a.level==='阻断'?'bad':a.level==='关注'?'warn':'muted')}<button class="btn sm" onclick="openAlert('${a.id}')">处置</button></div></div>`).join('')||'<div class="empty"><div class="ring">✓</div>全部预警已处置</div>'}
+   </div></div>
+   <div style="display:flex;flex-direction:column;gap:14px">
+    <div class="card"><div class="card-h"><b>客户额度结构</b><span class="sub">7 户</span></div><div class="card-b">
+     <div class="stack"><i style="width:57%;background:var(--primary)"></i><i style="width:15%;background:var(--success)"></i><i style="width:14%;background:var(--warning)"></i><i style="width:14%;background:var(--danger)"></i></div>
+     <div class="legend"><div><em style="background:var(--primary)"></em>正常循环户 4 户 · 57%</div><div><em style="background:var(--success)"></em>低风险缓释户 1 户 · 15%</div><div><em style="background:var(--warning)"></em>非循环 / 多源锁桶 2 户 · 28%</div></div>
+    </div></div>
+    <div class="card"><div class="card-h"><b>近 7 日占用趋势</b><span class="sub">单位：亿元</span></div><div class="card-b">
+     <div class="empty"><div class="ring">—</div>近 7 日无额度变动记录<br><button class="btn link" onclick="go('lifecycle')">查看额度流水 →</button></div>
+    </div></div>
+   </div>
+  </div>`
+}
+function pgQuota(){
+ return head('额度台账','集团 → 客户 → 产品多层额度 · 占用自下而上穿透扣减',`<button class="btn" onclick="toast('演示稿：导出功能不触发真实数据')">导出台账</button><button class="btn primary" onclick="go('preflight')">发起业务前预检</button>`)
+ +`<div class="note neutral">ℹ 金额原值以元（DECIMAL 20,2）存储，此处按 1e8 折算展示；可用敞口 = 敞口口径限额 − 已用敞口 − 冻结。</div>
+  <div class="filters">
+   <div class="field"><label>客户名称</label><input type="text" id="qSearch" placeholder="搜索客户 / 编号" oninput="renderQuotaTable()"></div>
+   <div class="field"><label>额度状态</label><select id="qStatus" onchange="renderQuotaTable()"><option value="">全部</option><option>ACTIVE</option><option>LOCKED</option><option>FROZEN</option></select></div>
+   <div class="field"><label>典型户</label><select id="qArch" onchange="renderQuotaTable()"><option value="">全部</option>${[...new Set(CUSTOMERS.map(c=>c.arch))].map(a=>`<option>${a}</option>`).join('')}</select></div>
+  </div>
+  <div class="card"><div id="quotaTable"></div></div>`
+}
+function renderQuotaTable(){
+ const kw=(document.getElementById('qSearch')?.value||'').trim(),st=document.getElementById('qStatus')?.value||'',ar=document.getElementById('qArch')?.value||'';
+ const rows=CUSTOMERS.filter(c=>(!kw||c.name.includes(kw)||c.id.includes(kw))&&(!st||c.status===st)&&(!ar||c.arch===ar));
+ document.getElementById('quotaTable').innerHTML=`<table><thead><tr><th>客户 / 编号</th><th>产品</th><th>典型户标签</th><th class="t-right">授信总额</th><th class="t-right">已用 / 冻结</th><th class="t-right">可用</th><th>占用</th><th>状态</th><th>操作</th></tr></thead><tbody>
+ ${rows.map(c=>{const pct=Math.round(c.used/c.total*100);return `<tr><td><b>${c.name}</b><div style="font-size:10px;color:var(--ink-400)">${c.id} · ${c.type}</div></td><td>${c.product}</td><td>${tag(c.arch,c.tag)}</td><td class="t-right t-mono">${fmt(c.total)}</td><td class="t-right t-mono">${c.used.toFixed(2)} / ${c.frozen.toFixed(2)}</td><td class="t-right t-mono">${(c.total-c.used-c.frozen).toFixed(2)}</td><td><span class="mini-bar ${pct>=95?'hot':pct>=50?'mid':''}"><i style="width:${pct}%"></i></span><span class="num" style="font-size:11px">${pct}%</span></td><td>${tag(c.status,c.status==='ACTIVE'?'ok':c.status==='LOCKED'?'bad':'warn')}</td><td><button class="btn link" onclick="prefill('${c.id}')">预检 →</button></td></tr>`}).join('')||'<tr><td colspan="9"><div class="empty">无匹配客户</div></td></tr>'}
+ </tbody></table>`
+}
+function prefill(id){preflightScenario='custom';preflightCust=id;go('preflight')}
+
+const SCENARIOS={
+ pass:{label:'正常循环户 · 放行',cust:'C10001',amt:'1000000',result:'PASS'},
+ b001:{label:'敞口不足 · UQMS-B001',cust:'C10001',amt:'80000000',result:'BLOCK'},
+ b023:{label:'保证金比例不足 · UQMS-B023',cust:'C10005',amt:'12000000',result:'BLOCK'},
+ cond:{label:'指定口径 · 有条件放行',cust:'C10003',amt:'5000000',result:'CONDITIONAL_PASS'}
+};
+let preflightCust='C10001';
+function pgPreflight(){
+ const s=SCENARIOS[preflightScenario];
+ return head('业务前预检试算',`Dry-run 沙箱 · 逐条规则判定与层级穿透`,`<span class="tag info">只读模式 · 不锁库 · 不改额度</span>`)
+ +`<div class="grid g-preflight">
+  <div class="card"><div class="card-h"><b>试算要素</b><span class="sub">必填 *</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:12px">
+   <div class="field"><label>演示场景（一键填入）</label><select id="pfScene" onchange="applyScene()">${Object.entries(SCENARIOS).map(([k,v])=>`<option value="${k}" ${preflightScenario===k?'selected':''}>${v.label}</option>`).join('')}<option value="custom" ${preflightScenario==='custom'?'selected':''}>自定义客户</option></select></div>
+   <div class="field"><label>客户名称 *</label><select id="pfCust">${CUSTOMERS.map(c=>`<option value="${c.id}" ${(preflightCust||s.cust)===c.id?'selected':''}>${c.name} (${c.id})</option>`).join('')}</select></div>
+   <div class="field"><label>授信产品 *</label><select><option>按客户默认产品自动匹配</option><option>流动资金贷款</option><option>银行承兑汇票</option><option>固定资产项目贷</option></select></div>
+   <div class="field"><label>业务动作 *</label><select><option>OCCUPY · 占用</option><option>PRE_OCCUPY · 预占</option><option>RELEASE · 释放</option></select></div>
+   <div class="field"><label>申请金额（元）*</label><input type="number" id="pfAmt" value="${s.amt}"><span style="font-size:10px;color:var(--ink-400)" id="pfAmtHint"></span></div>
+   <div class="field"><label>期限（月）</label><input type="text" value="12"></div>
+   <button class="btn primary" style="justify-content:center" onclick="runPreflight()">立即执行预检试算</button>
+   <button class="btn" style="justify-content:center" onclick="toast('已重置试算条件')">重置条件</button>
+  </div></div>
+  <div class="card"><div class="card-h"><b>规则判定链</b><span class="sub" id="pfVerdict">等待发起试算</span></div><div class="card-b" id="pfRules"></div></div>
+  <div class="card"><div class="card-h"><b>卡点定位与可行解法</b></div><div class="card-b" id="pfRescue"></div></div>
+ </div>`
+}
+function applyScene(){preflightScenario=document.getElementById('pfScene').value;const s=SCENARIOS[preflightScenario];if(s){preflightCust=s.cust}renderPage()}
+const RULE_CHECKS=[
+ ['额度存在性','客户授信额度有效且未过期','PASS','UQMS-C001'],
+ ['状态与期限','节点状态允许本次业务动作','PASS','UQMS-C002'],
+ ['产品规则','产品限额、期限与循环性符合配置','PASS','UQMS-C003'],
+ ['层级穿透','集团 → 客户 → 产品 ancestor 逐级校验','PASS','UQMS-C004'],
+ ['可用敞口','可用敞口覆盖本次申请金额','BLOCK','UQMS-B001'],
+ ['最低保证金比例','缓释覆盖满足最低比例要求','BLOCK','UQMS-B023']
+];
+function runPreflight(){
+ const cust=document.getElementById('pfCust').value,amt=Number(document.getElementById('pfAmt').value)||0;
+ const c=CUSTOMERS.find(x=>x.id===cust)||CUSTOMERS[0],avail=Math.max(0,c.total-c.used-c.frozen)*1e8;
+ const over=amt>avail,short=Math.max(0,amt-avail);
+ const checks=RULE_CHECKS.slice(0,4).map(r=>({...r,st:'PASS'}));
+ checks.push({name:'可用敞口',desc:`可用 ${(avail/1e8).toFixed(2)} 亿，申请 ${(amt/1e8).toFixed(2)} 亿`,st:over?'BLOCK':'PASS',code:'UQMS-B001'});
+ checks.push({name:'最低保证金比例',desc:over?'需同步补足保证金差额':'缓释覆盖满足最低比例',st:over?'BLOCK':'PASS',code:'UQMS-B023'});
+ const verdict=over?'BLOCK':'PASS';
+ document.getElementById('pfVerdict').innerHTML=verdict==='PASS'?tag('PASS · 放行','ok'):tag('BLOCK · 阻断','bad');
+ document.getElementById('pfRules').innerHTML=checks.map(r=>`<div class="rule-item"><div class="rule-ico ${r.st==='PASS'?'ok':'bad'}">${r.st==='PASS'?'✓':'✕'}</div><div><h4>${r.name} ${tag(r.st,r.st==='PASS'?'ok':'bad')}</h4><p>${r.desc}</p><code>${r.code}</code></div></div>`).join('')
+ +`<div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);font-size:11px;color:var(--ink-500)">层级追踪：集团额度 ✓ → 客户额度 ✓ → 产品额度 ✓ · 快照号 <b>PF-20261223-0087</b></div>`;
+ document.getElementById('pfRescue').innerHTML=over?
+  `<div class="note warn" style="margin-bottom:12px">⛔ 命中 ${tag('UQMS-B001','bad')} · 敞口缺口 ${(short/1e4).toFixed(0)} 万</div>
+   <h4 style="font-size:13px;margin-bottom:8px">可行解法（反推）</h4>
+   <div class="card card-b" style="box-shadow:none;background:var(--subtle);margin-bottom:10px"><div style="font-size:12px;font-weight:600">方案 A · 补足保证金</div><div style="font-size:11px;color:var(--ink-500);margin-top:4px">追加低风险缓释 ${(Math.max(short,5000000)/1e4).toFixed(0)} 万，净额覆盖后重检。</div></div>
+   <div class="card card-b" style="box-shadow:none;background:var(--subtle);margin-bottom:12px"><div style="font-size:12px;font-weight:600">方案 B · 压降申请金额</div><div style="font-size:11px;color:var(--ink-500);margin-top:4px">将申请金额控制在 ${(avail/1e4).toFixed(0)} 万以内。</div></div>
+   <div style="font-size:11px;color:var(--ink-500)">本次试算零副作用，真实额度未发生变化。<br><button class="btn link" onclick="go('quota')">返回额度台账 →</button></div>`
+  :`<div class="note" style="margin-bottom:12px">✓ 全部规则通过，可进入正式占用流程</div><div class="fact"><span>试算客户</span><b>${c.name}</b></div><div class="fact"><span>可用敞口</span><b class="num">${(avail/1e8).toFixed(2)} 亿</b></div><div class="fact"><span>申请金额</span><b class="num">${(amt/1e8).toFixed(2)} 亿</b></div><div class="fact"><span>只读快照</span><b>PF-20261223-0087</b></div><div style="font-size:11px;color:var(--ink-500);margin-top:12px">正式占用需经审批并加锁，本设计稿不执行写操作。</div>`;
+}
+function pgLifecycle(){
+ return head('额度生命周期','创建 → 分配 → 预占 → 占用 → 释放 / 还款 · 锁桶独立管控',`<span class="tag info">只追加流水</span>`)
+ +`<div class="steps"><div class="step on">创建<small>批复承接</small></div><div class="step on">分配<small>下级切分</small></div><div class="step on">预占<small>预约锁定</small></div><div class="step on">占用<small>穿透扣减</small></div><div class="step">释放 / 还款<small>语义分离</small></div><div class="step">冻结 / 解冻<small>7 类锁源</small></div></div>
+  <div class="note">ℹ 非循环额度：REPAY 不恢复可用额度，放款前 RELEASE / EXPIRE_RELEASE 恢复可用额度且不计入累计提用。</div>
+  <div class="card"><div class="card-h"><b>近期额度流水</b><span class="sub">t_credit_ledger_txn · 只追加</span></div><div>
+  <table><thead><tr><th>时间</th><th>客户</th><th>动作</th><th class="t-right">金额（元）</th><th>锁键</th><th>结果</th></tr></thead><tbody>
+  <tr><td>12-23 10:42</td><td>华东制造集团</td><td>PRE_OCCUPY</td><td class="t-right t-mono">1,500,000.00</td><td>quota_lock_id_1001</td><td>${tag('成功','ok')}</td></tr>
+  <tr><td>12-22 16:15</td><td>华南科技实业</td><td>REPAY</td><td class="t-right t-mono">800,000.00</td><td>quota_lock_id_1002</td><td>${tag('成功','ok')}</td></tr>
+  <tr><td>12-22 14:03</td><td>中原有色金属</td><td>FREEZE</td><td class="t-right t-mono">1,200,000.00</td><td>quota_lock_id_1005</td><td>${tag('锁定','warn')}</td></tr>
+  </tbody></table></div></div>`
+}
+function pgQuery(){
+ return head('多维查询视图','集团 / 客户 / 产品三维穿透 · 只读口径',`<button class="btn" onclick="toast('演示稿：导出不触发真实数据')">导出</button>`)
+ +`<div class="tabs">${['集团维度','客户维度','产品维度','授信批复维度'].map((t,i)=>`<button class="tab ${i===1?'on':''}" onclick="toast('演示稿：已切换至 '+this.textContent)">${t}</button>`).join('')}</div>
+  <div class="note neutral">ℹ 口径说明：本页汇总基于全行 7 户基准大盘（9.89 亿 / 2.56 亿），筛选条件只改变展示子集，不改变账本总量。</div>
+  <div class="grid g-3" style="margin-bottom:14px"><div class="card card-b"><div class="kpi-label">口径内总额</div><div class="kpi-value num">¥9.89 亿</div></div><div class="card card-b"><div class="kpi-label">口径内已用</div><div class="kpi-value num">¥2.56 亿</div></div><div class="card card-b"><div class="kpi-label">口径内可用</div><div class="kpi-value num">¥7.33 亿</div></div></div>
+  <div class="card"><div class="card-h"><b>客户维度明细</b></div><div>${quotaRowsHtml()}</div></div>`
+}
+function quotaRowsHtml(){
+ return `<table><thead><tr><th>客户</th><th>产品</th><th class="t-right">授信总额</th><th class="t-right">已用</th><th class="t-right">可用敞口</th><th>状态</th></tr></thead><tbody>${CUSTOMERS.map(c=>`<tr><td><b>${c.name}</b> <span style="color:var(--ink-400)">${c.id}</span></td><td>${c.product}</td><td class="t-right t-mono">${fmt(c.total)}</td><td class="t-right t-mono">${c.used.toFixed(2)} 亿</td><td class="t-right t-mono">${(c.total-c.used-c.frozen).toFixed(2)} 亿</td><td>${tag(c.status,c.status==='ACTIVE'?'ok':c.status==='LOCKED'?'bad':'warn')}</td></tr>`).join('')}</tbody></table>`
+}
+function pgCustomer(){
+ return head('客户管理','7 户基准客户 · 关联方与典型户场景映射',`<button class="btn" onclick="go('quota')">进入额度台账</button>`)
+ +`<div class="grid g-3">${CUSTOMERS.map(c=>`<div class="card cust-card" onclick="prefill('${c.id}')"><div class="top"><div><div class="name">${c.name}</div><div style="font-size:11px;color:var(--ink-400)">${c.id} · ${c.type}</div></div>${tag(c.arch,c.tag)}</div><div style="font-size:11px;color:var(--ink-500)">主产品：${c.product}</div><div class="metrics"><div><span>授信总额</span><b>${fmt(c.total)}</b></div><div><span>已用</span><b>${c.used.toFixed(2)} 亿</b></div><div><span>可用</span><b>${(c.total-c.used-c.frozen).toFixed(2)} 亿</b></div></div></div>`).join('')}</div>`
+}
+function pgAlerts(){
+ const open=ALERTS.filter(a=>!alertHandled.has(a.id));
+ return head('预警中心','分级预警与处置闭环 · 点击处置联动预检试算',`<span class="tag bad">待处置 ${open.length}</span>`)
+ +`<div class="card"><div class="card-h"><b>预警列表</b><span class="sub">共 ${ALERTS.length} 条 · 已处置 ${alertHandled.size} 条</span></div><div>
+  <table><thead><tr><th>级别</th><th>预警内容</th><th>时间</th><th>状态</th><th>操作</th></tr></thead><tbody>
+  ${ALERTS.map(a=>`<tr><td>${tag(a.level,a.level==='阻断'?'bad':a.level==='关注'?'warn':'muted')}</td><td><b>${a.title}</b><div style="font-size:11px;color:var(--ink-500)">${a.desc}</div></td><td>${a.time}</td><td>${alertHandled.has(a.id)?tag('已处置','ok'):tag('待处置','warn')}</td><td>${alertHandled.has(a.id)?'<span style="color:var(--ink-400);font-size:11px">—</span>':`<button class="btn sm" onclick="openAlert('${a.id}')">处置</button>`}</td></tr>`).join('')}
+  </tbody></table></div></div>`
+}
+function openAlert(id){
+ const a=ALERTS.find(x=>x.id===id);
+ if(a&&a.cust)preflightCust=a.cust;
+ alertHandled.add(id);renderNav();renderPage();go('preflight');
+ toast('已打开关联客户预检试算 · 预警标记已处置');
+}
+function pgRules(){
+ return head('规则管理','预检规则目录 · PASS / WARN / BLOCK 判定口径',`<span class="tag info">7 条生效</span>`)
+ +`<div class="card"><div class="card-h"><b>阻断与系统级规则</b><span class="sub">规则由后端统一供给，前端不硬编码</span></div><div>
+  <table><thead><tr><th>规则码</th><th>名称</th><th>判定说明</th><th>类别</th><th class="t-right">近 30 日命中</th></tr></thead><tbody>
+  ${RULES.map(r=>`<tr><td><code style="font-family:ui-monospace,Consolas,monospace;font-size:11px">${r[0]}</code></td><td><b>${r[1]}</b></td><td style="color:var(--ink-500)">${r[2]}</td><td>${tag(r[3],r[3]==='阻断'?'bad':'muted')}</td><td class="t-right t-mono">${r[4]}</td></tr>`).join('')}
+  </tbody></table></div></div>`
+}
+function pgReview(){
+ return head('运维复核','受控操作复核队列 · 双人复核留痕',`<span class="tag ok">当前无积压</span>`)
+ +`<div class="card"><div class="card-h"><b>待复核任务</b></div><div class="card-b"><div class="empty"><div class="ring">✓</div>当前 0 笔待复核操作<br><span style="font-size:11px">额度调整、锁桶解锁等受控动作将进入此队列</span></div></div></div>`
+}
+function pgRecon(){
+ return head('对账差错中心','六大账本不变量校验 · 只追加流水对账',`<span class="tag ok">对账一致</span>`)
+ +`<div class="note">ℹ 校验口径：SUM(exposure_limit_amt) = SUM(total_quota) 且 SUM(exposure_occupied) = SUM(used_quota)。</div>
+  <div class="grid g-3" style="margin-bottom:14px"><div class="card card-b"><div class="kpi-label">限额差额 diff_limit</div><div class="kpi-value num">0.00</div></div><div class="card card-b"><div class="kpi-label">占用差额 diff_occupied</div><div class="kpi-value num">0.00</div></div><div class="card card-b"><div class="kpi-label">异常流水</div><div class="kpi-value num">0 笔</div></div></div>
+  <div class="card"><div class="card-h"><b>不变量校验明细</b></div><div><table><thead><tr><th>不变量</th><th>说明</th><th>结果</th></tr></thead><tbody>
+  ${[['限额恒等','敞口限额与批复总额一致'],['占用恒等','已用敞口与占用明细一致'],['冻结口径','冻结额计入锁桶不重复扣减'],['敞口非负','可用敞口恒大于等于零'],['锁桶计数','7 类锁源活跃计数一致'],['流水只追加','台账流水无篡改无覆盖']].map(x=>`<tr><td><b>${x[0]}</b></td><td style="color:var(--ink-500)">${x[1]}</td><td>${tag('PASS','ok')}</td></tr>`).join('')}
+  </tbody></table></div></div>`
+}
+function pgProduct(){
+ return head('产品额度配置','产品规则动态读取 · 变更即时生效于预检与占用链路',`<button class="btn primary" onclick="toast('演示稿：未连接真实配置接口')">新增产品配置</button>`)
+ +`<div class="card"><div class="card-h"><b>产品规则表</b><span class="sub">不在代码中硬编码限额与状态</span></div><div>
+  <table><thead><tr><th>产品</th><th>单户限额</th><th>最长期限</th><th>最低保证金比例</th><th>循环性</th><th>状态</th><th>操作</th></tr></thead><tbody>
+  ${PRODUCTS.map(p=>`<tr><td><b>${p[0]}</b></td><td class="t-mono">${p[1]}</td><td>${p[2]}</td><td class="t-mono">${p[3]}</td><td>${tag(p[4],p[4]==='循环'?'info':'muted')}</td><td>${tag(p[5],'ok')}</td><td><button class="btn link" onclick="toast('演示稿：编辑 '+this.closest('tr').cells[0].textContent)">编辑</button></td></tr>`).join('')}
+  </tbody></table></div></div>`
+}
+function pgSystem(){
+ return `${head('系统管理','用户 / 角色 / 系统配置 / 操作日志 · 仅管理员可见',`<span class="tag info">当前视角：${lens}</span>`)}`
+ +`<div class="tabs">${['用户管理','角色管理','系统配置','操作日志'].map((t,i)=>`<button class="tab ${i===0?'on':''}" onclick="toast('演示稿：已切换至 '+this.textContent)">${t}</button>`).join('')}</div>
+  <div class="card"><div class="card-h"><b>用户列表</b></div><div><table><thead><tr><th>用户名</th><th>姓名</th><th>角色</th><th>状态</th><th>最近登录</th></tr></thead><tbody>
+  <tr><td>admin</td><td>系统管理员</td><td>${tag('ADMIN','info')}</td><td>${tag('启用','ok')}</td><td>2026-12-23 10:20</td></tr>
+  <tr><td>operator01</td><td>信贷经办</td><td>${tag('OPERATOR','muted')}</td><td>${tag('启用','ok')}</td><td>2026-12-22 17:45</td></tr>
+  <tr><td>risk01</td><td>风控复核</td><td>${tag('RISK','muted')}</td><td>${tag('启用','ok')}</td><td>2026-12-22 15:10</td></tr>
+  </tbody></table></div></div>`
+}
+
+function renderCmd(){
+ const q=(document.getElementById('cmdInput').value||'').trim().toLowerCase();
+ const pages=NAV.flatMap(g=>g.items).map(i=>({t:i[1],s:'页面跳转 · '+i[0],fn:()=>go(i[0])}));
+ const ai={t:'问协驾：'+ (q||'全行额度态势'),s:'AI 解读 · 只读',fn:()=>{closeCmd();toggleDrawer(true);aiAnswer(q)}};
+ const list=[...pages.filter(p=>!q||p.t.toLowerCase().includes(q)||p.s.includes(q)),ai].slice(0,8);
+ document.getElementById('cmdList').innerHTML=list.map((x,i)=>`<div class="cmd-row" data-i="${i}"><span>${x.t}</span><small>${x.s}</small></div>`).join('');
+ window._cmdList=list;
+ document.querySelectorAll('.cmd-row').forEach((el,i)=>el.onclick=()=>list[i].fn());
+}
+function runCmd(){const l=window._cmdList||[];if(l[0])l[0].fn()}
+function openCmd(){document.getElementById('cmdMask').classList.add('open');document.getElementById('cmdInput').value='';renderCmd();setTimeout(()=>document.getElementById('cmdInput').focus(),30)}
+function closeCmd(){document.getElementById('cmdMask').classList.remove('open')}
+function toggleViewMenu(){document.getElementById('viewMenu').classList.toggle('open')}
+function setTheme(t){
+ theme=t;document.documentElement.dataset.theme=t;
+ document.getElementById('optLight').classList.toggle('on',t==='light');
+ document.getElementById('optLight').lastElementChild.textContent=t==='light'?'✓':'';
+ document.getElementById('optDark').classList.toggle('on',t==='dark');
+ document.getElementById('optDark').lastElementChild.textContent=t==='dark'?'✓':'';
+ toggleViewMenu();toast(t==='light'?'已切换：浅色账本工作台':'已切换：深色 AI 指挥舱');
+}
+function setLens(l){
+ lens=l;document.querySelectorAll('[data-role]').forEach(b=>{const on=b.dataset.role===l;b.classList.toggle('on',on);b.lastElementChild.textContent=on?'✓':''});
+ toast('关注视角：'+l+'（仅调整推荐入口，不改变权限）');toggleViewMenu();
+}
+function toggleSide(){
+ const app=document.getElementById('app');
+ if(window.innerWidth<=820)app.classList.toggle('mobile-open');
+ else app.classList.toggle('collapsed');
+}
+function toggleDrawer(open){
+ document.getElementById('drawer').classList.toggle('open',open);
+ if(open&&!document.getElementById('drawerBody').innerHTML)aiAnswer('');
+}
+function aiAnswer(q){
+ const text=(q||'').toLowerCase();
+ let body;
+ if(text.includes('预警')||text.includes('卡点')){
+  body=`<div class="msg"><h4>预警与卡点解读</h4><div>当前 <b>${ALERTS.length-alertHandled.size}</b> 项待处置预警，其中阻断级 2 项：</div><ul><li>华东制造集团命中 UQMS-B001，可用敞口不足，反推补足保证金 500 万</li><li>滨海物流控股处于减额超占锁死，压降前不得解锁恢复</li></ul><div class="src">${tag('AI 解读','info')}${tag('来源：预警中心 / 预检规则表','muted')}${tag('sideEffect=false','ok')}</div></div>`;
+ }else{
+  body=`<div class="msg"><h4>全行额度态势总览</h4><div>基准大盘 7 户，授信总额 <b>9.89 亿</b>，已用 <b>2.56 亿</b>（占用率 25.9%），可用敞口 <b>7.33 亿</b>。当前 6 项预警待处置，账本对账差额均为 0.00。</div><div class="src">${tag('AI 解读','info')}${tag('来源：工作台 / 账本对账视图','muted')}${tag('sideEffect=false','ok')}</div></div>
+  <div class="msg"><h4>事实卡片（与工作台同源）</h4><div class="fact"><span>客户户数</span><b>7 户</b></div><div class="fact"><span>授信总额</span><b class="num">¥9.89 亿</b></div><div class="fact"><span>已用额度</span><b class="num">¥2.56 亿</b></div><div class="fact"><span>可用敞口</span><b class="num">¥7.33 亿</b></div><div class="fact"><span>占用率</span><b>25.9%</b></div></div>`;
+ }
+ document.getElementById('drawerBody').innerHTML=body+`<div style="font-size:11px;color:var(--ink-400);margin-top:6px">提示：协驾为只读分析，不锁库、不修改真实额度。</div>`;
+}
+function askAi(){const v=document.getElementById('aiInput').value.trim();aiAnswer(v);document.getElementById('aiInput').value=''}
+function bindPage(){if(page==='quota')renderQuotaTable();if(page==='preflight'){const s=SCENARIOS[preflightScenario];document.getElementById('pfAmtHint').textContent=s?'当前场景：'+s.label:'自定义试算金额';if(s&&!preflightCust)preflightCust=s.cust}}
+document.addEventListener('keydown',e=>{
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openCmd()}
+ if(e.key==='Escape'){closeCmd();toggleDrawer(false);document.getElementById('viewMenu').classList.remove('open')}
+});
+document.addEventListener('click',e=>{if(!e.target.closest('.view-wrap'))document.getElementById('viewMenu').classList.remove('open')});
+renderNav();renderPage();
+</script>
+</body>
+</html>
