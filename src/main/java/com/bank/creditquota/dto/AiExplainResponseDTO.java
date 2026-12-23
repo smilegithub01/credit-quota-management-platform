@@ -26,6 +26,12 @@ public class AiExplainResponseDTO {
     /** 走模板兜底时的原因码（仅 source="template" 时有值） */
     private String fallbackReason;
 
+    /** 显式降级原因码（与 fallbackReason 对齐，便于前端展示事实校验降级原因） */
+    private String reason;
+
+    /** 事实校验降级角标（如触发硬闸门时返回 "事实校验降级"） */
+    private String badge;
+
     /** 固定 false：严格只读，不锁库、不扣减、不写业务表 */
     private boolean sideEffect;
 
@@ -50,7 +56,7 @@ public class AiExplainResponseDTO {
     /** 耗时（毫秒） */
     private Long latencyMs;
 
-    /** 数字核验被拦截的 token 列表（仅 NUMBER_MISMATCH 降级时填充，最多 10 条） */
+    /** 事实核验被拦截的 token 列表（UNKNOWN_ENTITY / ALERT_TYPE_MISMATCH / NUMBER_MISMATCH 降级时填充，最多 10 条） */
     private List<String> unverifiedNumbers;
 
     @Data

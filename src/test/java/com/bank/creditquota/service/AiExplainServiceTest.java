@@ -336,4 +336,156 @@ class AiExplainServiceTest {
         assertNotNull(resp.getUnverifiedNumbers());
         assertFalse(resp.getUnverifiedNumbers().isEmpty());
     }
+
+    @Test
+    void unknownEntityCust9999_shouldInterceptAndDegradeWithBadge() {
+        server.createContext("/v1/chat/completions", exchange -> {
+            String json = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"客户 CUST9999 当前可用 13.83 亿元。\"}}]}";
+            byte[] body = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+
+        LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
+        props.setTimeoutSeconds(1); // skip retry to assert direct degrade
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier());
+
+        AiExplainRequestDTO req = new AiExplainRequestDTO();
+        req.setQuestion("CUST9999 的可用额度是多少？");
+        req.setIntent("summary");
+        req.setContextData(Map.of(
+                "totalQuota", "1708600000.00",
+                "usedQuota", "500000000.00",
+                "usageRate", "29.26%",
+                "customerCount", 12,
+                "pendingApprovals", 1,
+                "unhandledWarnings", 7
+        ));
+
+        AiExplainResponseDTO resp = service.explain("u-cust9999", req);
+
+        assertEquals(AiExplainService.SOURCE_TEMPLATE, resp.getSource());
+        assertEquals(AiExplainService.DEGRADE_UNKNOWN_ENTITY, resp.getFallbackReason());
+        assertEquals(AiExplainService.DEGRADE_UNKNOWN_ENTITY, resp.getReason());
+        assertEquals(AiExplainService.BADGE_FACT_DEGRADED, resp.getBadge());
+        assertFalse(resp.getExplanation().contains("CUST9999"));
+        assertFalse(resp.getExplanation().contains("13.83"));
+        assertTrue(resp.getUnverifiedNumbers().contains("entity:CUST9999"));
+    }
+
+    @Test
+    void fabricatedAlertTypeOverdue_shouldInterceptAndQuoteRealDistribution() {
+        server.createContext("/v1/chat/completions", exchange -> {
+            String json = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"当前存量预警全称「逾期」，共 7 条。\"}}]}";
+            byte[] body = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+
+        LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
+        props.setTimeoutSeconds(1);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier());
+
+        AiExplainRequestDTO req = new AiExplainRequestDTO();
+        req.setQuestion("当前存量预警有哪些类型？");
+        req.setIntent("summary");
+        req.setContextData(Map.of(
+                "totalQuota", "1708600000.00",
+                "usedQuota", "500000000.00",
+                "usageRate", "29.26%",
+                "customerCount", 12,
+                "pendingApprovals", 1,
+                "unhandledWarnings", 7,
+                "warningTypeCounts", new java.util.LinkedHashMap<>(java.util.List.of(Map.entry("FINANCIAL", 5), Map.entry("CONCENTRATION", 1), Map.entry("PLEDGE", 1)).stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a, java.util.LinkedHashMap::new)))
+        ));
+
+        AiExplainResponseDTO resp = service.explain("u-alert-type", req);
+
+        assertEquals(AiExplainService.SOURCE_TEMPLATE, resp.getSource());
+        assertEquals(AiExplainService.DEGRADE_ALERT_TYPE_MISMATCH, resp.getFallbackReason());
+        assertEquals(AiExplainService.BADGE_FACT_DEGRADED, resp.getBadge());
+        assertTrue(resp.getExplanation().contains("财务 5 / 集中 1 / 质押 1"));
+        assertFalse(resp.getExplanation().contains("逾期"));
+    }
+
+    @Test
+    void contradictoryMarginExposure_shouldInterceptAndQuoteAuthoritativeExposure() {
+        server.createContext("/v1/chat/completions", exchange -> {
+            String json = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"预检结论通过，保证金敞口为 1400万。\"}}]}";
+            byte[] body = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+
+        LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
+        props.setTimeoutSeconds(1);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier());
+
+        AiExplainRequestDTO req = new AiExplainRequestDTO();
+        req.setQuestion("解释预检保证金敞口");
+        req.setIntent("preflight");
+        req.setContextData(Map.of(
+                "verdict", "PASS",
+                "passCount", 5,
+                "warnCount", 0,
+                "blockCount", 0,
+                "allocationMode", "SHARED",
+                "maxPassingAmount", "¥29,000,000.00",
+                "availableExposure", "¥29,000,000.00",
+                "nominalAmount", "¥50,000,000.00",
+                "mitigantDeducted", "¥21,000,000.00",
+                "exposureOccupied", "¥29,000,000.00"
+        ));
+
+        AiExplainResponseDTO resp = service.explain("u-margin", req);
+
+        assertEquals(AiExplainService.SOURCE_TEMPLATE, resp.getSource());
+        assertEquals(AiExplainService.DEGRADE_NUMBER_MISMATCH, resp.getFallbackReason());
+        assertEquals(AiExplainService.BADGE_FACT_DEGRADED, resp.getBadge());
+        assertTrue(resp.getExplanation().contains("¥29,000,000.00"));
+        assertTrue(resp.getExplanation().contains("名义 ¥50,000,000.00 − 低风险缓释 ¥21,000,000.00 = 敞口 ¥29,000,000.00"));
+        assertFalse(resp.getExplanation().contains("1400"));
+    }
+
+    @Test
+    void validLlmExplainMatchingAllFacts_shouldPassWithoutDegrade() {
+        server.createContext("/v1/chat/completions", exchange -> {
+            String json = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"客户 CUST0001 预检结论 PASS，可用敞口 ¥29,000,000.00。\"}}]}";
+            byte[] body = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+
+        LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
+        props.setTimeoutSeconds(5);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier());
+
+        AiExplainRequestDTO req = new AiExplainRequestDTO();
+        req.setQuestion("解释预检结果");
+        req.setIntent("preflight");
+        req.setContextData(Map.of(
+                "customerId", "CUST0001",
+                "verdict", "PASS",
+                "availableExposure", "¥29,000,000.00"
+        ));
+
+        AiExplainResponseDTO resp = service.explain("u-clean", req);
+
+        assertEquals(AiExplainService.SOURCE_LLM, resp.getSource());
+        assertNull(resp.getFallbackReason());
+        assertNull(resp.getBadge());
+        assertTrue(resp.getExplanation().contains("CUST0001"));
+    }
 }

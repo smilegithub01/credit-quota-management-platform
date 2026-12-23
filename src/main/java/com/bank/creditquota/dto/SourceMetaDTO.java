@@ -37,6 +37,12 @@ public class SourceMetaDTO {
     /** 降级原因码（仅降级/回退场景有值） */
     private String degradeReason;
 
-    /** 数字核验被拦截的 token 列表（仅 NUMBER_MISMATCH 降级时填充，最多 10 条） */
+    /** 显式降级原因码（与 degradeReason 对齐，便于前端展示事实校验拦截原因） */
+    private String reason;
+
+    /** 事实校验降级角标（如触发硬闸门时返回 "事实校验降级"） */
+    private String badge;
+
+    /** 事实核验被拦截的 token 列表（UNKNOWN_ENTITY / ALERT_TYPE_MISMATCH / NUMBER_MISMATCH 降级时填充，最多 10 条） */
     private List<String> unverifiedNumbers;
 }

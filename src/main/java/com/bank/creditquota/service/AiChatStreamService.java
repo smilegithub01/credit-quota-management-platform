@@ -4,7 +4,7 @@ import com.bank.creditquota.config.LlmProperties;
 import com.bank.creditquota.dto.AiExplainRequestDTO;
 import com.bank.creditquota.dto.AiFactDTO;
 import com.bank.creditquota.dto.SourceMetaDTO;
-import com.bank.creditquota.service.AiNumberVerifier.VerificationResult;
+import com.bank.creditquota.service.AiFactVerifier.FactVerificationResult;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -49,6 +49,7 @@ public class AiChatStreamService {
     private final AiDailyQuotaLimiter quotaLimiter;
     private final AiFactsBuilder factsBuilder;
     private final AiNumberVerifier numberVerifier;
+    private final AiFactVerifier factVerifier;
     private final AiExplainService aiExplainService;
     private final ObjectMapper objectMapper;
     private final UqmsRuleKnowledgeService ruleKnowledgeService;
@@ -80,6 +81,7 @@ public class AiChatStreamService {
         this.quotaLimiter = quotaLimiter;
         this.factsBuilder = factsBuilder;
         this.numberVerifier = numberVerifier;
+        this.factVerifier = new AiFactVerifier(numberVerifier);
         this.aiExplainService = aiExplainService;
         this.objectMapper = objectMapper;
         this.ruleKnowledgeService = ruleKnowledgeService;
@@ -152,17 +154,28 @@ public class AiChatStreamService {
             sink.emit("step", stepPayload("generate", "degraded", "已降级为确定性规则模板", genLatency, outcome.degradeReason));
         }
 
-        // 4) step: verify + event: verify
+        // 4) step: verify + event: verify（执行统一事实硬闸门）
         long verifyStart = System.currentTimeMillis();
-        sink.emit("step", stepPayload("verify", "running", "执行数字一致性核验", null, null));
-        VerificationResult verify = numberVerifier.verify(outcome.fullText, facts);
+        sink.emit("step", stepPayload("verify", "running", "执行事实硬闸门核验", null, null));
+        FactVerificationResult verify = factVerifier.verify(outcome.fullText, facts, request.getContextData());
         sink.emit("step", stepPayload("verify", "done", "核验完成",
                 System.currentTimeMillis() - verifyStart, null));
+
+        boolean factGateTriggered = AiExplainService.isFactGateReason(outcome.degradeReason);
+        List<String> blockedTokens = factGateTriggered && outcome.blockedTokens != null
+                ? outcome.blockedTokens : verify.allBlockedTokens();
 
         Map<String, Object> verifyPayload = new LinkedHashMap<>();
         verifyPayload.put("verifiedRefs", verify.verifiedRefs());
         verifyPayload.put("invalidRefs", verify.invalidRefs());
         verifyPayload.put("unverifiedNumbers", verify.unverifiedNumbers());
+        verifyPayload.put("unknownEntities", verify.unknownEntities());
+        verifyPayload.put("alertTypeMismatches", verify.alertTypeMismatches());
+        if (factGateTriggered) {
+            verifyPayload.put("blocked", true);
+            verifyPayload.put("reason", outcome.degradeReason);
+            verifyPayload.put("badge", AiFactVerifier.BADGE_FACT_DEGRADED);
+        }
         sink.emit("verify", verifyPayload);
 
         // 5) event: done
@@ -174,6 +187,9 @@ public class AiChatStreamService {
                 .snapshotAt(snapshotAt)
                 .latencyMs(System.currentTimeMillis() - overallStart)
                 .degradeReason(outcome.degradeReason)
+                .reason(outcome.degradeReason)
+                .badge(factGateTriggered ? AiFactVerifier.BADGE_FACT_DEGRADED : null)
+                .unverifiedNumbers(factGateTriggered && !blockedTokens.isEmpty() ? blockedTokens : null)
                 .build();
 
         Map<String, Object> donePayload = new LinkedHashMap<>();
@@ -185,6 +201,12 @@ public class AiChatStreamService {
         donePayload.put("verifiedRefs", verify.verifiedRefs());
         donePayload.put("invalidRefs", verify.invalidRefs());
         donePayload.put("unverifiedNumbers", verify.unverifiedNumbers());
+        donePayload.put("unknownEntities", verify.unknownEntities());
+        donePayload.put("alertTypeMismatches", verify.alertTypeMismatches());
+        if (factGateTriggered) {
+            donePayload.put("badge", AiFactVerifier.BADGE_FACT_DEGRADED);
+            donePayload.put("reason", outcome.degradeReason);
+        }
         donePayload.put("sideEffect", false);
         sink.emit("done", donePayload);
 
@@ -208,6 +230,7 @@ public class AiChatStreamService {
         }
 
         StringBuilder accumulated = new StringBuilder();
+        List<String> bufferedChunks = new ArrayList<>();
         boolean anyDeltaSent = false;
         boolean truncated = false;
         int maxChars = properties.getMaxOutputChars() > 0 ? properties.getMaxOutputChars() : 1800;
@@ -268,8 +291,7 @@ public class AiChatStreamService {
                         }
                         String chunk = deltaText.length() > remaining ? deltaText.substring(0, remaining) : deltaText;
                         accumulated.append(chunk);
-                        sink.emit("delta", Map.of("content", chunk));
-                        anyDeltaSent = true;
+                        bufferedChunks.add(chunk);
                         if (deltaText.length() > remaining) {
                             truncated = true;
                             break;
@@ -283,19 +305,34 @@ public class AiChatStreamService {
             }
 
             String finalText = truncated ? accumulated + TRUNCATION_SUFFIX : accumulated.toString();
+
+            // 事实硬闸门：必须通过白名单/预警分类/数字行级校验后才向前端发出 delta，违规直接降级确定性模板
+            FactVerificationResult gateResult = factVerifier.verify(finalText, facts, request.getContextData());
+            if (gateResult.hasIssue()) {
+                String gateReason = gateResult.primaryReason();
+                List<String> blockedTokens = gateResult.allBlockedTokens();
+                log.warn("ai_chat_stream fact_gate_blocked intent={} reason={} blocked={}",
+                        intent, gateReason, blockedTokens);
+                return emitFallback(request, intent, facts, gateReason, blockedTokens, sink);
+            }
+
+            for (String chunk : bufferedChunks) {
+                sink.emit("delta", Map.of("content", chunk));
+                anyDeltaSent = true;
+            }
             if (truncated) {
                 sink.emit("delta", Map.of("content", TRUNCATION_SUFFIX));
             }
-            return new GenerationOutcome("llm", finalText, null, truncated, false);
+            return new GenerationOutcome("llm", finalText, null, truncated, false, null);
         } catch (HttpTimeoutException e) {
-            return handleStreamException(request, intent, facts, accumulated.toString(), anyDeltaSent, "TIMEOUT", sink);
+            return handleStreamException(request, intent, facts, accumulated.toString(), bufferedChunks, anyDeltaSent, "TIMEOUT", sink);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return handleStreamException(request, intent, facts, accumulated.toString(), anyDeltaSent, "INTERRUPTED", sink);
+            return handleStreamException(request, intent, facts, accumulated.toString(), bufferedChunks, anyDeltaSent, "INTERRUPTED", sink);
         } catch (Exception e) {
             String msg = e.getMessage() != null ? e.getMessage().toLowerCase(Locale.ROOT) : "";
             String reason = msg.contains("timeout") || msg.contains("timed out") ? "TIMEOUT" : "CLIENT_ERROR";
-            return handleStreamException(request, intent, facts, accumulated.toString(), anyDeltaSent, reason, sink);
+            return handleStreamException(request, intent, facts, accumulated.toString(), bufferedChunks, anyDeltaSent, reason, sink);
         }
     }
 
@@ -307,11 +344,22 @@ public class AiChatStreamService {
                                                     String intent,
                                                     List<AiFactDTO> facts,
                                                     String partialText,
+                                                    List<String> bufferedChunks,
                                                     boolean anyDeltaSent,
                                                     String reason,
                                                     EventSink sink) throws IOException {
-        if (!anyDeltaSent) {
+        if (!anyDeltaSent && (bufferedChunks == null || bufferedChunks.isEmpty())) {
             return emitFallback(request, intent, facts, reason, sink);
+        }
+        // 中断前若已有片段，仍需过事实硬闸门，防止半截编造输出漏出
+        FactVerificationResult gateResult = factVerifier.verify(partialText, facts, request.getContextData());
+        if (gateResult.hasIssue()) {
+            return emitFallback(request, intent, facts, gateResult.primaryReason(), gateResult.allBlockedTokens(), sink);
+        }
+        if (!anyDeltaSent && bufferedChunks != null) {
+            for (String chunk : bufferedChunks) {
+                sink.emit("delta", Map.of("content", chunk));
+            }
         }
         Map<String, Object> errPayload = new LinkedHashMap<>();
         errPayload.put("code", reason);
@@ -319,7 +367,7 @@ public class AiChatStreamService {
         errPayload.put("fallback", false);
         errPayload.put("interrupted", true);
         sink.emit("error", errPayload);
-        return new GenerationOutcome("llm", partialText, reason, true, true);
+        return new GenerationOutcome("llm", partialText, reason, true, true, null);
     }
 
     private GenerationOutcome emitFallback(AiExplainRequestDTO request,
@@ -327,14 +375,30 @@ public class AiChatStreamService {
                                            List<AiFactDTO> facts,
                                            String reason,
                                            EventSink sink) throws IOException {
+        return emitFallback(request, intent, facts, reason, null, sink);
+    }
+
+    private GenerationOutcome emitFallback(AiExplainRequestDTO request,
+                                           String intent,
+                                           List<AiFactDTO> facts,
+                                           String reason,
+                                           List<String> blockedTokens,
+                                           EventSink sink) throws IOException {
+        boolean isFactGate = AiExplainService.isFactGateReason(reason);
         Map<String, Object> errPayload = new LinkedHashMap<>();
         errPayload.put("code", reason);
         errPayload.put("reason", reason);
         errPayload.put("fallback", true);
+        if (isFactGate) {
+            errPayload.put("badge", AiFactVerifier.BADGE_FACT_DEGRADED);
+            if (blockedTokens != null && !blockedTokens.isEmpty()) {
+                errPayload.put("blockedTokens", blockedTokens);
+            }
+        }
         sink.emit("error", errPayload);
 
         String fallbackText = buildFallbackText(request, intent, facts);
-        return new GenerationOutcome("fallback", fallbackText, reason, false, false);
+        return new GenerationOutcome("fallback", fallbackText, reason, false, false, blockedTokens);
     }
 
     private String buildFallbackText(AiExplainRequestDTO request, String intent, List<AiFactDTO> facts) {
@@ -346,16 +410,21 @@ public class AiChatStreamService {
             }
         }
         if (request.getContextData() != null && !request.getContextData().isEmpty()) {
-            return aiExplainService.buildTemplateExplanation(request, intent);
+            return aiExplainService.buildTemplateExplanation(request, intent, facts);
         }
         if (facts == null || facts.isEmpty()) {
-            return aiExplainService.buildTemplateExplanation(request, intent);
+            return aiExplainService.buildTemplateExplanation(request, intent, facts);
         }
         StringBuilder sb = new StringBuilder("已按确定性规则模板返回当前实时事实快照（sideEffect=false）：");
         for (AiFactDTO fact : facts) {
             if ("total_quota".equals(fact.getId()) || "used_quota".equals(fact.getId())
                     || "available_quota".equals(fact.getId()) || "usage_rate".equals(fact.getId())
-                    || "warning_count".equals(fact.getId())) {
+                    || "warning_count".equals(fact.getId())
+                    || "available_exposure".equals(fact.getId())
+                    || "nominal_occupied".equals(fact.getId())
+                    || "mitigant_deducted".equals(fact.getId())
+                    || "exposure_occupied".equals(fact.getId())
+                    || AiFactVerifier.WARNING_TYPE_DIST_FACT_ID.equals(fact.getId())) {
                 sb.append(fact.getLabel()).append(" {{fact:").append(fact.getId()).append("}}；");
             }
         }
@@ -473,6 +542,6 @@ public class AiChatStreamService {
     }
 
     private record GenerationOutcome(String mode, String fullText, String degradeReason,
-                                     boolean truncated, boolean interrupted) {
+                                     boolean truncated, boolean interrupted, List<String> blockedTokens) {
     }
 }

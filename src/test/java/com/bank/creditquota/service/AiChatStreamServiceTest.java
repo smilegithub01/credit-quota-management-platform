@@ -263,4 +263,97 @@ class AiChatStreamServiceTest {
         assertEquals("fallback", meta.getMode());
         assertEquals("RATE_LIMITED", meta.getDegradeReason());
     }
+
+    @Test
+    void streamWithUnknownEntity_shouldBlockDeltaAndDegradeWithRealFacts() throws IOException {
+        when(factsBuilder.build(any(), any(), any())).thenReturn(List.of(
+                AiFactDTO.builder().id("total_quota").label("授信总额").rawValue(new BigDecimal("1708600000.00")).displayValue("¥1,708,600,000.00").unit("元").build(),
+                AiFactDTO.builder().id("warning_count").label("存量预警数").rawValue(new BigDecimal("7")).displayValue("7 条").unit("条").build(),
+                AiFactDTO.builder().id("warning_type_dist").label("存量预警类型分布").rawValue(new BigDecimal("7")).displayValue("财务 5 / 集中 1 / 质押 1").unit("条").build(),
+                AiFactDTO.builder().id("warning_type_FINANCIAL").label("财务预警").rawValue(new BigDecimal("5")).displayValue("5 条").unit("条").build(),
+                AiFactDTO.builder().id("warning_type_CONCENTRATION").label("集中预警").rawValue(new BigDecimal("1")).displayValue("1 条").unit("条").build(),
+                AiFactDTO.builder().id("warning_type_PLEDGE").label("质押预警").rawValue(new BigDecimal("1")).displayValue("1 条").unit("条").build()
+        ));
+
+        server.createContext("/nvidia/v1/chat/completions", exchange -> {
+            String sse = "data: {\"choices\":[{\"delta\":{\"content\":\"CUST9999 可用 13.83 亿\"},\"finish_reason\":\"stop\"}]}\n\n"
+                    + "data: [DONE]\n\n";
+            byte[] body = sse.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "text/event-stream; charset=utf-8");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+
+        LlmProperties props = baseProps("test-placeholder-key");
+        AiDailyQuotaLimiter limiter = new AiDailyQuotaLimiter(null);
+        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper);
+        AiChatStreamService streamService = new AiChatStreamService(
+                props, limiter, factsBuilder, numberVerifier, explainService, objectMapper);
+
+        AiExplainRequestDTO req = new AiExplainRequestDTO();
+        req.setQuestion("CUST9999 的可用额度是多少？");
+
+        List<RecordedEvent> events = new ArrayList<>();
+        streamService.streamTo("u-block-entity", req, (name, payload) -> events.add(new RecordedEvent(name, payload)));
+
+        assertFalse(events.stream().anyMatch(e -> "delta".equals(e.name())),
+                "Fabricated output must NEVER be emitted as SSE delta");
+
+        RecordedEvent errorEvent = events.stream().filter(e -> "error".equals(e.name())).findFirst().orElseThrow();
+        assertEquals(AiFactVerifier.REASON_UNKNOWN_ENTITY, errorEvent.payload().get("reason"));
+        assertEquals(AiFactVerifier.BADGE_FACT_DEGRADED, errorEvent.payload().get("badge"));
+        assertEquals(true, errorEvent.payload().get("fallback"));
+
+        RecordedEvent doneEvent = events.get(events.size() - 1);
+        SourceMetaDTO meta = (SourceMetaDTO) doneEvent.payload().get("sourceMeta");
+        assertEquals("fallback", meta.getMode());
+        assertEquals(AiFactVerifier.REASON_UNKNOWN_ENTITY, meta.getDegradeReason());
+        assertEquals(AiFactVerifier.BADGE_FACT_DEGRADED, meta.getBadge());
+        assertTrue(String.valueOf(doneEvent.payload().get("fullText")).contains("{{fact:warning_type_dist}}"));
+        assertFalse(String.valueOf(doneEvent.payload().get("fullText")).contains("CUST9999"));
+    }
+
+    @Test
+    void streamWithFabricatedOverdueAlertType_shouldBlockDeltaAndDegrade() throws IOException {
+        when(factsBuilder.build(any(), any(), any())).thenReturn(List.of(
+                AiFactDTO.builder().id("warning_count").label("存量预警数").rawValue(new BigDecimal("7")).displayValue("7 条").unit("条").build(),
+                AiFactDTO.builder().id("warning_type_dist").label("存量预警类型分布").rawValue(new BigDecimal("7")).displayValue("财务 5 / 集中 1 / 质押 1").unit("条").build(),
+                AiFactDTO.builder().id("warning_type_FINANCIAL").label("财务预警").rawValue(new BigDecimal("5")).displayValue("5 条").unit("条").build(),
+                AiFactDTO.builder().id("warning_type_CONCENTRATION").label("集中预警").rawValue(new BigDecimal("1")).displayValue("1 条").unit("条").build(),
+                AiFactDTO.builder().id("warning_type_PLEDGE").label("质押预警").rawValue(new BigDecimal("1")).displayValue("1 条").unit("条").build()
+        ));
+
+        server.createContext("/nvidia/v1/chat/completions", exchange -> {
+            String sse = "data: {\"choices\":[{\"delta\":{\"content\":\"存量预警 7 条全部为逾期\"},\"finish_reason\":\"stop\"}]}\n\n"
+                    + "data: [DONE]\n\n";
+            byte[] body = sse.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "text/event-stream; charset=utf-8");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+
+        LlmProperties props = baseProps("test-placeholder-key");
+        AiDailyQuotaLimiter limiter = new AiDailyQuotaLimiter(null);
+        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper);
+        AiChatStreamService streamService = new AiChatStreamService(
+                props, limiter, factsBuilder, numberVerifier, explainService, objectMapper);
+
+        AiExplainRequestDTO req = new AiExplainRequestDTO();
+        req.setQuestion("预警类型分布是什么？");
+
+        List<RecordedEvent> events = new ArrayList<>();
+        streamService.streamTo("u-block-alert", req, (name, payload) -> events.add(new RecordedEvent(name, payload)));
+
+        assertFalse(events.stream().anyMatch(e -> "delta".equals(e.name())));
+        RecordedEvent doneEvent = events.get(events.size() - 1);
+        SourceMetaDTO meta = (SourceMetaDTO) doneEvent.payload().get("sourceMeta");
+        assertEquals("fallback", meta.getMode());
+        assertEquals(AiFactVerifier.REASON_ALERT_TYPE_MISMATCH, meta.getDegradeReason());
+        assertEquals(AiFactVerifier.BADGE_FACT_DEGRADED, meta.getBadge());
+        assertFalse(String.valueOf(doneEvent.payload().get("fullText")).contains("逾期"));
+    }
 }
