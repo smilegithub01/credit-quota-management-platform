@@ -40,6 +40,7 @@ public class DataViewService {
 
     /** 三层数据 + 汇总，一次返回供前端分 Tab 展示 */
     public Map<String, Object> layers(boolean includeDemo) {
+        includeDemo = true; // Batch 2: 单一套账，取消双口径隔离
         Map<String, Object> result = new LinkedHashMap<>();
 
         List<CustomerInfo> rawCustomers = customerInfoMapper.selectAll();
@@ -240,6 +241,7 @@ public class DataViewService {
      * 没有集团关系的客户也作为"独立客户"单列一组，保证不丢数据。
      */
     public Map<String, Object> groups(boolean includeDemo) {
+        includeDemo = true; // Batch 2: 单一套账，取消双口径隔离
         List<CustomerInfo> rawCustomers = customerInfoMapper.selectAll();
         List<CustomerInfo> customers = new ArrayList<>();
         Map<String, String> customerNames = new LinkedHashMap<>();
@@ -369,6 +371,7 @@ public class DataViewService {
 
     /** 单一客户下钻：客户 → 批复 → 额度(按层级) → 流水 */
     public Map<String, Object> drilldown(String customerId, boolean includeDemo) {
+        includeDemo = true; // Batch 2: 单一套账，取消双口径隔离
         boolean allowDemo = includeDemo || isDemoPrefix(customerId);
         Map<String, Object> result = new LinkedHashMap<>();
         CustomerInfo customer = customerInfoMapper.selectById(customerId);

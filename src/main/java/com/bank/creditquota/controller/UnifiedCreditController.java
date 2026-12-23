@@ -3,7 +3,10 @@ package com.bank.creditquota.controller;
 import com.bank.creditquota.dto.QuotaRequestDTO;
 import com.bank.creditquota.dto.QuotaResponseDTO;
 import com.bank.creditquota.entity.*;
+import com.bank.creditquota.dto.PageResult;
+import com.bank.creditquota.service.QuotaBalanceCalculator;
 import com.bank.creditquota.service.UnifiedCreditService;
+import com.bank.creditquota.service.WarningCountService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,6 +19,8 @@ public class UnifiedCreditController {
 
     @Autowired
     private UnifiedCreditService unifiedCreditService;
+    @Autowired(required = false)
+    private WarningCountService warningCountService;
 
     // 客户管理接口
     @PostMapping("/customers")
@@ -257,7 +262,7 @@ public class UnifiedCreditController {
     public ResponseEntity<CreditQuota> getCreditQuota(@PathVariable Long quotaId) {
         CreditQuota creditQuota = unifiedCreditService.getCreditQuotaById(quotaId);
         if (creditQuota != null) {
-            return ResponseEntity.ok(creditQuota);
+            return ResponseEntity.ok(applyCanonicalBalance(creditQuota));
         } else {
             return ResponseEntity.notFound().build();
         }
@@ -269,7 +274,7 @@ public class UnifiedCreditController {
             @PathVariable String quotaType) {
         CreditQuota creditQuota = unifiedCreditService.getCreditQuotaByCustomerAndType(customerId, quotaType);
         if (creditQuota != null) {
-            return ResponseEntity.ok(creditQuota);
+            return ResponseEntity.ok(applyCanonicalBalance(creditQuota));
         } else {
             return ResponseEntity.notFound().build();
         }
@@ -278,7 +283,7 @@ public class UnifiedCreditController {
     @GetMapping("/customers/{customerId}/quotas")
     public ResponseEntity<List<CreditQuota>> getCreditQuotasByCustomer(@PathVariable String customerId) {
         List<CreditQuota> creditQuotas = unifiedCreditService.getCreditQuotasByCustomer(customerId);
-        return ResponseEntity.ok(creditQuotas);
+        return ResponseEntity.ok(applyCanonicalBalances(creditQuotas));
     }
 
     @GetMapping("/quotas")
@@ -289,9 +294,38 @@ public class UnifiedCreditController {
             @RequestParam(required = false) String quotaType,
             @RequestParam(required = false) String quotaStatus) {
         if (page != null) {
-            return ResponseEntity.ok(unifiedCreditService.pageQuotas(page, size != null ? size : 10, customerId, quotaType, quotaStatus));
+            PageResult<CreditQuota> pageResult = unifiedCreditService.pageQuotas(
+                    page, size != null ? size : 10, customerId, quotaType, quotaStatus);
+            if (pageResult != null) {
+                pageResult.setList(applyCanonicalBalances(pageResult.getList()));
+            }
+            return ResponseEntity.ok(pageResult);
         }
-        return ResponseEntity.ok(unifiedCreditService.getAllCreditQuotas());
+        return ResponseEntity.ok(applyCanonicalBalances(unifiedCreditService.getAllCreditQuotas()));
+    }
+
+    /** 只读输出层统一按五词公式回填余额，不修改数据库原始列 */
+    private CreditQuota applyCanonicalBalance(CreditQuota quota) {
+        if (quota == null) {
+            return null;
+        }
+        QuotaBalanceCalculator.QuotaBalance bal = QuotaBalanceCalculator.calculate(quota);
+        quota.setNominalOccupied(bal.nominalOccupied());
+        quota.setMitigantDeducted(bal.mitigantDeducted());
+        quota.setExposureOccupied(bal.exposureOccupied());
+        quota.setFrozenQuota(bal.frozenOccupied());
+        quota.setAvailableQuota(bal.available());
+        return quota;
+    }
+
+    private List<CreditQuota> applyCanonicalBalances(List<CreditQuota> quotas) {
+        if (quotas == null || quotas.isEmpty()) {
+            return quotas;
+        }
+        for (CreditQuota q : quotas) {
+            applyCanonicalBalance(q);
+        }
+        return quotas;
     }
 
     // 额度使用明细接口
@@ -497,6 +531,26 @@ public class UnifiedCreditController {
     @GetMapping("/risk-indexes")
     public ResponseEntity<List<RiskMonitoringIndex>> getAllRiskIndexes() {
         return ResponseEntity.ok(unifiedCreditService.getAllRiskMonitoringIndexes());
+    }
+
+    /** 单源预警汇总与预占超时聚合（与工作台、待办、AI facts 同源同数） */
+    @GetMapping("/risk-warnings/summary")
+    public ResponseEntity<java.util.Map<String, Object>> getRiskWarningsSummary(
+            @RequestParam(required = false) String customerId) {
+        if (warningCountService != null) {
+            return ResponseEntity.ok(warningCountService.summary(customerId));
+        }
+        List<RiskWarning> all = (customerId != null && !customerId.isBlank())
+                ? unifiedCreditService.getRiskWarningsByCustomer(customerId.trim())
+                : unifiedCreditService.getAllRiskWarnings();
+        long active = all != null ? all.stream().filter(WarningCountService::isActiveWarning).count() : 0L;
+        java.util.Map<String, Object> fallback = new java.util.LinkedHashMap<>();
+        fallback.put("caliberNote", WarningCountService.ACTIVE_CALIBER_NOTE);
+        fallback.put("total", all != null ? all.size() : 0L);
+        fallback.put("activeCount", active);
+        fallback.put("holdTimeoutCount", 0);
+        fallback.put("holdTimeoutAlerts", java.util.Collections.emptyList());
+        return ResponseEntity.ok(fallback);
     }
 
     @GetMapping("/risk-warnings")

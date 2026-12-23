@@ -31,11 +31,11 @@
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
-      <div v-if="!isLedgerScope" class="action-card" @click="$router.push('/risk/warning')">
+      <div v-if="!isLedgerScope" class="action-card" :title="warningCaliberNote" @click="$router.push('/alerts')">
         <div class="action-card__icon action-card__icon--red"><el-icon><Bell /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">未处理预警</span>
-          <span class="action-card__value tabular">{{ summary.unhandledWarnings ?? 0 }}<small>件</small></span>
+          <span class="action-card__value tabular">{{ unifiedWarningCount }}<small>件</small></span>
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
@@ -97,7 +97,13 @@
     </el-row>
 
     <!-- 主动风险洞察条（异步只读，不阻塞看板渲染） -->
-    <InsightBar page="dashboard" :filter-hash="insightFilterHash" />
+    <InsightBar
+      page="dashboard"
+      :filter-hash="insightFilterHash"
+      :warning-count="unifiedWarningCount"
+      :hold-timeout-count="unifiedHoldTimeoutCount"
+      :warning-caliber="warningCaliberNote"
+    />
 
     <!-- 融合原型工作台布局：我的待办（运维复核 / 风险预警双页签）+ 统一账本额度概览 -->
     <el-row :gutter="16" class="fusion-row">
@@ -117,7 +123,7 @@
                   <div class="ov-sub">{{ row.quotaLevel || 'QUOTA' }} · #{{ row.quotaId }}</div>
                 </template>
               </el-table-column>
-              <el-table-column label="敞口 / 缓释 / 可用" min-width="220">
+              <el-table-column label="敞口 / 缓释 / 可用（可用=限额−占用−冻结）" min-width="240">
                 <template #default="{ row }">
                   <QuotaCompositeBar
                     :total-quota="row.totalQuota"
@@ -167,15 +173,18 @@
                   <el-button size="small" plain>查看</el-button>
                 </div>
               </el-tab-pane>
-              <el-tab-pane :label="`风险预警 (${highAlertCount})`" name="alert">
-                <div v-if="alertPreview.length === 0" class="todo-empty">当前统一账本暂无超限或高使用率预警</div>
-                <div v-for="item in alertPreview" :key="item.quotaId" class="todo-item" @click="$router.push('/alerts')">
+              <el-tab-pane :label="`风险预警 (${unifiedWarningCount})`" name="alert">
+                <div class="todo-caliber">
+                  {{ warningCaliberNote }} · 预占超时 {{ unifiedHoldTimeoutCount }} 条
+                </div>
+                <div v-if="activeWarningPreview.length === 0" class="todo-empty">当前存量未结预警为 0</div>
+                <div v-for="item in activeWarningPreview" :key="item.key" class="todo-item" @click="$router.push('/alerts')">
                   <div>
-                    <div class="todo-title">{{ item.customerName || item.customerId }} (#{{ item.quotaId }})</div>
+                    <div class="todo-title">{{ item.title }}</div>
                     <div class="todo-desc tabular">{{ item.desc }}</div>
                   </div>
                   <el-tag size="small" :type="item.high ? 'danger' : 'warning'" effect="plain">
-                    {{ item.high ? '超限/高危' : '关注' }}
+                    {{ item.high ? '重点' : '关注' }}
                   </el-tag>
                 </div>
               </el-tab-pane>
@@ -246,6 +255,7 @@ import {
 } from '@/api/dashboard'
 import { getPostLoanSummary } from '@/api/postloan'
 import { getQuotaList } from '@/api/quota'
+import { getRiskWarningSummary } from '@/api/risk'
 import { getOperationLogList } from '@/api/system'
 import { formatDateTime } from '@/utils/export'
 import InsightBar from '@/components/ai/InsightBar.vue'
@@ -355,32 +365,55 @@ export default {
   setup() {
     const store = useStore()
     const summary = ref({})
+    const warningSummary = ref(null)
     const postloan = ref({})
     const monitoringIndexCount = ref(0)
     const stats = ref([
-      { value: '-', label: '客户总数', icon: 'User', cls: 'blue', hint: '全表客户记录数', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '全表 SUM(total_quota) · 含子额度与演练', caliberDetail: '公式：所有层级含 SIM/DEMO_', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '全表 SUM(used_quota) · 含子额度与演练', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '授信总额 − 已用额度（同全表口径）', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false }
+      { value: '-', label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
+      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '统一账本 SUM(total_quota)', caliberDetail: '口径：限额 = 名义授信总额', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
+      { value: '-', label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '占用 = 名义 − 低风险缓释', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
+      { value: '-', label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '可用 = max(0, 限额 − 占用 − 冻结占用)', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false }
     ])
     const recentLogs = ref([])
     const todoTab = ref('review')
     const overviewQuotas = ref([])
-    const alertPreview = computed(() => {
-      return overviewQuotas.value
-        .map((r) => {
-          const total = Number(r.totalQuota || 0)
-          const used = Number(r.exposureUsed ?? r.exposureOccupied ?? r.usedQuota ?? 0)
-          if (total <= 0) return null
-          const pct = (used / total) * 100
-          if (used > total) return { quotaId: r.quotaId, customerId: r.customerId, customerName: r.customerName, desc: `使用率 ${pct.toFixed(1)}%（已超限）`, high: true }
-          if (pct >= 85) return { quotaId: r.quotaId, customerId: r.customerId, customerName: r.customerName, desc: `使用率 ${pct.toFixed(1)}%`, high: pct >= 95 }
-          return null
-        })
-        .filter(Boolean)
-        .slice(0, 3)
+    const warningCaliberNote = computed(() => (
+      (summary.value && summary.value.warningCaliber) ||
+      (warningSummary.value && warningSummary.value.caliberNote) ||
+      "存量预警 = warning_status IN ('UNHANDLED', 'HANDLING')"
+    ))
+    const unifiedWarningCount = computed(() => {
+      const fromSummary = summary.value && summary.value.unhandledWarnings
+      if (fromSummary !== undefined && fromSummary !== null && Number.isFinite(Number(fromSummary))) {
+        return Number(fromSummary)
+      }
+      const fromWs = warningSummary.value && warningSummary.value.activeCount
+      if (fromWs !== undefined && fromWs !== null && Number.isFinite(Number(fromWs))) {
+        return Number(fromWs)
+      }
+      return 0
     })
-    const highAlertCount = computed(() => alertPreview.value.length)
+    const unifiedHoldTimeoutCount = computed(() => {
+      const fromSummary = summary.value && summary.value.holdTimeoutCount
+      if (fromSummary !== undefined && fromSummary !== null && Number.isFinite(Number(fromSummary))) {
+        return Number(fromSummary)
+      }
+      const fromWs = warningSummary.value && warningSummary.value.holdTimeoutCount
+      if (fromWs !== undefined && fromWs !== null && Number.isFinite(Number(fromWs))) {
+        return Number(fromWs)
+      }
+      return 0
+    })
+    const activeWarningPreview = computed(() => {
+      const list = warningSummary.value && warningSummary.value.activeWarnings
+      if (!Array.isArray(list) || !list.length) return []
+      return list.slice(0, 3).map((w, idx) => ({
+        key: w.warningId || w.id || `w-${idx}`,
+        title: `${w.customerName || w.customerId || '—'}${w.quotaId ? ` (#${w.quotaId})` : ''}`,
+        desc: w.warningMessage || w.description || w.warningTitle || `状态：${w.warningStatus || 'UNHANDLED'}`,
+        high: ['HIGH', 'CRITICAL'].includes(String(w.riskLevel || w.warningLevel || '').toUpperCase())
+      }))
+    })
     const range = ref([])
     const insightFilterHash = computed(() => {
       if (!Array.isArray(range.value) || range.value.length !== 2) return ''
@@ -455,12 +488,14 @@ export default {
     }
 
     const loadSummary = async () => {
-      const [summaryRes, quotaListRes] = await Promise.allSettled([
+      const [summaryRes, warnRes, quotaListRes] = await Promise.allSettled([
         getDashboardSummary(),
+        getRiskWarningSummary(),
         getQuotaList({ page: 1, size: 500 })
       ])
       const data = summaryRes.status === 'fulfilled' ? (summaryRes.value.data || {}) : {}
       summary.value = data
+      warningSummary.value = (warnRes.status === 'fulfilled' && warnRes.value && warnRes.value.data) ? warnRes.value.data : null
       const totalQ = Number(data.totalQuota || 0)
       const usedQ = Number(data.usedQuota || 0)
       const hasAvailQ = data.availableQuota !== undefined && data.availableQuota !== null && data.availableQuota !== ''
@@ -489,10 +524,10 @@ export default {
       const dAvail = formatDelta(data.availableQuotaDelta, true)
 
       stats.value = [
-        { value: String(data.customerCount ?? 0), label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', hintTitle: '来源：GET /api/v1/dashboard/summary customerInfoMapper.selectAll().size()', delta: dCust.text, deltaCls: dCust.cls, deltaTitle: dCust.title, snapshotLabel: snapLabel, verified },
+        { value: String(data.customerCount ?? 0), label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', hintTitle: '来源：GET /api/v1/dashboard/summary', delta: dCust.text, deltaCls: dCust.cls, deltaTitle: dCust.title, snapshotLabel: snapLabel, verified },
         { value: formatMoney(totalQ), label: '授信总额', icon: 'Coin', cls: 'green', hint: '统一账本 SUM(total_quota)', hintTitle: totalHintTitle, caliberDetail: totalCaliberDetail, delta: dTotal.text, deltaCls: dTotal.cls, deltaTitle: dTotal.title, snapshotLabel: snapLabel, verified },
-        { value: formatMoney(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '统一账本使用率 ' + ratioPct, hintTitle: '来源：GET /api/v1/dashboard/summary 全表 SUM(used_quota)', delta: dUsed.text, deltaCls: dUsed.cls, deltaTitle: dUsed.title, snapshotLabel: snapLabel, verified },
-        { value: availQ === null ? '—' : formatMoney(availQ), label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: availQ === null ? '后端暂未返回可用总额' : '后端返回可用额度（统一账本）', hintTitle: '来源：GET /api/v1/dashboard/summary availableQuota（缺失时诚实显示 —）', delta: dAvail.text, deltaCls: dAvail.cls, deltaTitle: dAvail.title, snapshotLabel: snapLabel, verified }
+        { value: formatMoney(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '使用率 ' + ratioPct + '（占用 = 名义 − 低风险缓释）', hintTitle: '来源：GET /api/v1/dashboard/summary；五词口径：占用 = 名义 − 低风险缓释', delta: dUsed.text, deltaCls: dUsed.cls, deltaTitle: dUsed.title, snapshotLabel: snapLabel, verified },
+        { value: availQ === null ? '—' : formatMoney(availQ), label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: availQ === null ? '后端暂未返回可用总额' : 'max(0, 限额 − 占用 − 冻结占用)', hintTitle: '来源：GET /api/v1/dashboard/summary availableQuota（缺失时诚实显示 —）；五词口径：可用 = max(0, 限额 − 占用 − 冻结占用)', delta: dAvail.text, deltaCls: dAvail.cls, deltaTitle: dAvail.title, snapshotLabel: snapLabel, verified }
       ]
     }
     const loadQuotaTrend = async () => {
@@ -556,7 +591,7 @@ export default {
       themeObserver?.disconnect()
       quotaTrendChart?.dispose(); riskDistributionChart?.dispose(); customerTypeChart?.dispose()
     })
-    return { stats, summary, postloan, recentLogs, todoTab, overviewQuotas, alertPreview, highAlertCount, range, insightFilterHash, today, greeting, username, isAdmin, isLedgerScope, formatDateTime, formatLogLabel }
+    return { stats, summary, postloan, recentLogs, todoTab, overviewQuotas, warningCaliberNote, unifiedWarningCount, unifiedHoldTimeoutCount, activeWarningPreview, range, insightFilterHash, today, greeting, username, isAdmin, isLedgerScope, formatDateTime, formatLogLabel }
   }
 }
 </script>
@@ -786,5 +821,6 @@ export default {
 .todo-item:last-child { border-bottom: none; }
 .todo-title { font-size: 13px; font-weight: 600; color: var(--text, #0b1221); }
 .todo-desc { font-size: 12px; color: var(--muted, #5a6577); margin-top: 2px; }
+.todo-caliber { font-size: 11px; color: var(--muted, #5a6577); padding: 4px 0 8px; border-bottom: 1px dashed var(--border, #e5e8ee); }
 .todo-empty { padding: 20px 0; text-align: center; font-size: 12.5px; color: var(--muted, #5a6577); }
 </style>

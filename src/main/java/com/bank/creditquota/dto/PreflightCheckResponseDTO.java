@@ -102,6 +102,21 @@ public class PreflightCheckResponseDTO {
     /** 确定性破局方案（由 RescuePlanSolver 产出） */
     private List<RescuePlanOption> rescuePlans = new ArrayList<>();
 
+    /** 循环属性：REVOLVING / NON_REVOLVING；数据缺失严格为 null */
+    private String revolvingType;
+
+    /** 卡点层级（BLOCK 时标明首处不足层级：PRODUCT / APPROVAL / SINGLE / GROUP） */
+    private String blockedLayer;
+
+    /** 卡点缺口金额（BLOCK 时返回） */
+    private BigDecimal blockedShortfall;
+
+    /** P1-5 逐层校验结果（品种分项 -> 批复 -> 单一 -> 集团） */
+    private List<PreflightLayerResultDTO> layerResults = new ArrayList<>();
+
+    /** 未传 quotaId 时按 customerId + 品种返回的候选额度列表 */
+    private List<PreflightCandidateDTO> candidates = new ArrayList<>();
+
     /** 是否产生副作用（对真实额度账本始终为 false，不加锁不改额） */
     private boolean sideEffect = false;
 

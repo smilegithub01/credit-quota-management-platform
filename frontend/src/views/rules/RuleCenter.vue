@@ -108,6 +108,17 @@
                 </div>
               </template>
             </el-table-column>
+            <el-table-column label="来源" width="102" align="center">
+              <template #default>
+                <el-tag
+                  size="small"
+                  :type="ruleSource === 'live' ? 'success' : 'warning'"
+                  effect="plain"
+                >
+                  {{ ruleSource === 'live' ? '实时策略库' : '离线回退' }}
+                </el-tag>
+              </template>
+            </el-table-column>
             <el-table-column label="检查项与口径" prop="desc" min-width="220" show-overflow-tooltip />
             <el-table-column label="验证入口" width="90" align="right">
               <template #default="{ row }">

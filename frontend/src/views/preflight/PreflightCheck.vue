@@ -42,6 +42,7 @@
         @export-csv="exportReport"
         @export-json="exportJsonReport"
         @supplement-margin="applySupplementMargin"
+        @select-candidate="applySelectCandidate"
       />
 
       <PreflightAiPanel
@@ -390,6 +391,16 @@ export default {
       await runCheck()
     }
 
+    const applySelectCandidate = async (candidate) => {
+      if (!candidate || candidate.quotaId === undefined || candidate.quotaId === null) return
+      form.quotaId = Number(candidate.quotaId)
+      if (candidate.productType) {
+        form.productType = candidate.productType
+      }
+      ElMessage.success(`已选用候选额度 #${candidate.quotaId}，正在重新预检`)
+      await runCheck()
+    }
+
     const applyRemediation = async (card) => {
       if (card.kind === 'SUPPLEMENT_MARGIN') {
         await applySupplementMargin(card.targetMargin)
@@ -509,6 +520,7 @@ export default {
       runCheck,
       applyFillAmount,
       applySupplementMargin,
+      applySelectCandidate,
       applyRemediation,
       goTransferPreview,
       exportReport,
@@ -595,7 +607,7 @@ export default {
   align-items: start;
 }
 
-@media (max-width: 1360px) {
+@media (max-width: 1200px) {
   .workbench-grid {
     grid-template-columns: 272px minmax(0, 1fr);
   }

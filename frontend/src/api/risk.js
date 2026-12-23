@@ -121,6 +121,15 @@ export function updateRiskWarning(warningId, data) {
   })
 }
 
+// 存量预警与预占超时单一真源汇总（GET /api/v1/risk-warnings/summary）
+export function getRiskWarningSummary(params) {
+  return request({
+    url: '/risk-warnings/summary',
+    method: 'get',
+    params
+  })
+}
+
 // 处理风险预警：{ handler, handleResult, warningStatus }
 export function handleRiskWarning(warningId, data) {
   return request({

@@ -110,7 +110,7 @@ public class AiFactsBuilder {
             customerCount = customerInfoMapper.selectById(cid) != null ? 1L : 0L;
             List<RiskWarning> warnings = riskWarningMapper.selectByCustomerId(cid);
             warningCount = warnings.stream()
-                    .filter(w -> "UNHANDLED".equals(w.getWarningStatus()) || "HANDLING".equals(w.getWarningStatus()))
+                    .filter(WarningCountService::isActiveWarning)
                     .count();
             sourceLabel = "credit_quota & risk_warning (customerId=" + cid + ")";
         } else {

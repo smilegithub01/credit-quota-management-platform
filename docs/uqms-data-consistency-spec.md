@@ -125,3 +125,17 @@ SELECT quota_id, customer_id, quota_level, parent_quota_id, quota_type,
 -- UPDATE t_customer_info SET customer_name = '中原能源投资有限公司' WHERE customer_id = 'CUST0003';
 -- UPDATE t_group_relationship SET status = 'INACTIVE' WHERE id IN (<确认错挂的关系ID>);
 ```
+
+
+## 8. Batch 2 补充定版：预警单源口径与取消双口径过滤
+
+### 8.1 存量预警唯一口径（`WarningCountService`）
+- **存量预警（`activeCount`）**：`t_risk_warning.warning_status IN ('UNHANDLED', 'HANDLING')`。
+- **互斥状态桶（`statusCounts`）**：`UNHANDLED`、`HANDLING`、`HANDLED`、`IGNORED`、`OTHER`，严格满足 `SUM(statusCounts) == total`。
+- **四处同源同数**：工作台卡片（`/api/v1/dashboard/summary` -> `unhandledWarnings`）、待办区、预警页列表/摘要（`GET /api/v1/risk-warnings/summary` -> `activeCount` 与 `activeWarnings`）、AI Facts（`warning_count`）均通过 `WarningCountService` 同源产出。
+- **预占超时预警（`holdTimeoutAlerts`）**：基于 `CreditOccupancyMapper.selectExpiredPreOccupies(deadline)` 实时聚合（阈值取 `PRE_OCCUPY_TIMEOUT_MIN`，默认 30 分钟）；无超时记录时诚实返回空列表 `[]` 与 `0`。
+
+### 8.2 单一套账与 `includeDemo` 参数兼容说明
+- `DataViewService` / `DataViewController` 与 `FusionCreditCenterService` / `FusionCreditCenterController` 已移除按 `SIM` / `DEMO_` 过滤的双口径逻辑，内部统一查询全量同一套账（`dataRealmScope = "SINGLE_LEDGER"`）。
+- 为保证旧前端请求平滑兼容，`includeDemo` 仍保留为可选 `@RequestParam(required = false, defaultValue = "true")`，但不再产生数据隔离分支。
+- P0-2 历史脏客户编号/名称（如 `GRP0001` / `CUST0003` / `CONTRAST001`）禁止在代码中硬编码改写，仍须先在生产库执行第 6 节只读排查 SQL 并经人工确认后清理。

@@ -13,6 +13,13 @@
         <div class="ib-head-left">
           <span class="ib-ai-dot" aria-hidden="true"></span>
           <span class="ib-title">智能监测洞察</span>
+          <span
+            v-if="warningCount !== null"
+            class="ib-warning-pill tabular"
+            :title="warningCaliber || '存量未结预警与工作台、预警中心同源'"
+          >
+            存量预警 {{ warningCount }} · 预占超时 {{ holdTimeoutCount }}
+          </span>
           <SourceBadge
             :source-meta="sourceMeta"
             @refresh="fetchInsights(true)"
@@ -124,6 +131,18 @@ export default {
       default: ''
     },
     filterHash: {
+      type: String,
+      default: ''
+    },
+    warningCount: {
+      type: Number,
+      default: null
+    },
+    holdTimeoutCount: {
+      type: Number,
+      default: 0
+    },
+    warningCaliber: {
       type: String,
       default: ''
     }
@@ -326,6 +345,17 @@ export default {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text, var(--ld-ink-900, #0b1221));
+  white-space: nowrap;
+}
+
+.ib-warning-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--warn-text, #92400e);
+  background: var(--track, #e9edf2);
+  border: 1px solid var(--border, #e5e8ee);
+  padding: 1px 8px;
+  border-radius: 999px;
   white-space: nowrap;
 }
 

@@ -40,7 +40,6 @@
         <el-select
           v-model="form.productType"
           filterable
-          allow-create
           default-first-option
           clearable
           placeholder="选择授信产品（可选）"
@@ -54,9 +53,12 @@
           >
             <div class="opt-row">
               <span>{{ p.productName }}</span>
-              <small :class="p.status === 'INACTIVE' ? 'opt-off' : 'opt-on'">
-                {{ p.status === 'INACTIVE' ? '已停用' : '启用中' }}
-              </small>
+              <span class="opt-meta">
+                <small class="opt-code mono-code">{{ p.productCode }}</small>
+                <small :class="p.status === 'INACTIVE' ? 'opt-off' : 'opt-on'">
+                  {{ p.status === 'INACTIVE' ? '已停用' : '启用中' }}
+                </small>
+              </span>
             </div>
           </el-option>
         </el-select>
@@ -262,7 +264,8 @@ export default {
   justify-content: space-between;
   gap: 12px;
 }
-.opt-code { color: var(--muted, #5A6577); font-size: 11.5px; }
+.opt-meta { display: inline-flex; align-items: center; gap: 6px; }
+.opt-code { color: var(--muted, #5A6577); font-size: 11px; }
 .opt-on { color: var(--mitigation-solid, #0F766E); font-size: 11.5px; }
 .opt-off { color: var(--danger, #DC2626); font-size: 11.5px; }
 

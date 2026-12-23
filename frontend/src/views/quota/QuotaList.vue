@@ -96,7 +96,10 @@
           <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.frozenQuota) }}</span></template>
         </el-table-column>
         <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="122" align="right">
-          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.availableQuota) }}</span></template>
+          <template #header>
+            <span title="可用 = max(0, 限额 − 占用 − 冻结占用)">{{ $t('message.quota.availableQuota') }}</span>
+          </template>
+          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(getRowAvailable(row)) }}</span></template>
         </el-table-column>
         <el-table-column label="额度构成" min-width="208">
           <template #default="{ row }">
@@ -899,6 +902,18 @@ export default {
       return meta ? meta.type : 'info'
     }
 
+    const getRowAvailable = (row) => {
+      if (!row) return 0
+      const raw = row.availableExposure ?? row.availableQuota
+      if (raw !== null && raw !== undefined && raw !== '' && Number.isFinite(Number(raw))) {
+        return Number(raw)
+      }
+      const limit = Number(row.nominalLimit ?? row.exposureLimitAmt ?? row.totalQuota ?? 0)
+      const occupied = Number(row.exposureUsed ?? row.exposureOccupied ?? row.usedQuota ?? 0)
+      const frozen = Number(row.frozenQuota ?? 0)
+      return Math.max(0, limit - occupied - frozen)
+    }
+
     const formatCurrency = (value) => {
       const num = Number(value || 0)
       return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -923,7 +938,7 @@ export default {
         const prop = column.property
         if (sumKeys.has(prop)) {
           const valid = (data || [])
-            .map(row => row[prop])
+            .map(row => (prop === 'availableQuota' ? getRowAvailable(row) : row[prop]))
             .filter(v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)))
           if (!valid.length) {
             sums[index] = '—'
@@ -1005,6 +1020,7 @@ export default {
       getLockBucketTagType,
       formatRevolving,
       getSummary,
+      getRowAvailable,
       formatCurrency,
       formatDateTime
     }

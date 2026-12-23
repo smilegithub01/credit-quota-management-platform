@@ -118,7 +118,7 @@ public class FusionCreditCenterService {
         result.put("readOnly", true);
         result.put("ledgerWritten", false);
         result.put("caliberNote", "实时只读试算，不落授信、不写真实账本");
-        result.put("dataRealm", includeDemo && hasSim ? "STORY+SIM" : "STORY");
+        result.put("dataRealm", "SINGLE_LEDGER");
         result.put("formula", "客户限额 - 已占 - 审批预留 - 冻结");
         result.put("customerLimit", customerLimit);
         result.put("occupiedAmt", occupiedAmt);
@@ -245,10 +245,19 @@ public class FusionCreditCenterService {
         thresholds.put("preOccupyTimeoutMinutes", timeoutMin);
 
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("dataRealmScope", includeDemo ? "STORY+SIM" : "STORY");
+        result.put("dataRealmScope", "SINGLE_LEDGER");
         result.put("totalCount", alerts.size());
         result.put("categoryCounts", counts);
         result.put("thresholds", thresholds);
+        List<Map<String, Object>> holdTimeoutAlerts = new ArrayList<>();
+        for (Map<String, Object> a : alerts) {
+            if (CAT_PRE_OCCUPY_TIMEOUT.equals(a.get("category"))) {
+                holdTimeoutAlerts.add(a);
+            }
+        }
+        result.put("holdTimeoutCount", holdTimeoutAlerts.size());
+        result.put("holdTimeoutAlerts", holdTimeoutAlerts);
+        result.put("holdTimeoutCaliber", "PRE_OCCUPY 超过阈值分钟数未确认回执；无超时记录返回空列表与 0");
         result.put("alerts", filteredAlerts);
         return result;
     }
@@ -335,16 +344,8 @@ public class FusionCreditCenterService {
     }
 
     private List<CreditQuota> filterByRealm(List<CreditQuota> rows, boolean includeDemo) {
-        if (includeDemo) {
-            return rows;
-        }
-        List<CreditQuota> filtered = new ArrayList<>();
-        for (CreditQuota q : rows) {
-            if (!isDemo(q)) {
-                filtered.add(q);
-            }
-        }
-        return filtered;
+        // Batch 2: 统一查全量同一套账（includeDemo 参数仅为向后兼容保留，内部不再做双口径过滤）
+        return rows;
     }
 
     private boolean isDemo(CreditQuota q) {
