@@ -654,4 +654,4 @@ export default {
 }
 </script>
 
-<style scoped src="./AiCopilotDrawer.scss"></style>
+<style lang="scss" scoped src="./AiCopilotDrawer.scss"></style>

@@ -190,4 +190,4 @@ export default {
 }
 </script>
 
-<style scoped src="./CopilotMessageList.scss"></style>
+<style lang="scss" scoped src="./CopilotMessageList.scss"></style>

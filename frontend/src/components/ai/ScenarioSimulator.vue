@@ -605,4 +605,4 @@ export default {
 }
 </script>
 
-<style scoped src="./ScenarioSimulator.scss"></style>
+<style lang="scss" scoped src="./ScenarioSimulator.scss"></style>

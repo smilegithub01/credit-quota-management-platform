@@ -629,4 +629,4 @@ export default {
 }
 </script>
 
-<style scoped src="./ExternalSimulatorPanel.scss"></style>
+<style lang="scss" scoped src="./ExternalSimulatorPanel.scss"></style>

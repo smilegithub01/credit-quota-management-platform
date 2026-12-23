@@ -423,4 +423,4 @@ export default {
 }
 </script>
 
-<style scoped src="./PreflightResultPanel.scss"></style>
+<style lang="scss" scoped src="./PreflightResultPanel.scss"></style>
