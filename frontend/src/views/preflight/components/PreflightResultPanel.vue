@@ -37,6 +37,13 @@
             目标对象：{{ result.customerName || result.customerId }} · {{ result.productName || result.productType }}
             <template v-if="result.quotaId">（额度 #{{ result.quotaId }}）</template>
             <span class="basis-pill">{{ exposureBasisLabel(activeExposureBasis) }}</span>
+            <span class="basis-pill">循环属性：{{ revolvingTypeLabel(result.revolvingType) }}</span>
+          </div>
+          <div v-if="result.blockedLayer" class="blocked-highlight tabular">
+            阻断层级：<b>{{ result.blockedLayer }}</b>
+            <template v-if="hasNumber(result.blockedShortfall)">
+              · 缺口：<b>¥{{ formatMoney(result.blockedShortfall) }}</b>
+            </template>
           </div>
           <div class="snapshot-meta-line">
             <span v-if="snapshotNo" class="snapshot-pill snapshot-pill--ok tabular">
@@ -131,6 +138,120 @@
         </div>
       </section>
 
+      <!-- 候选额度列表（未指定 quotaId 返回多笔候选时点选） -->
+      <section v-if="candidates.length > 0" class="pf-card recon-card">
+        <div class="card-head recon-head">
+          <div>
+            <div class="card-title-wrap">
+              <el-icon class="card-icon"><Operation /></el-icon>
+              <h3>候选额度点选</h3>
+            </div>
+            <p class="card-sub">共 {{ candidates.length }} 笔可选额度，点击「选用并重检」回填指定额度ID</p>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="recon-table">
+            <thead>
+              <tr>
+                <th>额度编号</th>
+                <th>品种</th>
+                <th>层级</th>
+                <th>限额</th>
+                <th>可用</th>
+                <th>状态</th>
+                <th>循环属性</th>
+                <th class="col-status">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="cand in candidates" :key="cand.quotaId" class="row--pass candidate-row" @click="$emit('select-candidate', cand)">
+                <td class="mono-code cell-strong">#{{ cand.quotaId }}</td>
+                <td>{{ cand.productType || '—' }}</td>
+                <td class="cell-muted">{{ levelLabel(cand.quotaLevel) }}</td>
+                <td class="tabular">{{ formatMaybeMoney(cand.limit) }}</td>
+                <td class="tabular cell-strong">{{ formatMaybeMoney(cand.available) }}</td>
+                <td>
+                  <span class="status-pill" :class="cand.quotaStatus === 'ACTIVE' ? 'pill--pass' : 'pill--warn'">
+                    {{ quotaStatusLabel(cand.quotaStatus) }}
+                  </span>
+                </td>
+                <td>{{ revolvingTypeLabel(cand.revolvingType) }}</td>
+                <td class="col-status">
+                  <button type="button" class="link-btn" @click.stop="$emit('select-candidate', cand)">选用并重检</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 四层额度逐层校验明细 -->
+      <section v-if="layerResults.length > 0" class="pf-card recon-card">
+        <div class="card-head recon-head">
+          <div>
+            <div class="card-title-wrap">
+              <el-icon class="card-icon"><List /></el-icon>
+              <h3>四层额度逐层校验明细</h3>
+            </div>
+            <p class="card-sub">按 产品 / 批复 / 单户 / 集团 顺序逐层核验（共 {{ layerResults.length }} 层）</p>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="recon-table">
+            <thead>
+              <tr>
+                <th>层级</th>
+                <th>限额</th>
+                <th>占用</th>
+                <th>冻结</th>
+                <th>可用</th>
+                <th>拟占用</th>
+                <th>剩余</th>
+                <th class="col-status">结论</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(layer, idx) in layerResults"
+                :key="layer.layerCode || idx"
+                :class="[
+                  `row--${String(layer.status || 'PASS').toLowerCase()}`,
+                  { 'row--bottleneck': result.blockedLayer && layer.layerCode === result.blockedLayer }
+                ]"
+              >
+                <td>
+                  <div class="rule-name-row">
+                    <span class="rule-name">{{ layer.layerName || layer.layerCode || '—' }}</span>
+                    <span v-if="layer.layerCode" class="rule-code mono-code">{{ layer.layerCode }}</span>
+                    <span v-if="result.blockedLayer && layer.layerCode === result.blockedLayer" class="bottleneck-badge">阻断层</span>
+                    <span v-if="layer.quotaId" class="cell-muted mono-code">#{{ layer.quotaId }}</span>
+                  </div>
+                  <div v-if="layer.transferFromQuotaId || (hasNumber(layer.transferAmount) && Number(layer.transferAmount) > 0)" class="transfer-note tabular">
+                    串用调剂：来源额度 <b>#{{ layer.transferFromQuotaId || '—' }}</b> · 调剂金额 <b>{{ formatMaybeMoney(layer.transferAmount) }}</b>
+                  </div>
+                  <div v-if="hasNumber(layer.shortfall) && Number(layer.shortfall) > 0" class="shortfall-note tabular">
+                    本层缺口：<b>{{ formatMaybeMoney(layer.shortfall) }}</b>
+                  </div>
+                  <div v-if="layer.note" class="rule-msg">{{ layer.note }}</div>
+                </td>
+                <td class="tabular">{{ formatMaybeMoney(layer.limit) }}</td>
+                <td class="tabular">{{ formatMaybeMoney(layer.occupied) }}</td>
+                <td class="tabular">{{ formatMaybeMoney(layer.frozenOccupied) }}</td>
+                <td class="tabular cell-strong">{{ formatMaybeMoney(layer.available) }}</td>
+                <td class="tabular">{{ formatMaybeMoney(layer.requestedExposure) }}</td>
+                <td class="tabular cell-proj">{{ formatMaybeMoney(layer.projectedRemaining) }}</td>
+                <td class="col-status">
+                  <span class="status-pill" :class="`pill--${String(layer.status || 'PASS').toLowerCase()}`">
+                    <span class="dot"></span>
+                    {{ statusLabel(layer.status) }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- 规则与数据对账明细 -->
       <section class="pf-card recon-card">
         <div class="card-head recon-head">
@@ -198,13 +319,16 @@
 </template>
 
 <script>
+import { computed } from 'vue'
 import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
 import {
   formatMoney,
   formatCompactRmb,
   statusLabel,
   levelLabel,
-  exposureBasisLabel
+  exposureBasisLabel,
+  revolvingTypeLabel,
+  quotaStatusLabel
 } from './preflightUtils'
 
 export default {
@@ -219,14 +343,29 @@ export default {
     primaryBottleneckRule: { type: Object, default: null },
     bottleneckCount: { type: Number, default: 0 }
   },
-  emits: ['view-panorama', 'export-html', 'export-csv', 'export-json', 'supplement-margin'],
-  setup() {
+  emits: ['view-panorama', 'export-html', 'export-csv', 'export-json', 'supplement-margin', 'select-candidate'],
+  setup(props) {
+    const layerResults = computed(() => (
+      props.result && Array.isArray(props.result.layerResults) ? props.result.layerResults : []
+    ))
+    const candidates = computed(() => (
+      props.result && Array.isArray(props.result.candidates) ? props.result.candidates : []
+    ))
+    const hasNumber = (val) => val !== null && val !== undefined && val !== '' && Number.isFinite(Number(val))
+    const formatMaybeMoney = (val) => (hasNumber(val) ? `¥${formatMoney(val)}` : '—')
+
     return {
+      layerResults,
+      candidates,
+      hasNumber,
+      formatMaybeMoney,
       formatMoney,
       formatCompactRmb,
       statusLabel,
       levelLabel,
-      exposureBasisLabel
+      exposureBasisLabel,
+      revolvingTypeLabel,
+      quotaStatusLabel
     }
   }
 }
@@ -370,6 +509,34 @@ export default {
   color: var(--text, #0B1221);
   font-size: 11px;
   font-weight: 600;
+}
+
+.blocked-highlight {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--danger, #DC2626);
+  color: var(--danger, #DC2626);
+  font-size: 12px;
+}
+
+.candidate-row { cursor: pointer; }
+.candidate-row:hover td { background: var(--track, #E9EDF2); }
+
+.transfer-note {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--exposure-solid, #1D4ED8);
+}
+
+.shortfall-note {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--danger, #DC2626);
 }
 
 .snapshot-meta-line { margin-top: 6px; }
