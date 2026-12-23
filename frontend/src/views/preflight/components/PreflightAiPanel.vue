@@ -62,7 +62,7 @@
                   <WarningFilled v-else />
                 </el-icon>
                 <span class="tnode-title">
-                  {{ levelLabel(node.quotaLevel) }}（{{ formatCompactRmb(node.availableQuota) }}）
+                  {{ levelLabel(node.quotaLevel) }}（{{ formatCompactRmb(node.availableExposure ?? node.availableQuota) }}）
                 </span>
               </div>
               <div class="tnode-meta">

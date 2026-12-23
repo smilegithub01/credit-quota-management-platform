@@ -78,7 +78,16 @@
         </el-table-column>
         <el-table-column prop="customerLevel" :label="$t('message.customer.customerLevel')" width="86" />
         <el-table-column prop="registeredCapital" :label="$t('message.customer.registeredCapital')" width="118" align="right">
-          <template #default="{ row }">¥{{ formatCurrency(row.registeredCapital) }}</template>
+          <template #default="{ row }">
+            <el-tooltip
+              v-if="row.registeredCapital === null || row.registeredCapital === undefined || row.registeredCapital === '' || Number(row.registeredCapital) === 0"
+              content="原值为 0 或未采集，数据缺失"
+              placement="top"
+            >
+              <span class="data-missing">数据缺失</span>
+            </el-tooltip>
+            <span v-else class="tabular">¥{{ formatCurrency(row.registeredCapital) }}</span>
+          </template>
         </el-table-column>
         <el-table-column prop="legalRepresentative" :label="$t('message.customer.legalRepresentative')" width="100" />
         <el-table-column prop="phone" :label="$t('message.customer.phone')" width="118" />
@@ -461,7 +470,7 @@ export default {
           { label: '客户名称', prop: 'customerName' },
           { label: '客户类型', formatter: row => getCustomerTypeLabel(row.customerType) },
           { label: '客户等级', prop: 'customerLevel' },
-          { label: '注册资本', formatter: row => formatCurrency(row.registeredCapital) },
+          { label: '注册资本', formatter: row => (row.registeredCapital === null || row.registeredCapital === undefined || row.registeredCapital === '' || Number(row.registeredCapital) === 0 ? '数据缺失' : formatCurrency(row.registeredCapital)) },
           { label: '法定代表人', prop: 'legalRepresentative' },
           { label: '联系电话', prop: 'phone' },
           { label: '状态', formatter: row => getStatusLabel(row.status) },
@@ -577,4 +586,11 @@ export default {
     text-align: right;
   }
 }
+  .data-missing {
+    color: var(--muted, #5A6577);
+    font-size: 12px;
+    font-style: normal;
+    border-bottom: 1px dashed var(--muted, #5A6577);
+    cursor: help;
+  }
 </style>
