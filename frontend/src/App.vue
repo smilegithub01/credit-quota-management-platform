@@ -192,7 +192,7 @@
           </el-menu>
         </el-drawer>
 
-        <el-container class="main">
+        <el-container class="main" direction="vertical">
           <el-header class="topbar">
             <div class="topbar-left">
               <button class="icon-btn" @click="onMenuButton" :aria-label="isMobile ? '打开菜单' : '折叠菜单'">
@@ -549,7 +549,9 @@ export default {
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   overflow: hidden;
+  z-index: 2;
   transition: width 180ms ease, background-color 160ms ease, border-color 160ms ease;
 
   :deep(.el-menu) {
@@ -724,17 +726,28 @@ export default {
 }
 
 /* ── 主区与 56px 顶栏 ─────────────────────────────────────── */
-.main { min-width: 0; }
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
 
 .topbar {
+  width: 100%;
   height: 56px !important;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  box-sizing: border-box;
   gap: 12px;
   padding: 0 20px;
+  z-index: 1;
   transition: background-color 160ms ease, border-color 160ms ease;
 
   .topbar-left {
@@ -970,8 +983,12 @@ export default {
 }
 
 .content {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   background: var(--bg);
   padding: 20px 24px 28px;
+  overflow-x: hidden;
   overflow-y: auto;
   transition: background-color 160ms ease;
 }

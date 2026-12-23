@@ -58,27 +58,27 @@
             </div>
           </div>
 
-          <el-table :data="controlRules" v-loading="rulesLoading" size="small">
-            <el-table-column label="规则编码" width="195">
+          <el-table :data="controlRules" v-loading="rulesLoading" size="small" style="width: 100%">
+            <el-table-column label="规则编码" min-width="160">
               <template #default="{ row }"><span class="mono-cell">{{ row.code }}</span></template>
             </el-table-column>
-            <el-table-column label="规则名称" prop="name" min-width="145" />
-            <el-table-column label="分类" width="110">
+            <el-table-column label="规则名称" prop="name" min-width="120" />
+            <el-table-column label="分类" width="90">
               <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
             </el-table-column>
-            <el-table-column label="分级策略" width="118">
+            <el-table-column label="分级策略" width="100">
               <template #default="{ row }">
                 <el-tag size="small" :type="levelTag(row.controlLevel)" effect="plain">
                   {{ modeLabel(row.controlLevel) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="阈值" width="96" align="right">
+            <el-table-column label="阈值" width="84" align="right">
               <template #default="{ row }">
                 <span class="tabular-cell">{{ formatThreshold(row) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="共享/独享" width="92" align="center">
+            <el-table-column label="共享/独享" width="82" align="center">
               <template #default="{ row }">
                 <el-tag
                   v-if="row.shareMode"
@@ -91,7 +91,7 @@
                 <span v-else class="muted-dash">—</span>
               </template>
             </el-table-column>
-            <el-table-column label="复核/状态" width="132">
+            <el-table-column label="复核/状态" width="124">
               <template #default="{ row }">
                 <div class="status-meta">
                   <span v-if="row.requiresReview !== null" class="review-chip">
@@ -108,7 +108,7 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="来源" width="102" align="center">
+            <el-table-column label="来源" min-width="104" width="104" align="center">
               <template #default>
                 <el-tag
                   size="small"
@@ -119,8 +119,8 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="检查项与口径" prop="desc" min-width="220" show-overflow-tooltip />
-            <el-table-column label="验证入口" width="90" align="right">
+            <el-table-column label="检查项与口径" prop="desc" min-width="180" show-overflow-tooltip />
+            <el-table-column label="验证入口" width="76" align="right" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" size="small" @click="$router.push(row.path)">查看 →</el-button>
               </template>
