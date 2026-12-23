@@ -141,7 +141,8 @@ public class PreflightCheckService {
         resp.setRequestAmount(amount);
         resp.setMarginAmount(marginAmount);
         resp.setCustomerId(request.getCustomerId());
-        resp.setProductType(request.getProductType());
+        String normalizedProduct = normalizeProductType(request.getProductType());
+        resp.setProductType(normalizedProduct);
 
         // 1. 定位目标额度（只读查询，统一走 QuotaResolver）
         CreditQuota target;
@@ -151,10 +152,12 @@ public class PreflightCheckService {
             String errCode = extractUqmsCode(be.getMessage(), UqmsErrorCode.B002.getCode());
             boolean candidateEligibleCode = UqmsErrorCode.B001.getCode().equals(errCode)
                     || UqmsErrorCode.B003.getCode().equals(errCode);
-            if (candidateEligibleCode && request.getQuotaId() == null && request.getCustomerId() != null && !request.getCustomerId().isBlank()) {
+            boolean hasCustomerWithoutQuotaId = request.getQuotaId() == null
+                    && request.getCustomerId() != null && !request.getCustomerId().isBlank();
+            if (candidateEligibleCode && hasCustomerWithoutQuotaId) {
                 List<CreditQuota> customerRows = creditQuotaMapper.selectByCustomerId(request.getCustomerId().trim());
                 List<PreflightCandidateDTO> candidates = PreflightLayerEvaluator.buildCandidates(
-                        customerRows, request.getProductType(), LocalDate.now());
+                        customerRows, normalizedProduct, LocalDate.now());
                 if (!candidates.isEmpty()) {
                     resp.setCandidates(candidates);
                     resp.setVerdict("WARN");
@@ -165,6 +168,14 @@ public class PreflightCheckService {
                             "未传额度ID，请从 candidates 列表中选择目标额度后重新试算");
                     finalizeVerdict(resp);
                     return resp;
+                }
+            }
+            if (UqmsErrorCode.B002.getCode().equals(errCode) && hasCustomerWithoutQuotaId && creditQuotaMapper != null) {
+                List<CreditQuota> customerRows = creditQuotaMapper.selectByCustomerId(request.getCustomerId().trim());
+                List<PreflightCandidateDTO> candidates = PreflightLayerEvaluator.buildCandidates(
+                        customerRows, null, LocalDate.now());
+                if (!candidates.isEmpty()) {
+                    resp.setCandidates(candidates);
                 }
             }
             addRule(resp, "QUOTA_EXIST", "目标额度定位", "未命中或数据校验失败", "额度台账 (t_credit_quota)",
@@ -179,6 +190,15 @@ public class PreflightCheckService {
             return resp;
         }
         if (target == null) {
+            if (request.getQuotaId() == null && request.getCustomerId() != null
+                    && !request.getCustomerId().isBlank() && creditQuotaMapper != null) {
+                List<CreditQuota> customerRows = creditQuotaMapper.selectByCustomerId(request.getCustomerId().trim());
+                List<PreflightCandidateDTO> candidates = PreflightLayerEvaluator.buildCandidates(
+                        customerRows, null, LocalDate.now());
+                if (!candidates.isEmpty()) {
+                    resp.setCandidates(candidates);
+                }
+            }
             addRule(resp, "QUOTA_EXIST", "目标额度定位", "未找到匹配记录", "额度台账 (t_credit_quota)",
                     "无法试算", STATUS_BLOCK, UqmsErrorCode.B002.getCode(),
                     "未找到该客户/产品对应的授信额度记录");
@@ -824,7 +844,27 @@ public class PreflightCheckService {
                 ? request.getOrigCurrency() : null;
         return getQuotaResolver().resolve(
                 opMode, realm, request.getQuotaId(),
-                request.getCustomerId(), request.getProductType(), currency);
+                request.getCustomerId(), normalizeProductType(request.getProductType()), currency);
+    }
+
+    private static final java.util.Map<String, String> PRODUCT_ALIAS_MAP = java.util.Map.ofEntries(
+            java.util.Map.entry("流动资金贷款", "WORKING_CAPITAL"),
+            java.util.Map.entry("流贷", "WORKING_CAPITAL"),
+            java.util.Map.entry("综合授信", "CREDIT_LINE"),
+            java.util.Map.entry("贸易融资", "TRADE_FINANCE"),
+            java.util.Map.entry("担保额度", "GUARANTEE_QUOTA"),
+            java.util.Map.entry("固定资产贷款", "FIXED_ASSET_LOAN"),
+            java.util.Map.entry("固贷", "FIXED_ASSET_LOAN"),
+            java.util.Map.entry("银行承兑汇票", "BANK_ACCEPTANCE"),
+            java.util.Map.entry("银票", "BANK_ACCEPTANCE")
+    );
+
+    static String normalizeProductType(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return raw;
+        }
+        String trimmed = raw.trim();
+        return PRODUCT_ALIAS_MAP.getOrDefault(trimmed, trimmed);
     }
 
     private QuotaResolver getQuotaResolver() {
