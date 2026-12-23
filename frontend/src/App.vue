@@ -220,7 +220,14 @@
             </div>
 
             <div class="topbar-right">
-              <button type="button" class="search-hint" v-if="!isMobile" @click="cmdOpen = true">
+              <button
+                type="button"
+                class="search-hint"
+                v-if="!isMobile"
+                title="快速指令 (⌘K)"
+                aria-label="快速指令"
+                @click="cmdOpen = true"
+              >
                 <el-icon><Search /></el-icon>
                 <span>快速指令</span>
                 <kbd class="kbd-hint">⌘K</kbd>
@@ -730,18 +737,28 @@ export default {
   padding: 0 20px;
   transition: background-color 160ms ease, border-color 160ms ease;
 
-  .topbar-left,
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+
   .topbar-right {
     display: flex;
     align-items: center;
     gap: 10px;
     min-width: 0;
+    flex: 0 1 auto;
   }
 
   .topbar-divider {
     width: 1px;
     height: 18px;
     background: var(--border);
+    flex-shrink: 0;
   }
 }
 
@@ -758,6 +775,7 @@ export default {
   color: var(--muted);
   font-size: 17px;
   cursor: pointer;
+  flex-shrink: 0;
   transition: background 140ms ease, color 140ms ease;
 
   &:hover { background: var(--surface-hover); color: var(--text); }
@@ -778,6 +796,7 @@ export default {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 
   .el-icon {
@@ -831,9 +850,17 @@ export default {
   gap: 6px;
   font-size: 13px;
   white-space: nowrap;
-  .crumbs-root { color: var(--muted); }
-  .crumbs-sep { color: var(--border-strong); }
-  .crumbs-current { color: var(--text); font-weight: 600; }
+  min-width: 0;
+  overflow: hidden;
+  .crumbs-root { color: var(--muted); flex-shrink: 0; }
+  .crumbs-sep { color: var(--border-strong); flex-shrink: 0; }
+  .crumbs-current {
+    color: var(--text);
+    font-weight: 600;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 /* 岗位视角切换胶囊 */
@@ -859,6 +886,7 @@ export default {
   cursor: pointer;
   transition: all 140ms ease;
   white-space: nowrap;
+  flex-shrink: 0;
 
   &:hover { color: var(--text); }
   &.is-active {
@@ -916,6 +944,7 @@ export default {
   border-radius: 999px;
   transition: background 140ms ease;
   white-space: nowrap;
+  min-width: 0;
 
   &:hover { background: var(--surface-hover); }
   .user-avatar {
@@ -924,11 +953,15 @@ export default {
     font-size: 12.5px;
     font-weight: 700;
     border: 1px solid var(--active-border);
+    flex-shrink: 0;
   }
   .user-single-line {
     font-size: 13px;
     font-weight: 600;
     color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 160px;
   }
   .user-caret {
     font-size: 11px;
@@ -964,10 +997,57 @@ export default {
   border-bottom: 1px solid var(--border);
 }
 
+@media (max-width: 1280px) {
+  .topbar {
+    padding: 0 14px;
+    gap: 8px;
+
+    .topbar-left,
+    .topbar-right {
+      gap: 8px;
+    }
+  }
+  .role-pill { padding: 5px 9px; font-size: 12px; }
+  .search-hint {
+    padding: 0 9px;
+    span,
+    .kbd-hint { display: none; }
+  }
+  .theme-toggle {
+    padding: 0 9px;
+    .theme-toggle-label { display: none; }
+  }
+  .user-chip .user-single-line { max-width: 120px; }
+}
+
+@media (max-width: 1024px) {
+  .topbar {
+    padding: 0 12px;
+    gap: 6px;
+
+    .topbar-left,
+    .topbar-right {
+      gap: 6px;
+    }
+    .topbar-divider { display: none; }
+  }
+  .crumbs {
+    .crumbs-root,
+    .crumbs-sep { display: none; }
+  }
+  .role-pill { padding: 4px 8px; font-size: 11.5px; }
+  .user-chip {
+    gap: 6px;
+    padding: 2px 6px 2px 2px;
+    .user-single-line { max-width: 84px; }
+  }
+}
+
 @media (max-width: 767px) {
   .topbar { padding: 0 12px; }
   .crumbs { display: none; }
   .theme-toggle { padding: 0 8px; }
+  .user-chip .user-single-line { max-width: 108px; }
   .content { padding: 14px 12px 24px; }
 }
 </style>
