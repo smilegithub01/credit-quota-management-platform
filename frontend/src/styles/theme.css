@@ -96,6 +96,8 @@ html[data-theme="light"],
   --el-table-border-color: var(--border);
   --el-table-fixed-box-shadow: 0 0 10px rgba(11, 18, 33, 0.08);
   --el-table-expanded-cell-bg-color: var(--surface-sunken);
+  --table-fixed-bg-odd: var(--surface);
+  --table-fixed-bg-even: var(--surface-sunken);
 
   /* 卡片 / 输入框 / 菜单 */
   --el-card-bg-color: var(--surface);
@@ -118,7 +120,7 @@ html[data-theme="dark"],
   --surface: #0E1729;
   --border: #1E2C47;
   --text: #E8EDF7;
-  --muted: #7D8AA5;
+  --muted: #94A3BF;
 
   --exposure: linear-gradient(90deg, #38BDF8, #2563EB);
   --exposure-solid: #38BDF8;
@@ -219,6 +221,8 @@ html[data-theme="dark"],
   --el-table-border-color: var(--border);
   --el-table-fixed-box-shadow: 0 0 12px rgba(0, 0, 0, 0.52);
   --el-table-expanded-cell-bg-color: var(--surface-sunken);
+  --table-fixed-bg-odd: var(--surface);
+  --table-fixed-bg-even: var(--surface-sunken);
 
   /* 卡片 / 输入框 / 菜单 */
   --el-card-bg-color: var(--surface);
@@ -449,14 +453,80 @@ html[data-theme="dark"] .el-date-table td.available:hover {
   color: var(--exposure-solid);
 }
 
-html[data-theme="dark"] .el-table__fixed,
-html[data-theme="dark"] .el-table__fixed-right,
-html[data-theme="dark"] .el-table__fixed-right-patch,
-html[data-theme="dark"] .el-table td.el-table-fixed-column--left,
-html[data-theme="dark"] .el-table td.el-table-fixed-column--right,
-html[data-theme="dark"] .el-table th.el-table-fixed-column--left,
-html[data-theme="dark"] .el-table th.el-table-fixed-column--right {
-  background-color: var(--surface);
+/* ── 双主题固定列不透明实色背景（杜绝横向滚动穿透） ──────────── */
+.el-table__fixed,
+.el-table__fixed-right,
+.el-table__fixed-right-patch,
+.el-table td.el-table-fixed-column--left,
+.el-table td.el-table-fixed-column--right {
+  background-color: var(--table-fixed-bg-odd) !important;
+}
+
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table-fixed-column--left,
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table-fixed-column--right {
+  background-color: var(--table-fixed-bg-even) !important;
+}
+
+.el-table__body tr:hover > td.el-table-fixed-column--left,
+.el-table__body tr:hover > td.el-table-fixed-column--right {
+  background-color: var(--surface-hover) !important;
+}
+
+.el-table th.el-table-fixed-column--left,
+.el-table th.el-table-fixed-column--right {
+  background-color: var(--surface-sunken) !important;
+}
+
+/* ── 双主题 .el-button--primary.is-plain 高对比度修正 ─────────── */
+.el-button--primary.is-plain {
+  --el-button-bg-color: var(--active-bg);
+  --el-button-border-color: var(--active-border);
+  --el-button-text-color: var(--exposure-solid);
+  --el-button-hover-bg-color: var(--exposure-solid);
+  --el-button-hover-border-color: var(--exposure-solid);
+  --el-button-hover-text-color: var(--on-solid);
+  background-color: var(--active-bg);
+  border-color: var(--active-border);
+  color: var(--exposure-solid);
+}
+
+html[data-theme="dark"] .el-button--primary.is-plain {
+  --el-button-bg-color: var(--active-bg);
+  --el-button-border-color: var(--active-border);
+  --el-button-text-color: var(--ft-primary-hover);
+  --el-button-hover-bg-color: var(--active-border);
+  --el-button-hover-border-color: var(--exposure-solid);
+  --el-button-hover-text-color: var(--text);
+  background-color: var(--active-bg);
+  border-color: var(--active-border);
+  color: var(--ft-primary-hover);
+}
+
+html[data-theme="dark"] .el-button--primary.is-plain:hover,
+html[data-theme="dark"] .el-button--primary.is-plain:focus {
+  background-color: var(--active-border);
+  border-color: var(--exposure-solid);
+  color: var(--text);
+}
+
+html[data-theme="dark"] .el-button--primary.is-plain.is-disabled,
+html[data-theme="dark"] .el-button--primary.is-plain.is-disabled:hover {
+  background-color: var(--surface-sunken);
+  border-color: var(--border);
+  color: var(--el-text-color-disabled);
+}
+
+/* ── 深色模式 Tooltip（修复 Element Plus is-dark 反转为浅灰白底） ── */
+html[data-theme="dark"] .el-popper.is-dark {
+  background: var(--surface-elevated) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--text) !important;
+  box-shadow: var(--el-box-shadow-light);
+}
+
+html[data-theme="dark"] .el-popper.is-dark > .el-popper__arrow::before {
+  background: var(--surface-elevated) !important;
+  border-color: var(--border-strong) !important;
 }
 
 html[data-theme="dark"] .el-table__footer-wrapper tbody td.el-table__cell {
@@ -486,4 +556,15 @@ html[data-theme="dark"] *::-webkit-scrollbar-thumb {
 
 html[data-theme="dark"] *::-webkit-scrollbar-thumb:hover {
   background-color: var(--muted);
+}
+
+/* ── 浅色模式主标题与侧栏菜单对比度显式兜底 ───────────────────── */
+html[data-theme="light"] .page-head__title,
+html[data-theme="light"] .panel__title,
+html[data-theme="light"] .detail-title {
+  color: var(--text);
+}
+
+html[data-theme="light"] .sidebar .el-menu-item {
+  color: var(--text-regular);
 }

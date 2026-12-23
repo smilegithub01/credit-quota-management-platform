@@ -299,7 +299,7 @@ a { color: var(--exposure-solid, #1D4ED8); text-decoration: none; }
     border-bottom-color: var(--border, #1E2C47) !important;
   }
   .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
-    background: rgba(148, 163, 184, 0.05) !important;
+    background: var(--table-fixed-bg-even, var(--surface-sunken)) !important;
   }
   .el-table__body tr:hover > td.el-table__cell {
     background: var(--surface-hover, #142038) !important;
