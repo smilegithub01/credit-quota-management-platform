@@ -1,0 +1,259 @@
+package com.bank.creditquota.service;
+
+import com.bank.creditquota.controller.UnifiedCreditController;
+import com.bank.creditquota.dto.ExpiringQuotaItem;
+import com.bank.creditquota.dto.PreflightCandidateDTO;
+import com.bank.creditquota.dto.PreflightCheckRequestDTO;
+import com.bank.creditquota.dto.PreflightCheckResponseDTO;
+import com.bank.creditquota.dto.PreflightLayerResultDTO;
+import com.bank.creditquota.entity.CreditQuota;
+import com.bank.creditquota.entity.CustomerInfo;
+import com.bank.creditquota.entity.GroupRelationship;
+import com.bank.creditquota.mapper.ApprovalActionMapper;
+import com.bank.creditquota.mapper.ApprovalProcessMapper;
+import com.bank.creditquota.mapper.CreditApplicationMapper;
+import com.bank.creditquota.mapper.CreditNodeLockMapper;
+import com.bank.creditquota.mapper.CreditQuotaMapper;
+import com.bank.creditquota.mapper.CustomerInfoMapper;
+import com.bank.creditquota.mapper.GroupRelationshipMapper;
+import com.bank.creditquota.mapper.QuotaUsageDetailMapper;
+import com.bank.creditquota.mapper.RiskMonitoringIndexMapper;
+import com.bank.creditquota.mapper.RiskWarningMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * Batch 5 PR-1 正确性验收测试：
+ * 1. A. 总额单源（工作台 / 台账汇总 / 多维视图严格相等，CUT22 停用行贡献为 0，filterBasis 可复算）；
+ * 2. C. 预检单口径（PRODUCT#3 在顶层 / layerResults / hierarchyTrace / candidates 中可用额严格一致，保证金敞口=名义-缓释）；
+ * 3. D. 生命周期同过滤（仅计 ACTIVE 且未到期行，与台账过滤口径严格一致）。
+ */
+class Batch5CorrectnessTest {
+
+    private static final LocalDate TODAY = LocalDate.now();
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void totalsAreIdenticalAcrossDashboardLedgerAndDataViews_cut22ContributesZero() {
+        CreditQuota groupL1 = quota(10L, null, "GRP01", "GROUP", "CREDIT_LINE",
+                "ACTIVE", "1000000000.00", "200000000.00", "0.00", "50000000.00", TODAY.plusDays(90));
+        CreditQuota childL3 = quota(11L, 10L, "MEM01", "CUSTOMER", "CREDIT_LINE",
+                "ACTIVE", "600000000.00", "150000000.00", "0.00", "10000000.00", TODAY.plusDays(90));
+        CreditQuota singleL3 = quota(20L, null, "CUST02", "CUSTOMER", "CREDIT_LINE",
+                "ACTIVE", "500000000.00", "100000000.00", "20000000.00", "30000000.00", TODAY.plusDays(90));
+        CreditQuota cut22Inactive = quota(22L, null, "CUT22", "CUSTOMER", "CREDIT_LINE",
+                "INACTIVE", "550000000.00", "100000000.00", "0.00", "0.00", TODAY.plusDays(90));
+        CreditQuota frozenRow = quota(23L, null, "CUST03", "PRODUCT", "TRADE_FINANCE",
+                "FROZEN", "100000000.00", "10000000.00", "0.00", "0.00", TODAY.plusDays(90));
+        CreditQuota expiredRow = quota(24L, null, "CUST04", "PRODUCT", "TRADE_FINANCE",
+                "ACTIVE", "80000000.00", "20000000.00", "0.00", "0.00", TODAY.minusDays(5));
+
+        List<CreditQuota> all = List.of(groupL1, childL3, singleL3, cut22Inactive, frozenRow, expiredRow);
+
+        CustomerInfoMapper customerMapper = mock(CustomerInfoMapper.class);
+        CreditQuotaMapper quotaMapper = mock(CreditQuotaMapper.class);
+        ApprovalProcessMapper approvalMapper = mock(ApprovalProcessMapper.class);
+        RiskWarningMapper warningMapper = mock(RiskWarningMapper.class);
+        RiskMonitoringIndexMapper indexMapper = mock(RiskMonitoringIndexMapper.class);
+        QuotaUsageDetailMapper usageMapper = mock(QuotaUsageDetailMapper.class);
+        CreditApplicationMapper appMapper = mock(CreditApplicationMapper.class);
+        GroupRelationshipMapper groupRelMapper = mock(GroupRelationshipMapper.class);
+        UnifiedCreditService unifiedCreditService = mock(UnifiedCreditService.class);
+
+        when(quotaMapper.selectAll()).thenReturn(all);
+        when(quotaMapper.selectByCustomerId("GRP01")).thenReturn(List.of(groupL1));
+        when(quotaMapper.selectByCustomerId("MEM01")).thenReturn(List.of(childL3));
+        when(quotaMapper.selectByCustomerId("CUST02")).thenReturn(List.of(singleL3));
+        when(quotaMapper.selectByCustomerId("CUT22")).thenReturn(List.of(cut22Inactive));
+        when(quotaMapper.selectByCustomerId("CUST03")).thenReturn(List.of(frozenRow));
+        when(quotaMapper.selectByCustomerId("CUST04")).thenReturn(List.of(expiredRow));
+        when(customerMapper.selectAll()).thenReturn(List.of(
+                cust("GRP01", "GROUP"), cust("MEM01", "CORP"), cust("CUST02", "CORP"),
+                cust("CUT22", "CORP"), cust("CUST03", "CORP"), cust("CUST04", "CORP")));
+        when(approvalMapper.selectAll()).thenReturn(List.of());
+        when(warningMapper.selectAll()).thenReturn(List.of());
+        when(indexMapper.selectAll()).thenReturn(List.of());
+        when(appMapper.selectAll()).thenReturn(List.of());
+        when(appMapper.selectByCustomerId(org.mockito.ArgumentMatchers.anyString())).thenReturn(List.of());
+        when(usageMapper.countAll()).thenReturn(0L);
+        GroupRelationship rel = new GroupRelationship();
+        rel.setParentCustomerId("GRP01");
+        rel.setChildCustomerId("MEM01");
+        rel.setStatus("ACTIVE");
+        when(groupRelMapper.selectAll()).thenReturn(List.of(rel));
+        when(unifiedCreditService.getAllCreditQuotas()).thenReturn(all);
+
+        DashboardService dashboardService = new DashboardService(
+                customerMapper, quotaMapper, approvalMapper, warningMapper, indexMapper, usageMapper);
+        Map<String, Object> dash = dashboardService.summary();
+
+        UnifiedCreditController quotaController = new UnifiedCreditController();
+        ReflectionTestUtils.setField(quotaController, "unifiedCreditService", unifiedCreditService);
+        Map<String, Object> ledger = quotaController.getCreditQuotasSummary().getBody();
+        assertNotNull(ledger);
+
+        DataViewService dataViewService = new DataViewService();
+        ReflectionTestUtils.setField(dataViewService, "customerInfoMapper", customerMapper);
+        ReflectionTestUtils.setField(dataViewService, "creditApplicationMapper", appMapper);
+        ReflectionTestUtils.setField(dataViewService, "creditQuotaMapper", quotaMapper);
+        ReflectionTestUtils.setField(dataViewService, "groupRelationshipMapper", groupRelMapper);
+        ReflectionTestUtils.setField(dataViewService, "quotaUsageDetailMapper", usageMapper);
+        Map<String, Object> layersSummary = (Map<String, Object>) dataViewService.layers(true).get("summary");
+        Map<String, Object> groupsResp = dataViewService.groups(true);
+
+        // 预期仅计 groupL1 (10亿) + singleL3 (5亿) = 15亿；CUT22(5.5亿)/FROZEN(1亿)/EXPIRED(0.8亿)/childL3(6亿)均贡献为 0
+        BigDecimal expectedTotal = new BigDecimal("1500000000.00");
+        // exposure: groupL1 2亿 + singleL3 (1亿 - 0.2亿) = 2.8亿
+        BigDecimal expectedUsed = new BigDecimal("280000000.00");
+        // frozen: groupL1 0.5亿 + singleL3 0.3亿 = 0.8亿
+        BigDecimal expectedFrozen = new BigDecimal("80000000.00");
+        // available: 15亿 - 2.8亿 - 0.8亿 = 11.4亿
+        BigDecimal expectedAvail = new BigDecimal("1140000000.00");
+
+        for (Map<String, Object> m : List.of(dash, ledger, layersSummary, groupsResp)) {
+            assertEquals(expectedTotal, m.get("totalQuota"));
+            assertEquals(expectedUsed, m.get("usedQuota"));
+            assertEquals(expectedFrozen, m.get("frozenQuota"));
+            assertEquals(expectedAvail, m.get("availableQuota"));
+            assertEquals(new BigDecimal("730000000.00"), m.get("excludedInactiveLimit"));
+
+            Map<String, Object> basis = (Map<String, Object>) m.get("filterBasis");
+            assertNotNull(basis);
+            int totalRows = (int) basis.get("totalRowCount");
+            int included = (int) basis.get("includedRowCount");
+            int excluded = (int) basis.get("excludedRowCount");
+            assertEquals(6, totalRows);
+            assertEquals(2, included);
+            assertEquals(4, excluded);
+            assertEquals(totalRows, included + excluded);
+            Map<String, Integer> byReason = (Map<String, Integer>) basis.get("excludedByReason");
+            assertEquals(1, byReason.get(CanonicalTotalService.REASON_INACTIVE));
+            assertEquals(1, byReason.get(CanonicalTotalService.REASON_FROZEN));
+            assertEquals(1, byReason.get(CanonicalTotalService.REASON_EXPIRED));
+            assertEquals(1, byReason.get(CanonicalTotalService.REASON_CHILD_DUPLICATE));
+            assertEquals(excluded, byReason.values().stream().mapToInt(Integer::intValue).sum());
+        }
+    }
+
+    @Test
+    void preflightUsesSingleCanonicalAvailableExposureForProduct3AndMarginFormula() {
+        // PRODUCT#3: limit=30M, nominal=8M, mitigant=0, frozen=1M -> canonical available = 21M
+        // 故意写入过期/脏列 availableQuota=22M、availableExposure=14M，验证全部输出统一归一到 21M
+        CreditQuota product3 = quota(3L, null, "CUST0001", "PRODUCT", "TRADE_FINANCE",
+                "ACTIVE", "30000000.00", "8000000.00", "0.00", "1000000.00", TODAY.plusDays(60));
+        product3.setAvailableQuota(new BigDecimal("22000000.00"));
+        product3.setAvailableExposure(new BigDecimal("14000000.00"));
+        product3.setExposureLimitAmt(new BigDecimal("30000000.00"));
+        product3.setDataRealm("STORY");
+
+        CreditQuotaMapper quotaMapper = mock(CreditQuotaMapper.class);
+        when(quotaMapper.selectById(3L)).thenReturn(product3);
+        when(quotaMapper.selectByCustomerId("CUST0001")).thenReturn(List.of(product3));
+
+        PreflightCheckService service = new PreflightCheckService();
+        ReflectionTestUtils.setField(service, "creditQuotaMapper", quotaMapper);
+        ReflectionTestUtils.setField(service, "quotaResolver",
+                new QuotaResolver(quotaMapper, mock(CustomerInfoMapper.class), false));
+
+        PreflightCheckRequestDTO req = new PreflightCheckRequestDTO();
+        req.setQuotaId(3L);
+        req.setCustomerId("CUST0001");
+        req.setProductType("TRADE_FINANCE");
+        req.setActionType("OCCUPY");
+        req.setAmount(new BigDecimal("30000000.00"));
+        req.setMarginAmount(new BigDecimal("1000000.00"));
+        req.setRealm("STORY");
+
+        PreflightCheckResponseDTO resp = service.check(req);
+
+        // 保证金敞口严格 = 名义 30M - 低风险缓释 1M = 29M
+        assertEquals(new BigDecimal("29000000.00"), resp.getCnyExposureAmount());
+
+        // PRODUCT#3 三处可用额严格统一为 21,000,000.00
+        BigDecimal canonicalAvail = new BigDecimal("21000000.00");
+        assertEquals(canonicalAvail, resp.getAvailableExposure());
+        assertEquals(canonicalAvail, resp.getEffectiveAvailableExposure());
+
+        PreflightLayerResultDTO productLayer = resp.getLayerResults().stream()
+                .filter(l -> PreflightLayerEvaluator.LAYER_PRODUCT.equals(l.getLayerCode()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(canonicalAvail, productLayer.getAvailable());
+
+        PreflightCheckResponseDTO.HierarchyTraceNode targetNode = resp.getHierarchyTrace().stream()
+                .filter(PreflightCheckResponseDTO.HierarchyTraceNode::isTargetNode)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(canonicalAvail, targetNode.getAvailableQuota());
+
+        List<PreflightCandidateDTO> candidates = PreflightLayerEvaluator.buildCandidates(
+                List.of(product3), "TRADE_FINANCE", TODAY);
+        assertEquals(1, candidates.size());
+        assertEquals(canonicalAvail, candidates.get(0).getAvailable());
+    }
+
+    @Test
+    void lifecycleExpiringListUsesSameActiveFilterAsLedger() {
+        CreditQuota activeIn10 = quota(1L, null, "C1", "PRODUCT", "WORKING_CAPITAL",
+                "ACTIVE", "30000000.00", "8000000.00", "0.00", "1000000.00", TODAY.plusDays(10));
+        CreditQuota frozenIn5 = quota(2L, null, "C2", "PRODUCT", "WORKING_CAPITAL",
+                "FROZEN", "10000000.00", "0.00", "0.00", "0.00", TODAY.plusDays(5));
+        CreditQuota inactiveIn5 = quota(3L, null, "C3", "PRODUCT", "WORKING_CAPITAL",
+                "INACTIVE", "10000000.00", "0.00", "0.00", "0.00", TODAY.plusDays(5));
+        CreditQuota disabledIn5 = quota(4L, null, "C4", "PRODUCT", "WORKING_CAPITAL",
+                "DISABLED", "10000000.00", "0.00", "0.00", "0.00", TODAY.plusDays(5));
+        CreditQuota closedIn5 = quota(5L, null, "C5", "PRODUCT", "WORKING_CAPITAL",
+                "CLOSED", "10000000.00", "0.00", "0.00", "0.00", TODAY.plusDays(5));
+        CreditQuota expiredPast = quota(6L, null, "C6", "PRODUCT", "WORKING_CAPITAL",
+                "ACTIVE", "10000000.00", "0.00", "0.00", "0.00", TODAY.minusDays(1));
+
+        CreditQuotaMapper quotaMapper = mock(CreditQuotaMapper.class);
+        when(quotaMapper.selectAll()).thenReturn(List.of(
+                activeIn10, frozenIn5, inactiveIn5, disabledIn5, closedIn5, expiredPast));
+
+        TempLimitService tempLimitService = new TempLimitService(
+                quotaMapper, mock(ApprovalActionMapper.class), mock(CreditNodeLockMapper.class));
+        List<ExpiringQuotaItem> items = tempLimitService.getExpiringQuotas(30, TODAY);
+
+        assertEquals(1, items.size());
+        assertEquals(1L, items.get(0).getQuotaId());
+        assertEquals(new BigDecimal("21000000.00"), items.get(0).getAvailableQuota());
+    }
+
+    private CreditQuota quota(Long id, Long parentId, String cid, String level, String type,
+                              String status, String limit, String nominal, String mitigant,
+                              String frozen, LocalDate expireDate) {
+        CreditQuota q = new CreditQuota();
+        q.setQuotaId(id);
+        q.setParentQuotaId(parentId);
+        q.setCustomerId(cid);
+        q.setQuotaLevel(level);
+        q.setQuotaType(type);
+        q.setQuotaStatus(status);
+        q.setTotalQuota(new BigDecimal(limit));
+        q.setNominalOccupied(new BigDecimal(nominal));
+        q.setMitigantDeducted(new BigDecimal(mitigant));
+        q.setUsedQuota(new BigDecimal(nominal).subtract(new BigDecimal(mitigant)));
+        q.setFrozenQuota(new BigDecimal(frozen));
+        q.setExpireDate(expireDate.atStartOfDay());
+        return q;
+    }
+
+    private CustomerInfo cust(String id, String type) {
+        CustomerInfo c = new CustomerInfo();
+        c.setCustomerId(id);
+        c.setCustomerName(id);
+        c.setCustomerType(type);
+        c.setStatus("ACTIVE");
+        return c;
+    }
+}

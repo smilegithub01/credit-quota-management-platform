@@ -238,14 +238,14 @@ public class PreflightCheckService {
         ProductQuotaConfigDTO productCfg = resolveProductConfig(target.getQuotaType());
         resp.setProductName(productCfg != null ? productCfg.getProductName() : target.getQuotaType());
 
-        BigDecimal total = safe(target.getTotalQuota());
-        BigDecimal used = safe(target.getUsedQuota());
-        BigDecimal frozen = safe(target.getFrozenQuota());
-        BigDecimal available = target.getAvailableQuota() != null
-                ? target.getAvailableQuota()
-                : total.subtract(used).subtract(frozen);
+        // C. 预检单口径：顶层、层级校验、追踪链、候选列表严格共用 QuotaBalanceCalculator 单源结果
+        QuotaBalanceCalculator.QuotaBalance targetBalance = QuotaBalanceCalculator.calculate(target, LocalDate.now());
+        BigDecimal total = targetBalance.limit();
+        BigDecimal used = targetBalance.exposureOccupied();
+        BigDecimal frozen = targetBalance.frozenOccupied();
+        BigDecimal available = targetBalance.available();
 
-        // 折算名义金额与敞口金额
+        // 折算名义金额与敞口金额（名义 - 低风险缓释保证金）
         BigDecimal ccf = resolveEffectiveCcf(request, target);
         BigDecimal cnyNominal = amount.multiply(fxRate).setScale(2, RoundingMode.HALF_UP);
         BigDecimal cnyExposure = cnyNominal.subtract(marginAmount).max(BigDecimal.ZERO)
@@ -254,7 +254,7 @@ public class PreflightCheckService {
         resp.setCcfRate(ccf);
         resp.setCnyExposureAmount(cnyExposure);
 
-        BigDecimal confirmedAvailExposure = resolveAvailableExposure(target, available);
+        BigDecimal confirmedAvailExposure = targetBalance.available();
         BigDecimal effectiveAvailExposure = (basisMode == ExposureBasisMode.WITH_EXPECTED)
                 ? confirmedAvailExposure.add(expectedRelease)
                 : confirmedAvailExposure;
@@ -472,7 +472,8 @@ public class PreflightCheckService {
         for (int idx = ancestors.size() - 1; idx >= 0; idx--) {
             CreditQuota anc = ancestors.get(idx);
             boolean checkAncCap = ancestorCascades[idx] && isOccupyLike(action);
-            BigDecimal ancAvail = safe(anc.getAvailableQuota());
+            QuotaBalanceCalculator.QuotaBalance ancBal = QuotaBalanceCalculator.calculate(anc, LocalDate.now());
+            BigDecimal ancAvail = ancBal.available();
             BigDecimal ancProj = checkAncCap ? ancAvail.subtract(cnyExposure) : ancAvail;
             String ancStatus = STATUS_PASS;
             String ancNote = checkAncCap ? "共享上限校验通过" : "预分配模式（不重复扣减上级余额）";
@@ -528,8 +529,8 @@ public class PreflightCheckService {
             node.setQuotaType(anc.getQuotaType());
             node.setQuotaStatus(anc.getQuotaStatus());
             node.setAllocationMode(isPreAllocatedQuota(anc) ? "PRE_ALLOCATED" : "SHARED");
-            node.setTotalQuota(safe(anc.getTotalQuota()));
-            node.setUsedQuota(safe(anc.getUsedQuota()));
+            node.setTotalQuota(ancBal.limit());
+            node.setUsedQuota(ancBal.exposureOccupied());
             node.setAvailableQuota(ancAvail);
             node.setProjectedAvailableQuota(ancProj);
             node.setTargetNode(false);

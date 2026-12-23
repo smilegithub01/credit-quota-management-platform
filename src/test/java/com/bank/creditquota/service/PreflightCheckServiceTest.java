@@ -200,6 +200,7 @@ class PreflightCheckServiceTest {
 
     @Test
     void testBlockParentSharedCapBreach() {
+        groupQuota.setUsedQuota(new BigDecimal("9500000.00"));
         groupQuota.setAvailableQuota(new BigDecimal("500000.00"));
 
         PreflightCheckResponseDTO resp = preflightCheckService.check(baseRequest("OCCUPY", "1000000"));

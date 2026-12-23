@@ -76,10 +76,12 @@ class PreflightUpgradeTest {
         quota.setQuotaLevel("PRODUCT");
         quota.setQuotaType("BANK_ACCEPTANCE");
         quota.setQuotaStatus("ACTIVE");
-        quota.setTotalQuota(new BigDecimal("100000000.00"));
-        quota.setUsedQuota(new BigDecimal("20000000.00"));
+        quota.setTotalQuota(new BigDecimal("60000000.00"));
+        quota.setUsedQuota(new BigDecimal("25000000.00"));
+        quota.setNominalOccupied(new BigDecimal("25000000.00"));
+        quota.setMitigantDeducted(BigDecimal.ZERO);
         quota.setFrozenQuota(BigDecimal.ZERO);
-        quota.setAvailableQuota(new BigDecimal("80000000.00"));
+        quota.setAvailableQuota(new BigDecimal("35000000.00"));
         quota.setExposureLimitAmt(new BigDecimal("60000000.00"));
         quota.setConfirmedExposure(new BigDecimal("25000000.00"));
         quota.setPreOccupiedExposure(BigDecimal.ZERO);

@@ -344,8 +344,7 @@ public class TempLimitService {
             if (quota == null || quota.getExpireDate() == null) {
                 continue;
             }
-            String status = quota.getQuotaStatus() != null ? quota.getQuotaStatus().trim().toUpperCase() : "";
-            if ("INACTIVE".equals(status) || "CANCELLED".equals(status)) {
+            if (!CanonicalTotalService.isCountableActive(quota, effectiveToday)) {
                 continue;
             }
             LocalDate expireDate = quota.getExpireDate().toLocalDate();
@@ -369,11 +368,10 @@ public class TempLimitService {
             item.setExpireDate(expireDate);
             item.setDaysToExpire(daysToExpire);
             item.setWindowBucket(daysToExpire <= 7 ? "7D" : "30D");
-            item.setTotalQuota(resolveBaseLimit(quota));
-            item.setUsedQuota(resolveOccupied(quota));
-            item.setAvailableQuota(quota.getAvailableExposure() != null
-                    ? quota.getAvailableExposure()
-                    : safe(quota.getAvailableQuota()));
+            QuotaBalanceCalculator.QuotaBalance bal = QuotaBalanceCalculator.calculate(quota, effectiveToday);
+            item.setTotalQuota(bal.limit());
+            item.setUsedQuota(bal.exposureOccupied());
+            item.setAvailableQuota(bal.available());
             item.setHasTempLimit(hasActiveTemp);
             items.add(item);
         }

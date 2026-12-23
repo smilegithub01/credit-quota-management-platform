@@ -149,8 +149,12 @@ public class DataViewService {
         quotaLevels.put("GROUP", new ArrayList<>());
         quotaLevels.put("CUSTOMER", new ArrayList<>());
         quotaLevels.put("PRODUCT", new ArrayList<>());
+        java.time.LocalDate today = java.time.LocalDate.now();
+        List<CreditQuota> rawAllQuotas = filterQuotas(creditQuotaMapper.selectAll(), includeDemo);
+        CanonicalTotalService.CanonicalTotalResult canonical =
+                CanonicalTotalService.compute(rawAllQuotas, today);
         List<Map<String, Object>> quotaRows = new ArrayList<>();
-        for (CreditQuota q : filterQuotas(creditQuotaMapper.selectAll(), includeDemo)) {
+        for (CreditQuota q : rawAllQuotas) {
             Map<String, Object> row = new LinkedHashMap<>();
             QuotaBalanceCalculator.QuotaBalance qb = QuotaBalanceCalculator.calculate(q, java.time.LocalDate.now());
             BigDecimal total = qb.limit();
@@ -204,27 +208,13 @@ public class DataViewService {
         }
         result.put("groupRelations", relations);
 
-        // ---- 汇总 ----
-        BigDecimal totalQuotaSum = BigDecimal.ZERO;
-        BigDecimal usedQuotaSum = BigDecimal.ZERO;
-        BigDecimal availableQuotaSum = BigDecimal.ZERO;
-        BigDecimal frozenQuotaSum = BigDecimal.ZERO;
-        for (Map<String, Object> qRow : quotaRows) {
-            totalQuotaSum = ReportMetrics.add(totalQuotaSum, (BigDecimal) qRow.get("totalQuota"));
-            usedQuotaSum = ReportMetrics.add(usedQuotaSum, (BigDecimal) qRow.get("usedQuota"));
-            availableQuotaSum = ReportMetrics.add(availableQuotaSum, (BigDecimal) qRow.get("availableQuota"));
-            frozenQuotaSum = ReportMetrics.add(frozenQuotaSum, (BigDecimal) qRow.get("frozenQuota"));
-        }
-        Map<String, Object> summary = new LinkedHashMap<>();
+        // ---- 汇总（与工作台、台账汇总单源同过滤） ----
+        Map<String, Object> summary = new LinkedHashMap<>(canonical.toSummaryMap());
         summary.put("customerCount", customerRows.size());
         summary.put("approvalCount", approvalRows.size());
         summary.put("quotaCount", quotaRows.size());
         summary.put("usageDetailCount", quotaUsageDetailMapper.countAll());
         summary.put("groupCount", quotaLevels.getOrDefault("GROUP", Collections.emptyList()).size());
-        summary.put("totalQuota", totalQuotaSum);
-        summary.put("usedQuota", usedQuotaSum);
-        summary.put("availableQuota", availableQuotaSum);
-        summary.put("frozenQuota", frozenQuotaSum);
         summary.put("includeDemo", includeDemo);
         result.put("summary", summary);
 
@@ -310,7 +300,9 @@ public class DataViewService {
             // 若集团母体存在 GROUP 层级共享限额，以集团限额作为分母核算占用率 = 成员占用合计 / 集团限额
             BigDecimal groupLimitFromNode = BigDecimal.ZERO;
             boolean hasGroupLimitNode = false;
-            for (CreditQuota pq : filterQuotas(creditQuotaMapper.selectByCustomerId(parentId), includeDemo)) {
+            java.time.LocalDate today = java.time.LocalDate.now();
+            for (CreditQuota pq : CanonicalTotalService.filterActive(
+                    filterQuotas(creditQuotaMapper.selectByCustomerId(parentId), includeDemo), today)) {
                 if ("GROUP".equalsIgnoreCase(pq.getQuotaLevel())) {
                     groupLimitFromNode = ReportMetrics.add(groupLimitFromNode, pq.getTotalQuota());
                     hasGroupLimitNode = true;
@@ -357,10 +349,13 @@ public class DataViewService {
             groups.add(group);
         }
 
+        CanonicalTotalService.CanonicalTotalResult canonical = CanonicalTotalService.compute(
+                filterQuotas(creditQuotaMapper.selectAll(), includeDemo), java.time.LocalDate.now());
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("groups", groups);
         result.put("groupCount", groups.size());
         result.put("includeDemo", includeDemo);
+        result.putAll(canonical.toSummaryMap());
         return result;
     }
 
@@ -501,11 +496,13 @@ public class DataViewService {
         return products;
     }
 
-    /** 单个客户的额度/批复汇总，供集团维度复用 */
+    /** 单个客户的额度/批复汇总，供集团维度复用（仅计 ACTIVE 未过期，停用行如 CUT22 贡献为 0） */
     private Map<String, Object> customerQuotaSummary(String customerId, boolean includeDemo) {
-        List<CreditQuota> quotas = filterQuotas(creditQuotaMapper.selectByCustomerId(customerId), includeDemo);
+        java.time.LocalDate today = java.time.LocalDate.now();
+        List<CreditQuota> quotas = CanonicalTotalService.filterActive(
+                filterQuotas(creditQuotaMapper.selectByCustomerId(customerId), includeDemo), today);
         List<CreditApplication> apps = filterApplications(creditApplicationMapper.selectByCustomerId(customerId), includeDemo);
-        QuotaBalanceCalculator.QuotaBalance b = QuotaBalanceCalculator.summarize(quotas, java.time.LocalDate.now());
+        QuotaBalanceCalculator.QuotaBalance b = QuotaBalanceCalculator.summarize(quotas, today);
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("totalQuota", b.limit());
         row.put("nominalOccupied", b.nominalOccupied());

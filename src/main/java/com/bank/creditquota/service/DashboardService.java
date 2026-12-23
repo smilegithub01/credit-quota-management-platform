@@ -67,8 +67,9 @@ public class DashboardService {
 
     public Map<String, Object> summary() {
         List<CreditQuota> allQuotas = creditQuotaMapper.selectAll();
-        List<CreditQuota> topLevelQuotas = QuotaBalanceCalculator.filterTopLevel(allQuotas);
-        QuotaBalance balance = QuotaBalanceCalculator.summarize(topLevelQuotas, LocalDate.now());
+        CanonicalTotalService.CanonicalTotalResult canonical =
+            CanonicalTotalService.compute(allQuotas, LocalDate.now());
+        QuotaBalance balance = canonical.balance();
 
         long pendingApprovals = approvalProcessMapper.selectAll().stream()
             .filter(p -> "RUNNING".equals(p.getProcessStatus())).count();
@@ -79,8 +80,8 @@ public class DashboardService {
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("customerCount", customerInfoMapper.selectAll().size());
-        result.put("quotaRowCount", allQuotas != null ? allQuotas.size() : 0);
-        result.put("topLevelQuotaCount", topLevelQuotas.size());
+        result.put("quotaRowCount", canonical.totalRowCount());
+        result.put("topLevelQuotaCount", canonical.includedRowCount());
         result.put("totalQuota", balance.limit());
         result.put("nominalOccupied", balance.nominalOccupied());
         result.put("mitigantDeducted", balance.mitigantDeducted());
@@ -89,8 +90,10 @@ public class DashboardService {
         result.put("frozenQuota", balance.frozenOccupied());
         result.put("availableQuota", balance.available());
         result.put("frozenOrExpiredUnavailable", balance.frozenOrExpiredUnavailable());
+        result.put("excludedInactiveLimit", canonical.excludedInactiveLimit());
         result.put("usageRate", balance.utilizationRate());
         result.put("formulaVersion", QuotaBalanceCalculator.FORMULA_VERSION);
+        result.put("filterBasis", canonical.filterBasis());
         result.put("pendingApprovals", pendingApprovals);
         result.put("unhandledWarnings", unhandledWarnings);
         result.put("warningCaliber", WarningCountService.ACTIVE_CALIBER_NOTE);

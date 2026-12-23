@@ -4,6 +4,7 @@ import com.bank.creditquota.dto.QuotaRequestDTO;
 import com.bank.creditquota.dto.QuotaResponseDTO;
 import com.bank.creditquota.entity.*;
 import com.bank.creditquota.dto.PageResult;
+import com.bank.creditquota.service.CanonicalTotalService;
 import com.bank.creditquota.service.QuotaBalanceCalculator;
 import com.bank.creditquota.service.UnifiedCreditService;
 import com.bank.creditquota.service.WarningCountService;
@@ -256,6 +257,13 @@ public class UnifiedCreditController {
         } else {
             return ResponseEntity.notFound().build();
         }
+    }
+
+    /** 单源台账汇总（与 /dashboard/summary、/views/layers、/views/groups 同源同过滤） */
+    @GetMapping("/quotas/summary")
+    public ResponseEntity<java.util.Map<String, Object>> getCreditQuotasSummary() {
+        List<CreditQuota> all = unifiedCreditService.getAllCreditQuotas();
+        return ResponseEntity.ok(CanonicalTotalService.compute(all, java.time.LocalDate.now()).toSummaryMap());
     }
 
     @GetMapping("/quotas/{quotaId}")
