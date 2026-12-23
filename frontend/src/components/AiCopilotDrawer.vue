@@ -66,120 +66,13 @@
       <button type="button" class="cp-stale-dismiss" @click="dismissContextNotice">知道了</button>
     </div>
 
-    <div ref="scrollRef" class="cp-messages">
-      <div
-        v-for="(msg, idx) in messages"
-        :key="msg.id || idx"
-        class="cp-msg"
-        :class="`is-${msg.sender}`"
-      >
-        <template v-if="msg.sender === 'user'">
-          <div class="cp-bubble-user">{{ msg.text }}</div>
-        </template>
-        <template v-else>
-          <span class="cp-ai-avatar"><el-icon><MagicStick /></el-icon></span>
-          <div class="cp-ai-body">
-            <div class="cp-source-row">
-              <SourceBadge
-                v-if="msg.showSourceBadge"
-                :source-meta="msg.sourceMeta"
-                @retry="retryMessage(msg)"
-                @refresh="retryMessage(msg)"
-              />
-              <span v-if="msg.truncated" class="cp-source-note">已截断</span>
-              <span v-if="msg.aborted" class="cp-source-note">（已中断）</span>
-              <button v-if="msg.interrupted" type="button" class="cp-retry-inline" @click="retryMessage(msg)">重试</button>
-              <button
-                v-if="msg.content"
-                type="button"
-                class="cp-copy-btn"
-                @click="copyReply(msg)"
-              >{{ copiedMsgId === msg.id ? '已复制' : '复制回复' }}</button>
-            </div>
-
-            <StepTracePanel
-              v-if="msg.steps && msg.steps.length"
-              :steps="msg.steps"
-              :status="msg.traceStatus || 'done'"
-              :total-ms="msg.sourceMeta ? msg.sourceMeta.latencyMs : null"
-              :hit-summary="msg.hitSummary || ''"
-            />
-
-            <div class="cp-bubble-ai">
-              <RichAiText
-                :content="msg.content"
-                :facts="msg.facts || []"
-                :unverified-numbers="msg.unverifiedNumbers || []"
-                :snapshot-at="msg.sourceMeta ? msg.sourceMeta.snapshotAt : ''"
-              />
-            </div>
-
-            <!-- Generative UI：真实预检结论卡片（严格映射 PreflightCheckResponseDTO） -->
-            <div
-              v-if="msg.card && msg.card.type === 'preflight'"
-              class="cp-card"
-              :class="`verdict--${(msg.card.verdict || 'PASS').toLowerCase()}`"
-            >
-              <div class="cp-card-top">
-                <b>{{ msg.card.title }}</b>
-                <span class="cp-verdict-pill">{{ verdictLabel(msg.card.verdict) }}</span>
-              </div>
-              <div class="cp-card-meta">
-                通过 {{ msg.card.passCount }} · 提示 {{ msg.card.warnCount }} · 阻断 {{ msg.card.blockCount }}
-              </div>
-              <div v-if="msg.card.allocationMode" class="cp-card-mode">
-                管控模式：{{ msg.card.allocationMode === 'PRE_ALLOCATED' ? '预分配（不重复扣减上级余额）' : '共享上限（级联校验祖先余额）' }}
-              </div>
-              <div v-if="msg.card.maxPassingAmount !== null && msg.card.maxPassingAmount !== undefined" class="cp-card-row">
-                <span>最大可通过金额</span>
-                <b class="tabular">¥{{ formatMoney(msg.card.maxPassingAmount) }}</b>
-              </div>
-              <div v-if="msg.card.fillAmount" class="cp-card-actions">
-                <el-button size="small" type="primary" @click="applyFill(msg.card.fillAmount)">
-                  回填 ¥{{ formatMoney(msg.card.fillAmount) }} 重算
-                </el-button>
-              </div>
-            </div>
-
-            <!-- Generative UI：真实三层链路穿透卡（hierarchyTrace） -->
-            <div v-if="msg.card && msg.card.type === 'trace'" class="cp-card cp-card--neutral">
-              <div class="cp-card-top">
-                <b>三层额度链路追踪</b>
-              </div>
-              <div v-for="node in msg.card.nodes" :key="node.quotaId" class="cp-trace-row">
-                <span class="cp-trace-level">{{ levelLabel(node.quotaLevel) }}</span>
-                <span class="cp-trace-name">{{ node.customerName || node.customerId }}</span>
-                <span class="cp-trace-val tabular">可用 ¥{{ formatMoney(node.availableQuota) }}</span>
-                <span class="cp-dot" :class="`dot--${(node.status || 'PASS').toLowerCase()}`"></span>
-              </div>
-            </div>
-
-            <!-- Generative UI：真实工作台汇总卡（/api/v1/dashboard/summary） -->
-            <div v-if="msg.card && msg.card.type === 'summary'" class="cp-card cp-card--neutral">
-              <div class="cp-card-top">
-                <b>实时工作台汇总</b>
-              </div>
-              <div class="cp-kv-grid">
-                <div><small>客户总数</small><b class="tabular">{{ msg.card.customerCount }}</b></div>
-                <div><small>待审批</small><b class="tabular">{{ msg.card.pendingApprovals }}</b></div>
-                <div><small>未处理预警</small><b class="tabular">{{ msg.card.unhandledWarnings }}</b></div>
-                <div><small>整体使用率</small><b class="tabular">{{ msg.card.usageRate }}</b></div>
-              </div>
-              <div class="cp-card-actions">
-                <el-button size="small" @click="router.push('/preflight')">去预检试算</el-button>
-                <el-button size="small" @click="router.push(isLedgerScope ? '/quota' : '/risk/warning')">{{ isLedgerScope ? '查看台账' : '看风险预警' }}</el-button>
-              </div>
-            </div>
-          </div>
-        </template>
-      </div>
-
-      <RuleQuickPrompts
-        v-if="messages.length <= 1"
-        :prompts="quickRulePrompts"
-        @select="sendMessage"
-      />
-    </div>
+    <CopilotMessageList
+      ref="msgListRef"
+      :messages="messages"
+      :quick-rule-prompts="quickRulePrompts"
+      @retry="retryMessage"
+      @select="sendMessage"
+    />
 
     <div class="cp-foot">
       <div class="cp-chips">
@@ -249,16 +142,12 @@
 
 <script>
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { getDashboardSummary } from '@/api/dashboard'
 import { streamAiChat, explainWithAi } from '@/api/ai'
-import { isLedgerScope } from '@/utils/navScope'
-import { aiContext, requestFillAmount } from '@/utils/aiContext'
-import SourceBadge from './ai/SourceBadge.vue'
-import StepTracePanel from './ai/StepTracePanel.vue'
-import RichAiText from './ai/RichAiText.vue'
+import { aiContext } from '@/utils/aiContext'
+import CopilotMessageList from './ai/CopilotMessageList.vue'
 import ReviewDraftModal from './ai/ReviewDraftModal.vue'
-import RuleQuickPrompts from './ai/RuleQuickPrompts.vue'
 import {
   getPageLabel,
   detectCaliber,
@@ -269,14 +158,9 @@ import {
 
 const MAX_INPUT_LEN = 500
 
-function formatMoney(val) {
-  const num = Number(val || 0)
-  return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
-
 export default {
   name: 'AiCopilotDrawer',
-  components: { SourceBadge, StepTracePanel, RichAiText, ReviewDraftModal, RuleQuickPrompts },
+  components: { CopilotMessageList, ReviewDraftModal },
   props: {
     modelValue: { type: Boolean, default: false },
     activeRoleView: { type: String, default: 'handler' },
@@ -286,15 +170,13 @@ export default {
   emits: ['update:modelValue', 'toggle-dock'],
   setup(props, { emit }) {
     const route = useRoute()
-    const router = useRouter()
-    const scrollRef = ref(null)
+    const msgListRef = ref(null)
+    const scrollEl = () => (msgListRef.value ? msgListRef.value.$el : null)
     const draft = ref('')
     const loading = ref(false)
     const isExpanded = ref(false)
     const contextChangedNotice = ref(false)
     const draftModalOpen = ref(false)
-    const copiedMsgId = ref('')
-    let copyTimer = null
     const sessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     let activeController = null
     let activeAiMsg = null
@@ -349,7 +231,7 @@ export default {
     })
 
     const isNearBottom = () => {
-      const el = scrollRef.value
+      const el = scrollEl()
       if (!el) return true
       return el.scrollHeight - el.scrollTop - el.clientHeight < 80
     }
@@ -357,8 +239,9 @@ export default {
     const scrollToBottom = async (force = false) => {
       const shouldScroll = force || isNearBottom()
       await nextTick()
-      if (shouldScroll && scrollRef.value) {
-        scrollRef.value.scrollTop = scrollRef.value.scrollHeight
+      const el = scrollEl()
+      if (shouldScroll && el) {
+        el.scrollTop = el.scrollHeight
       }
     }
 
@@ -408,46 +291,11 @@ export default {
       loading.value = false
     }
 
-    const copyReply = async (msg) => {
-      const text = String((msg && msg.content) || '').trim()
-      if (!text) return
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(text)
-        } else {
-          const ta = document.createElement('textarea')
-          ta.value = text
-          ta.setAttribute('readonly', '')
-          ta.style.position = 'fixed'
-          ta.style.opacity = '0'
-          document.body.appendChild(ta)
-          ta.select()
-          document.execCommand('copy')
-          document.body.removeChild(ta)
-        }
-        copiedMsgId.value = msg.id
-        if (copyTimer) clearTimeout(copyTimer)
-        copyTimer = setTimeout(() => { copiedMsgId.value = '' }, 1600)
-      } catch (_) {
-        // 剪贴板权限受限时静默忽略
-      }
-    }
-
     const resetMessages = () => {
       abortActiveStream()
       contextChangedNotice.value = false
       messages.value = [initialGreeting()]
       scrollToBottom(true)
-    }
-
-    const verdictLabel = (v) => ({ PASS: '预检通过', WARN: '需关注', BLOCK: '预检阻断' }[v] || v)
-    const levelLabel = (l) => ({ GROUP: '集团层', CUSTOMER: '客户层', PRODUCT: '产品层' }[l] || l || '额度')
-
-    const applyFill = (amount) => {
-      requestFillAmount(amount)
-      if (route.path !== '/preflight') {
-        router.push('/preflight')
-      }
     }
 
     const upsertStep = (msg, stepData) => {
@@ -777,8 +625,7 @@ export default {
 
     return {
       MAX_INPUT_LEN,
-      router,
-      scrollRef,
+      msgListRef,
       draft,
       loading,
       isExpanded,
@@ -797,581 +644,14 @@ export default {
       toggleExpand,
       toggleDock,
       dismissContextNotice,
-      copiedMsgId,
       stopGeneration,
-      copyReply,
       resetMessages,
       sendMessage,
       retryMessage,
-      handleSubmit,
-      applyFill,
-      formatMoney,
-      verdictLabel,
-      levelLabel,
-      isLedgerScope
+      handleSubmit
     }
   }
 }
 </script>
 
-<style scoped>
-.copilot-backdrop {
-  position: fixed;
-  top: 56px;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: var(--el-mask-color);
-  z-index: 1190;
-}
-
-.copilot-panel {
-  position: fixed;
-  top: 56px;
-  right: 0;
-  bottom: 0;
-  width: min(500px, 42vw);
-  min-width: 360px;
-  max-width: 100vw;
-  background: var(--glass-surface);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border-left: 1px solid var(--border);
-  color: var(--text);
-  display: flex;
-  flex-direction: column;
-  z-index: 1200;
-  box-shadow: -8px 0 24px rgba(7, 11, 20, 0.16);
-  transition: width 180ms ease, background-color 160ms ease, border-color 160ms ease;
-}
-
-.copilot-panel.is-expanded {
-  width: min(720px, 60vw);
-}
-
-.copilot-panel.is-docked {
-  position: static;
-  top: auto;
-  right: auto;
-  bottom: auto;
-  height: 100%;
-  width: 380px;
-  min-width: 340px;
-  max-width: none;
-  z-index: auto;
-  box-shadow: none;
-  flex: none;
-}
-
-.copilot-panel.is-docked.is-expanded {
-  width: 520px;
-}
-
-.copilot-panel.is-mobile {
-  width: min(100vw, 480px);
-  min-width: 0;
-  box-shadow: -8px 0 28px rgba(7, 11, 20, 0.22);
-}
-
-@media (max-width: 640px) {
-  .copilot-panel,
-  .copilot-panel.is-expanded,
-  .copilot-panel.is-mobile {
-    width: 100vw;
-    min-width: 0;
-  }
-}
-
-.cp-head {
-  position: relative;
-  overflow: hidden;
-  height: 48px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--border);
-  background: var(--glass-surface);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.cp-head::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: var(--ai-line);
-  pointer-events: none;
-}
-
-.cp-title {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13.5px;
-  color: var(--text);
-  min-width: 0;
-  flex: 1;
-}
-
-.cp-logo {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: linear-gradient(135deg, var(--ai), var(--exposure-solid));
-  color: var(--on-solid);
-  box-shadow: 0 0 0 3px var(--ai-ring);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.cp-context {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-regular);
-  background: var(--surface-sunken);
-  border: 1px solid var(--border);
-  padding: 2px 7px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-.cp-page-ctx {
-  font-size: 11px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.cp-caliber-tag {
-  flex-shrink: 0;
-  font-size: 10px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  white-space: nowrap;
-}
-
-.cp-caliber-tag.is-ledger {
-  color: var(--mitigation);
-  background: var(--mitigation-bg);
-  border-color: var(--border);
-}
-
-.cp-caliber-tag.is-sim {
-  color: var(--warn-text);
-  background: var(--warn-bg);
-  border-color: var(--warn-border);
-}
-
-.cp-head-actions {
-  display: flex;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.cp-icon-btn {
-  width: 28px;
-  height: 28px;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.cp-icon-btn:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.cp-readonly-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  font-size: 11.5px;
-  color: var(--ai);
-  background: var(--ai-bg);
-  border-bottom: 1px solid var(--ai-border);
-  flex-shrink: 0;
-}
-
-.cp-stale-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 14px;
-  font-size: 11.5px;
-  color: var(--warn-text);
-  background: var(--warn-bg);
-  border-bottom: 1px solid var(--warn-border);
-  flex-shrink: 0;
-}
-
-.cp-stale-dismiss {
-  border: none;
-  background: transparent;
-  color: var(--warn-text);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.cp-messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  background: var(--surface);
-}
-
-.cp-msg.is-user {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.cp-bubble-user {
-  max-width: 85%;
-  padding: 8px 12px;
-  border-radius: 14px 14px 4px 14px;
-  background: var(--exposure-solid);
-  color: var(--on-solid);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-
-.cp-msg.is-ai {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.cp-ai-avatar {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--ai-bg);
-  color: var(--ai);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.cp-ai-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.cp-source-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.cp-source-note {
-  font-size: 10.5px;
-  color: var(--warn-text);
-}
-
-.cp-retry-inline {
-  border: 1px solid var(--warn-border);
-  background: var(--warn-bg);
-  color: var(--warn-text);
-  font-size: 10.5px;
-  font-weight: 500;
-  padding: 1px 7px;
-  border-radius: 999px;
-  cursor: pointer;
-}
-
-.cp-retry-inline:hover {
-  filter: brightness(1.06);
-}
-
-.cp-bubble-ai {
-  min-width: 0;
-  color: var(--text);
-}
-
-.cp-card {
-  border-radius: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  background: var(--surface-sunken);
-  color: var(--text);
-  font-size: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.cp-card.verdict--pass {
-  background: var(--mitigation-bg);
-  border-color: var(--mitigation-border);
-}
-.cp-card.verdict--warn {
-  background: var(--warn-bg);
-  border-color: var(--warn-border);
-}
-.cp-card.verdict--block {
-  background: var(--danger-bg);
-  border-color: var(--danger-border);
-}
-
-.cp-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--text);
-}
-
-.cp-verdict-pill {
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-regular);
-  border: 1px solid var(--border);
-  white-space: nowrap;
-}
-
-.cp-card-meta,
-.cp-card-mode {
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.cp-card-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--text-regular);
-}
-
-.cp-trace-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--text-regular);
-}
-
-.cp-trace-level {
-  font-weight: 700;
-  color: var(--exposure-solid);
-  font-size: 10.5px;
-}
-
-.cp-trace-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cp-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.dot--pass { background: var(--mitigation-solid); }
-.dot--warn { background: var(--warn); }
-.dot--block { background: var(--danger); }
-
-.cp-kv-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.cp-kv-grid div {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 6px 8px;
-  display: flex;
-  flex-direction: column;
-}
-.cp-kv-grid small { font-size: 10.5px; color: var(--muted); }
-.cp-kv-grid b { font-size: 14px; color: var(--text); }
-
-.cp-card-actions {
-  display: flex;
-  gap: 6px;
-  margin-top: 2px;
-}
-
-.cp-foot {
-  padding: 10px 12px 10px;
-  border-top: 1px solid var(--border);
-  background: var(--surface-sunken);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.cp-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.cp-chip {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-regular);
-  font-size: 11px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: all 120ms ease;
-}
-
-.cp-chip:hover {
-  border-color: var(--exposure-solid);
-  color: var(--exposure-solid);
-  background: var(--active-bg);
-}
-
-.cp-input-box {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 4px 4px 4px 10px;
-  background: var(--surface);
-}
-
-.cp-input-box:focus-within {
-  border-color: var(--exposure-solid);
-  box-shadow: 0 0 0 3px var(--active-bg);
-}
-
-.cp-input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  outline: none;
-  font-size: 12.5px;
-  color: var(--text);
-  background: transparent;
-}
-
-.cp-input::placeholder {
-  color: var(--muted);
-}
-
-.cp-send-btn {
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: 7px;
-  background: var(--exposure-solid);
-  color: var(--on-solid);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.cp-send-btn:disabled {
-  background: var(--border);
-  color: var(--muted);
-  cursor: not-allowed;
-}
-
-.cp-copy-btn {
-  margin-left: auto;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 500;
-  padding: 1px 8px;
-  border-radius: 999px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.cp-copy-btn:hover {
-  border-color: var(--exposure-solid);
-  color: var(--exposure-solid);
-}
-
-.cp-stop-btn {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--danger-border);
-  border-radius: 7px;
-  background: var(--danger-bg);
-  color: var(--danger);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.cp-stop-btn:hover {
-  filter: brightness(1.05);
-}
-
-.cp-input-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.cp-disclaimer {
-  font-size: 11px;
-  color: var(--muted);
-  line-height: 1.35;
-}
-
-.cp-char-count {
-  font-size: 10.5px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.cp-char-count.is-over {
-  color: var(--danger);
-  font-weight: 600;
-}
-
-.tabular { font-variant-numeric: tabular-nums; }
-.cp-chip-draft {
-  color: var(--ai);
-  border-color: var(--ai-border);
-  background: var(--ai-bg);
-  font-weight: 600;
-}
-</style>
+<style scoped src="./AiCopilotDrawer.scss"></style>

@@ -194,131 +194,28 @@
     </div>
 
     <!-- 新建 / 编辑额度 -->
-    <el-dialog v-model="formVisible" :title="formMode === 'create' ? '新建额度' : '编辑额度'" width="680px" destroy-on-close>
-      <el-form ref="quotaFormRef" :model="quotaForm" :rules="quotaRules" label-width="110px">
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item :label="$t('message.quota.quotaLevel')" prop="quotaLevel">
-              <el-select v-model="quotaForm.quotaLevel" style="width: 100%">
-                <el-option v-for="item in quotaLevelOptions" :key="item.value" :label="item.label" :value="item.value" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item :label="$t('message.quota.quotaStatus')" prop="quotaStatus">
-              <el-select v-model="quotaForm.quotaStatus" style="width: 100%">
-                <el-option v-for="item in quotaStatusOptions" :key="item.value" :label="item.label" :value="item.value" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item :label="quotaForm.quotaLevel === 'GROUP' ? '所属集团' : $t('message.quota.customer')" prop="customerId">
-              <el-select
-                v-if="quotaForm.quotaLevel === 'GROUP'"
-                v-model="quotaForm.customerId"
-                :disabled="formMode !== 'create'"
-                filterable
-                clearable
-                placeholder="请选择集团客户节点"
-                style="width: 100%"
-              >
-                <el-option
-                  v-for="grp in groupOptions"
-                  :key="grp.customerId"
-                  :label="`${grp.customerName} (${grp.customerId})${grp.isDemo ? ' [演练]' : ''}`"
-                  :value="grp.customerId"
-                />
-              </el-select>
-              <el-input v-else v-model="quotaForm.customerId" :disabled="formMode !== 'create'" placeholder="客户编号" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item :label="$t('message.quota.quotaType')" prop="quotaType">
-              <el-select v-model="quotaForm.quotaType" :disabled="formMode !== 'create'" style="width: 100%">
-                <el-option v-for="item in quotaTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item :label="$t('message.quota.totalQuota')" prop="totalQuota">
-              <el-input-number v-model="quotaForm.totalQuota" :min="0" :precision="2" :controls="false" style="width: 100%" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item :label="$t('message.quota.currency')" prop="currency">
-              <el-select v-model="quotaForm.currency" style="width: 100%">
-                <el-option label="人民币 CNY" value="CNY" />
-                <el-option label="美元 USD" value="USD" />
-                <el-option label="欧元 EUR" value="EUR" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item :label="$t('message.quota.effectiveDate')" prop="effectiveDate">
-              <el-date-picker v-model="quotaForm.effectiveDate" type="date" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item :label="$t('message.quota.expireDate')" prop="expireDate">
-              <el-date-picker v-model="quotaForm.expireDate" type="date" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" />
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-form-item label="父额度ID(可选)" prop="parentQuotaId">
-          <el-input-number v-model="quotaForm.parentQuotaId" :min="1" :controls="false" placeholder="关联上级额度ID（实现多层管控）" style="width: 100%" />
-        </el-form-item>
-        <el-form-item label="额度管理员" prop="quotaManager">
-          <el-input v-model="quotaForm.quotaManager" />
-        </el-form-item>
-        <el-form-item prop="guaranteeInfo">
-          <template #label>
-            <span class="guarantee-form-label">
-              担保信息
-              <el-tag size="small" type="info" effect="plain" class="caliber-inline-tag">备注，不抵扣</el-tag>
-            </span>
-          </template>
-          <el-input
-            v-model="quotaForm.guaranteeInfo"
-            type="textarea"
-            :rows="2"
-            placeholder="仅作批复备注说明，不冲减敞口占用（低风险缓释请在缓释台账维护）"
-          />
-        </el-form-item>
-        <el-form-item label="风控措施" prop="riskControlMeasures">
-          <el-input v-model="quotaForm.riskControlMeasures" type="textarea" :rows="2" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="formVisible = false">{{ $t('message.common.cancel') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="handleSave">{{ $t('message.common.save') }}</el-button>
-      </template>
-    </el-dialog>
+    <QuotaFormDialog
+      ref="formDialogRef"
+      :visible="formVisible"
+      :mode="formMode"
+      :form="quotaForm"
+      :rules="quotaRules"
+      :quota-level-options="quotaLevelOptions"
+      :quota-status-options="quotaStatusOptions"
+      :quota-type-options="quotaTypeOptions"
+      :group-options="groupOptions"
+      :saving="saving"
+      @update:visible="formVisible = $event"
+      @save="handleSave"
+    />
 
     <!-- 额度操作 -->
-    <el-dialog v-model="operationVisible" :title="operationTitle" width="460px" destroy-on-close>
-      <el-alert type="info" :closable="false" show-icon :title="operationTip" style="margin-bottom: 16px" />
-      <el-form ref="operationFormRef" :model="operationForm" :rules="operationRules" label-width="90px">
-        <el-form-item v-if="operationNeedsAmount" :label="$t('message.quota.adjustmentAmount')" prop="amount">
-          <el-input-number v-model="operationForm.amount" :precision="2" :controls="false" style="width: 100%" />
-        </el-form-item>
-        <el-form-item v-if="operationNeedsAmount" :label="operationType === 'distribute' ? '目标子客户ID' : '业务关联号'" prop="referenceId">
-          <el-input v-model="operationForm.referenceId" :placeholder="operationType === 'distribute' ? '必填，集团成员客户编号' : '可选'" />
-        </el-form-item>
-        <el-form-item label="备注" prop="remarks">
-          <el-input v-model="operationForm.remarks" type="textarea" :rows="2" placeholder="可选" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="operationVisible = false">{{ $t('message.common.cancel') }}</el-button>
-        <el-button type="primary" :loading="operating" @click="handleOperationSubmit">{{ $t('message.common.confirm') }}</el-button>
-      </template>
-    </el-dialog>
+    <QuotaOperationDialog
+      v-model="operationVisible"
+      :operation="operationType"
+      :row="operationRow"
+      @success="getQuotaListData"
+    />
 
     <!-- 额度层级树弹窗 -->
     <el-dialog v-model="hierarchyVisible" title="多层额度管控层级树" width="660px" destroy-on-close>
@@ -329,76 +226,21 @@
           </el-tag>
           <span class="hierarchy-summary tabular">直接子额度合计: ¥{{ formatCurrency(hierarchyData.totalChildQuota) }}（有效 {{ hierarchyData.activeChildCount }} 笔）</span>
         </div>
-        <el-tree v-if="hierarchyData.tree" :data="[hierarchyData.tree]" :props="{ label: 'quotaType', children: 'children' }" default-expand-all>
-          <template #default="{ data }">
-            <span style="font-size: 13px">
-              [{{ getQuotaLevelLabel(data.quotaLevel) }}] #{{ data.quotaId }} {{ data.customerName || data.customerId }} · {{ getQuotaTypeLabel(data.quotaType) }} · 总额 ¥{{ formatCurrency(data.totalQuota) }} / 可用 ¥{{ formatCurrency(data.availableQuota) }} ({{ data.quotaStatus }})
-            </span>
-          </template>
-        </el-tree>
+        <QuotaHierarchyTree v-if="hierarchyData.tree" :data="[hierarchyData.tree]" show-customer compact />
       </div>
     </el-dialog>
 
     <!-- 额度详情 -->
-    <el-drawer v-model="detailVisible" title="额度详情" size="420px">
-      <div v-if="detailRow" class="detail-container">
-        <div class="detail-composite-wrap">
-          <QuotaCompositeBar
-            :total-quota="detailRow.totalQuota"
-            :nominal-limit="detailRow.nominalLimit ?? detailRow.exposureLimitAmt ?? detailRow.totalQuota"
-            :used-quota="detailRow.usedQuota"
-            :exposure-used="detailRow.exposureUsed ?? detailRow.exposureOccupied ?? detailRow.usedQuota"
-            :mitigant-deducted="detailRow.mitigantDeducted"
-            :frozen-quota="detailRow.frozenQuota"
-            :available-quota="detailRow.availableExposure ?? detailRow.availableQuota"
-            show-legend
-          />
-        </div>
-        <div class="detail-item"><span class="detail-label">额度ID</span><span class="detail-value">{{ detailRow.quotaId }}</span></div>
-        <div class="detail-item"><span class="detail-label">客户</span><span class="detail-value">{{ detailRow.customerId }}</span></div>
-        <div class="detail-item"><span class="detail-label">额度类型</span><span class="detail-value">{{ getQuotaTypeLabel(detailRow.quotaType) }}</span></div>
-        <div class="detail-item"><span class="detail-label">总额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.totalQuota) }}</span></div>
-        <div class="detail-item"><span class="detail-label">已用额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.usedQuota) }}</span></div>
-        <div class="detail-item"><span class="detail-label">名义占用</span><span class="detail-value num">¥{{ formatCurrency(detailRow.nominalOccupied ?? detailRow.usedQuota) }}</span></div>
-        <div class="detail-item"><span class="detail-label">敞口占用</span><span class="detail-value num">¥{{ formatCurrency(detailRow.exposureOccupied ?? detailRow.exposureUsed ?? detailRow.usedQuota) }}</span></div>
-        <div class="detail-item"><span class="detail-label">冻结额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.frozenQuota) }}</span></div>
-        <div class="detail-item"><span class="detail-label">可用额度</span><span class="detail-value">¥{{ formatCurrency(detailRow.availableQuota) }}</span></div>
-        <div class="detail-item"><span class="detail-label">额度层级</span><span class="detail-value">{{ getQuotaLevelLabel(detailRow.quotaLevel) }}</span></div>
-        <div class="detail-item"><span class="detail-label">父额度ID</span><span class="detail-value">{{ detailRow.parentQuotaId || '无(顶层)' }}</span></div>
-        <div class="detail-item"><span class="detail-label">状态</span><span class="detail-value">{{ getStatusLabel(detailRow.quotaStatus) }}</span></div>
-        <div class="detail-item detail-item--guarantee">
-          <span class="detail-label">
-            担保信息
-            <el-tag size="small" type="info" effect="plain" class="caliber-inline-tag">备注，不抵扣</el-tag>
-          </span>
-          <span class="detail-value">{{ detailRow.guaranteeInfo || '—' }}</span>
-        </div>
-        <div class="detail-item"><span class="detail-label">生效日期</span><span class="detail-value">{{ formatDateTime(detailRow.effectiveDate) }}</span></div>
-        <div class="detail-item"><span class="detail-label">到期日期</span><span class="detail-value">{{ formatDateTime(detailRow.expireDate) }}</span></div>
-        <div v-if="detailRow.mitigantDeducted !== undefined && detailRow.mitigantDeducted !== null" class="detail-item">
-          <span class="detail-label">低风险缓释抵扣</span>
-          <span class="detail-value num">¥{{ formatCurrency(detailRow.mitigantDeducted) }}</span>
-        </div>
-        <div class="detail-item"><span class="detail-label">提款截止</span><span class="detail-value num">{{ formatTimelineDate(detailRow.drawdownDeadline || detailRow.withdrawalDeadline) }}</span></div>
-        <div class="detail-item"><span class="detail-label">单笔最晚到期</span><span class="detail-value num">{{ formatTimelineDate(detailRow.latestLoanMaturity || detailRow.maxMaturityDate) }}</span></div>
-        <div class="detail-item"><span class="detail-label">最晚结清</span><span class="detail-value num">{{ formatTimelineDate(detailRow.latestSettlementDate || detailRow.finalSettlementDate || detailRow.expireDate) }}</span></div>
-        <div v-if="getLockBuckets(detailRow).length" class="detail-item detail-item--locks">
-          <span class="detail-label">锁桶来源</span>
-          <div class="lock-bucket-list">
-            <el-tag
-              v-for="bucket in getLockBuckets(detailRow)"
-              :key="bucket"
-              size="small"
-              :type="getLockBucketTagType(bucket)"
-              effect="light"
-              class="lock-bucket-tag"
-            >
-              {{ getLockBucketLabel(bucket) }} ({{ bucket }})
-            </el-tag>
-          </div>
-        </div>
-      </div>
-    </el-drawer>
+    <QuotaDetailDrawer
+      :visible="detailVisible"
+      :row="detailRow"
+      :get-type-label="getQuotaTypeLabel"
+      :get-level-label="getQuotaLevelLabel"
+      :get-status-label="getStatusLabel"
+      :get-lock-bucket-label="getLockBucketLabel"
+      :get-lock-bucket-tag-type="getLockBucketTagType"
+      @update:visible="detailVisible = $event"
+    />
   </div>
 </template>
 
@@ -410,14 +252,6 @@ import {
   createQuota,
   updateQuota,
   deleteQuota,
-  adjustQuota,
-  occupyQuota,
-  releaseQuota,
-  freezeQuota,
-  unfreezeQuota,
-  enableQuota,
-  disableQuota,
-  distributeGroupQuota,
   getQuotaHierarchy,
   recalculateFxQuotas
 } from '@/api/quota'
@@ -425,58 +259,18 @@ import { getActiveProductQuotas } from '@/api/productQuota'
 import { exportCsv, formatDateTime } from '@/utils/export'
 import { getGroupOptions, validateGroupQuota } from '@/api/customer'
 import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
+import QuotaHierarchyTree from '@/components/quota/QuotaHierarchyTree.vue'
+import QuotaDetailDrawer from '@/components/quota/QuotaDetailDrawer.vue'
+import QuotaFormDialog from '@/components/quota/QuotaFormDialog.vue'
 import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
 import FilterBasisNote from '@/components/FilterBasisNote.vue'
 import { canMutateQuota } from '@/utils/roleView'
-
-const emptyQuotaForm = () => ({
-  customerId: '',
-  quotaType: 'CREDIT_LINE',
-  quotaSubtype: '',
-  totalQuota: 0,
-  usedQuota: 0,
-  frozenQuota: 0,
-  availableQuota: 0,
-  currency: 'CNY',
-  quotaLevel: 'CUSTOMER',
-  parentQuotaId: null,
-  effectiveDate: '',
-  expireDate: '',
-  quotaStatus: 'ACTIVE',
-  guaranteeInfo: '',
-  riskControlMeasures: '',
-  quotaManager: ''
-})
-
-const OPERATION_META = {
-  adjust: { title: '调整额度', needsAmount: true, tip: '调整金额可正可负，正数增加、负数减少总额度。' },
-  occupy: { title: '占用额度', needsAmount: true, tip: '占用额度会增加已用额度并减少可用额度。' },
-  release: { title: '释放额度', needsAmount: true, tip: '释放额度会减少已用额度并恢复可用额度。' },
-  freeze: { title: '冻结额度', needsAmount: true, tip: '冻结额度会从可用额度中划出，不可继续使用。' },
-  unfreeze: { title: '解冻额度', needsAmount: true, tip: '解冻额度会将冻结金额恢复为可用额度。' },
-  enable: { title: '启用额度', needsAmount: false, tip: '启用后额度状态变更为 ACTIVE。' },
-  disable: { title: '停用额度', needsAmount: false, tip: '停用后该额度不可继续占用，并级联停用下级子额度。' },
-  distribute: { title: '集团额度分配', needsAmount: true, tip: '向集团成员子客户分配额度，受单户最高分配比例与成员关系校验管控。' }
-}
-
-const FX_DIMENSION_LABELS = {
-  APPROVAL: '按批复',
-  CUSTOMER: '按客户',
-  GROUP: '按集团'
-}
-
-const LOCK_BUCKET_META = {
-  FX_REVAL_BREACH: { label: '汇率重估突破', type: 'danger' },
-  COLLATERAL_BREACH: { label: '押品跌破阈值', type: 'warning' },
-  EWS_HARD: { label: 'EWS硬预警', type: 'danger' },
-  EWS_SOFT: { label: 'EWS软预警', type: 'warning' },
-  OVERDUE: { label: '逾期锁定', type: 'danger' },
-  MANUAL: { label: '人工锁定', type: 'info' }
-}
+import { emptyQuotaForm, OPERATION_META, FX_DIMENSION_LABELS, LOCK_BUCKET_META } from '@/views/quota/quotaMeta'
+import QuotaOperationDialog from '@/components/quota/QuotaOperationDialog.vue'
 
 export default {
   name: 'QuotaList',
-  components: { QuotaCompositeBar, DemoOnlyBadge, FilterBasisNote },
+  components: { QuotaCompositeBar, DemoOnlyBadge, FilterBasisNote, QuotaHierarchyTree, QuotaDetailDrawer, QuotaFormDialog, QuotaOperationDialog },
   setup() {
     const searchForm = reactive({
       customerId: '',
@@ -488,7 +282,6 @@ export default {
     const serverFilterBasis = ref(null)
     const loading = ref(false)
     const saving = ref(false)
-    const operating = ref(false)
     const recalculatingFx = ref(false)
 
     const pagination = reactive({
@@ -537,7 +330,7 @@ export default {
 
     const formVisible = ref(false)
     const formMode = ref('create')
-    const quotaFormRef = ref(null)
+    const formDialogRef = ref(null)
     const quotaForm = ref(emptyQuotaForm())
     const groupOptions = ref([])
     const loadGroupOptions = async () => {
@@ -557,15 +350,6 @@ export default {
     const operationVisible = ref(false)
     const operationType = ref('')
     const operationRow = ref(null)
-    const operationFormRef = ref(null)
-    const operationForm = reactive({ amount: 0, referenceId: '', remarks: '' })
-    const operationRules = {
-      amount: [{ required: true, message: '请输入金额', trigger: 'blur' }]
-    }
-
-    const operationTitle = computed(() => (OPERATION_META[operationType.value] || {}).title || '额度操作')
-    const operationTip = computed(() => (OPERATION_META[operationType.value] || {}).tip || '')
-    const operationNeedsAmount = computed(() => !!(OPERATION_META[operationType.value] || {}).needsAmount)
 
     const showDemoData = ref(true)
 
@@ -681,8 +465,8 @@ export default {
     }
 
     const handleSave = async () => {
-      if (!quotaFormRef.value) return
-      const valid = await quotaFormRef.value.validate().catch(() => false)
+      if (!formDialogRef.value) return
+      const valid = await formDialogRef.value.validate().catch(() => false)
       if (!valid) return
       saving.value = true
       try {
@@ -739,9 +523,6 @@ export default {
       if (!OPERATION_META[operation]) return
       operationType.value = operation
       operationRow.value = row
-      operationForm.amount = 0
-      operationForm.referenceId = ''
-      operationForm.remarks = ''
       operationVisible.value = true
     }
 
@@ -761,47 +542,6 @@ export default {
         getQuotaListData()
       } catch (error) {
         // 错误提示由 request 拦截器统一处理
-      }
-    }
-
-    const handleOperationSubmit = async () => {
-      if (!operationFormRef.value) return
-      const valid = await operationFormRef.value.validate().catch(() => false)
-      if (!valid) return
-      if (!operationRow.value) return
-      operating.value = true
-      try {
-        const payload = {
-          quotaId: operationRow.value.quotaId,
-          customerId: operationRow.value.customerId,
-          quotaType: operationRow.value.quotaType,
-          amount: operationForm.amount,
-          referenceId: operationForm.referenceId,
-          remarks: operationForm.remarks
-        }
-        const handlers = {
-          adjust: adjustQuota,
-          occupy: occupyQuota,
-          release: releaseQuota,
-          freeze: freezeQuota,
-          unfreeze: unfreezeQuota,
-          enable: enableQuota,
-          disable: disableQuota,
-          distribute: distributeGroupQuota
-        }
-        const response = await handlers[operationType.value](payload)
-        const result = response.data || {}
-        if (result.success === false) {
-          ElMessage.warning(result.message || '操作未成功')
-        } else {
-          ElMessage.success('操作成功')
-          operationVisible.value = false
-          getQuotaListData()
-        }
-      } catch (error) {
-        // 错误提示由 request 拦截器统一处理
-      } finally {
-        operating.value = false
       }
     }
 
@@ -985,7 +725,6 @@ export default {
       serverFilterBasis,
       loading,
       saving,
-      operating,
       recalculatingFx,
       pagination,
       detailVisible,
@@ -1000,15 +739,9 @@ export default {
       formMode,
       quotaForm,
       groupOptions,
-      quotaFormRef,
+      formDialogRef,
       quotaRules,
       operationVisible,
-      operationTitle,
-      operationTip,
-      operationNeedsAmount,
-      operationForm,
-      operationFormRef,
-      operationRules,
       handleSearch,
       handleReset,
       handleCreate,
@@ -1016,7 +749,6 @@ export default {
       handleView,
       handleSave,
       handleOperate,
-      handleOperationSubmit,
       handleExport,
       handleSizeChange,
       handleCurrentChange,
@@ -1039,232 +771,4 @@ export default {
 }
 </script>
 
-<style lang="scss" scoped>
-.quota-list-container {
-  color: var(--text, #0B1221);
-
-  .tabular { font-variant-numeric: tabular-nums; }
-  .mono-num {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-variant-numeric: tabular-nums;
-    font-size: 12.5px;
-  }
-
-  .page-head {
-    flex-wrap: wrap;
-    align-items: flex-start;
-  }
-
-  .page-head > div:first-child {
-    flex: 1 1 280px;
-    min-width: 220px;
-  }
-
-  .page-head__actions {
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
-
-  @media (max-width: 1024px) {
-    .page-head__actions {
-      width: 100%;
-      justify-content: flex-start;
-    }
-  }
-
-  .page-head__title-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .caliber-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 2px 10px;
-    border-radius: 999px;
-    font-size: 11.5px;
-    font-weight: 600;
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  }
-  .caliber-badge__dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: currentColor;
-  }
-  .caliber-badge--story {
-    color: var(--mitigation-solid, #0F766E);
-    background: rgba(15, 118, 110, 0.10);
-    border: 1px solid rgba(15, 118, 110, 0.28);
-  }
-  .caliber-badge--sim {
-    color: var(--warn, #D97706);
-    background: rgba(217, 119, 6, 0.12);
-    border: 1px solid rgba(217, 119, 6, 0.32);
-  }
-
-  .search-area {
-    background: var(--surface, #FFFFFF);
-    padding: 20px;
-    border-radius: var(--ld-radius-md, 12px);
-    border: 1px solid var(--border, #E5E8EE);
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
-    margin-bottom: 20px;
-  }
-
-  .top-operation {
-    margin-bottom: 20px;
-  }
-
-  .table-caliber-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 12px;
-  }
-
-  .table-caliber-hint {
-    font-size: 11.5px;
-    color: var(--muted, #5A6577);
-  }
-
-  .table-area {
-    background: var(--surface, #FFFFFF);
-    padding: 20px;
-    border-radius: var(--ld-radius-md, 12px);
-    border: 1px solid var(--border, #E5E8EE);
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
-
-    :deep(.el-table) {
-      --el-table-bg-color: var(--surface, #FFFFFF);
-      --el-table-tr-bg-color: var(--surface, #FFFFFF);
-      --el-table-header-bg-color: var(--bg, #F7F8FA);
-      --el-table-header-text-color: var(--muted, #5A6577);
-      --el-table-text-color: var(--text, #0B1221);
-      --el-table-border-color: var(--border, #E5E8EE);
-      --el-table-row-hover-bg-color: var(--track, #E9EDF2);
-    }
-    :deep(.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell) {
-      background: rgba(148, 163, 184, 0.06);
-    }
-  }
-
-  .hierarchy-summary {
-    font-size: 13px;
-    color: var(--muted, #5A6577);
-  }
-
-  .action-cell {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    white-space: nowrap;
-
-    :deep(.el-button) {
-      margin-left: 0;
-      padding: 0;
-      height: auto;
-      line-height: 1.4;
-    }
-
-    :deep(.el-dropdown) {
-      display: inline-flex;
-      align-items: center;
-    }
-  }
-
-  .pagination-area {
-    margin-top: 20px;
-    text-align: right;
-  }
-
-  .timeline-tags {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-
-  .timeline-tag {
-    display: inline-block;
-    font-size: 11px;
-    line-height: 1.35;
-    color: var(--muted, #5A6577);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .status-stack {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-  }
-
-  .lock-bucket-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-
-  .lock-bucket-tag {
-    font-size: 10.5px;
-    height: 18px;
-    line-height: 16px;
-    padding: 0 6px;
-  }
-
-  .detail-composite-wrap {
-    padding: 12px 14px;
-    margin-bottom: 12px;
-    border-radius: 10px;
-    border: 1px solid var(--border, #E5E8EE);
-    background: var(--bg, #F7F8FA);
-  }
-
-  .guarantee-form-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    line-height: 1.2;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-
-  .caliber-inline-tag {
-    font-size: 10.5px;
-    height: 18px;
-    line-height: 16px;
-    padding: 0 5px;
-    margin-left: 4px;
-    vertical-align: middle;
-  }
-
-  .detail-item--guarantee {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-  }
-
-  .detail-item--locks {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-  }
-
-  .detail-container {
-    .detail-item {
-      display: flex;
-      justify-content: space-between;
-      padding: 10px 0;
-      border-bottom: 1px solid var(--border, #E5E8EE);
-      .detail-label { color: var(--muted, #5A6577); }
-      .detail-value { color: var(--text, #0B1221); font-variant-numeric: tabular-nums; }
-    }
-  }
-}
-</style>
+<style lang="scss" scoped src="./QuotaList.scss"></style>

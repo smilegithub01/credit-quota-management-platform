@@ -472,138 +472,15 @@
     </el-tabs>
 
     <!-- ============ 客户下钻抽屉 ============ -->
-    <el-drawer v-model="drillDrawerVisible" :size="drillSize" direction="rtl">
-      <template #header>
-        <div class="drill-header">
-          <b>{{ drillData ? drillData.customerName : '客户下钻' }}</b>
-          <span class="hint" v-if="drillData">客户ID · {{ drillData.customerId }}</span>
-        </div>
-      </template>
-
-      <div class="drill-body" v-loading="drillLoading">
-        <template v-if="drillData">
-          <!-- ① 客户基本信息 + 所属集团 -->
-          <section class="drill-section">
-            <h3 class="drill-section__title">客户基本信息</h3>
-            <div class="drill-kv">
-              <div class="drill-kv__item">
-                <span class="drill-kv__label">客户名称</span>
-                <span class="drill-kv__value">{{ drillData.customerName || '—' }}</span>
-              </div>
-              <div class="drill-kv__item">
-                <span class="drill-kv__label">客户类型</span>
-                <span class="drill-kv__value">{{ drillData.customerType || '—' }}</span>
-              </div>
-              <div class="drill-kv__item">
-                <span class="drill-kv__label">客户等级</span>
-                <span class="drill-kv__value">{{ drillData.customerLevel || '—' }}</span>
-              </div>
-              <div class="drill-kv__item">
-                <span class="drill-kv__label">所属行业</span>
-                <span class="drill-kv__value">{{ drillData.industryType || '—' }}</span>
-              </div>
-            </div>
-            <div v-if="(drillData.parentGroups || []).length" class="group-tags">
-              <span class="group-tag" v-for="g in drillData.parentGroups" :key="g.groupId">
-                {{ g.groupName }} · 控股 {{ g.controlRatio }}%
-              </span>
-            </div>
-            <p v-else class="drill-muted">无所属集团</p>
-          </section>
-
-          <!-- ② 授信批复列表 -->
-          <section class="drill-section">
-            <h3 class="drill-section__title">
-              授信批复 <span class="hint">{{ (drillData.approvals || []).length }} 笔</span>
-            </h3>
-            <div class="table-wrap">
-              <el-table :data="drillData.approvals || []" size="small" empty-text="暂无批复">
-                <el-table-column prop="applicationId" label="申请ID" width="130" />
-                <el-table-column prop="applicationType" label="申请类型" width="130" />
-                <el-table-column label="申请金额" width="120" align="right">
-                  <template #default="{ row }">{{ money(row.applicationAmount) }}</template>
-                </el-table-column>
-                <el-table-column prop="approveResult" label="批复结果" width="110" />
-                <el-table-column prop="status" label="状态" width="100" />
-                <el-table-column label="批复日期" width="150">
-                  <template #default="{ row }">{{ shortTime(row.approveDate) }}</template>
-                </el-table-column>
-              </el-table>
-            </div>
-          </section>
-
-          <!-- ③ 额度树（父子层级） -->
-          <section class="drill-section">
-            <h3 class="drill-section__title">
-              额度分层树 <span class="hint">父子层级 · 层层下钻</span>
-            </h3>
-            <div class="table-wrap">
-              <el-table :data="drillData.quotaTree || []" size="small" row-key="quotaId"
-                        :tree-props="{ children: 'children' }" default-expand-all empty-text="暂无额度">
-                <el-table-column prop="quotaLevel" label="层级" width="100">
-                  <template #default="{ row }">
-                    <span class="level-tag" :class="'level-' + String(row.quotaLevel || '').toLowerCase()">{{ row.quotaLevel }}</span>
-                  </template>
-                </el-table-column>
-                <el-table-column prop="quotaType" label="额度类型" min-width="140" show-overflow-tooltip />
-                <el-table-column prop="quotaSubtype" label="子类型" width="110" />
-                <el-table-column label="总额度" width="120" align="right">
-                  <template #default="{ row }">{{ money(row.totalQuota) }}</template>
-                </el-table-column>
-                <el-table-column label="已用" width="120" align="right">
-                  <template #default="{ row }">{{ money(row.usedQuota) }}</template>
-                </el-table-column>
-                <el-table-column label="可用" width="120" align="right">
-                  <template #default="{ row }">{{ money(row.availableQuota) }}</template>
-                </el-table-column>
-                <el-table-column label="冻结" width="110" align="right">
-                  <template #default="{ row }">{{ money(row.frozenQuota) }}</template>
-                </el-table-column>
-                <el-table-column label="占用率" width="100" align="right">
-                  <template #default="{ row }">
-                    <span :class="['rate', { 'rate--high': row.usageRate >= 80, 'rate--over': row.overLimit }]">
-                      {{ row.usageRate }}%
-                    </span>
-                  </template>
-                </el-table-column>
-                <el-table-column prop="quotaStatus" label="状态" width="100" />
-              </el-table>
-            </div>
-          </section>
-
-          <!-- ④ 业务流水明细 -->
-          <section class="drill-section">
-            <h3 class="drill-section__title">
-              业务流水明细 <span class="hint">{{ (drillData.usages || []).length }} 笔</span>
-            </h3>
-            <div class="table-wrap">
-              <el-table :data="drillData.usages || []" size="small" empty-text="暂无流水">
-                <el-table-column prop="detailId" label="ID" width="70" />
-                <el-table-column label="交易类型" width="140">
-                  <template #default="{ row }"><span class="type-tag">{{ actionLabel(row.transactionType) }}</span></template>
-                </el-table-column>
-                <el-table-column label="金额" width="120" align="right">
-                  <template #default="{ row }">{{ money(row.transactionAmount) }}</template>
-                </el-table-column>
-                <el-table-column prop="businessRefNo" label="业务单号" min-width="170" show-overflow-tooltip />
-                <el-table-column label="来源系统" width="120">
-                  <template #default="{ row }">{{ systemLabel(row.businessSystem) }}</template>
-                </el-table-column>
-                <el-table-column label="交易时间" width="150">
-                  <template #default="{ row }">{{ shortTime(row.transactionTime) }}</template>
-                </el-table-column>
-                <el-table-column prop="remark" label="备注" min-width="150" show-overflow-tooltip />
-              </el-table>
-            </div>
-          </section>
-        </template>
-
-        <div v-else-if="!drillLoading" class="empty-hint">
-          <div>{{ drillError ? '下钻数据加载失败，请重试' : '暂无下钻数据' }}</div>
-          <el-button v-if="drillError" link type="primary" style="margin-top: 8px" @click="loadDrilldown">重试</el-button>
-        </div>
-      </div>
-    </el-drawer>
+    <DemoDrilldownDrawer
+      v-model="drillDrawerVisible"
+      :data="drillData"
+      :loading="drillLoading"
+      :error="drillError"
+      :actions="status.actions || []"
+      :business-systems="status.businessSystems || []"
+      @retry="loadDrilldown"
+    />
   </div>
 </template>
 
@@ -612,11 +489,12 @@ import { getDemoStatus, generateDemoData, resetDemoData } from '@/api/demo'
 import { getLayers, getUsageDetails, getGroups, getCustomerDrilldown } from '@/api/view'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ExternalSimulatorPanel from './ExternalSimulatorPanel.vue'
+import DemoDrilldownDrawer from './DemoDrilldownDrawer.vue'
 import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
 
 export default {
   name: 'DemoCenter',
-  components: { ExternalSimulatorPanel, DemoOnlyBadge },
+  components: { ExternalSimulatorPanel, DemoOnlyBadge, DemoDrilldownDrawer },
   data() {
     return {
       activeTab: 'generate',
@@ -650,8 +528,7 @@ export default {
       drillLoading: false,
       drillError: false,
       drillData: null,
-      drillCustomerId: null,
-      drillSize: '60%'
+      drillCustomerId: null
     }
   },
   computed: {
@@ -762,8 +639,6 @@ export default {
       this.drillCustomerId = row.customerId
       this.drillData = null
       this.drillError = false
-      // 移动端全宽，桌面端约 60%
-      this.drillSize = window.innerWidth <= 767 ? '100%' : '60%'
       this.drillDrawerVisible = true
       this.loadDrilldown()
     },
@@ -867,189 +742,4 @@ export default {
 }
 </script>
 
-<style lang="scss" scoped>
-.demo-page { max-width: 1480px; }
-
-.hint { font-size: 11px; letter-spacing: 0.8px; color: var(--muted, #5A6577); text-transform: uppercase; }
-.panel__body--flush { padding: 0; }
-.demo-tabs { margin-top: 16px; }
-.tab-label { font-size: 14px; font-weight: 600; }
-
-.overview-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 1px;
-  background: var(--border, #E5E8EE);
-}
-.stat {
-  background: var(--surface, #FFFFFF);
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  &__label { font-size: 11.5px; color: var(--muted, #5A6577); }
-  &__value {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 22px;
-    font-weight: 600;
-    color: var(--text, #0B1221);
-    font-variant-numeric: tabular-nums;
-  }
-  small { font-size: 11px; color: var(--muted, #5A6577); font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
-}
-
-.demo-form :deep(.el-form-item) { margin-bottom: 14px; }
-.form-tip { margin-left: 12px; font-size: 12px; color: var(--muted, #5A6577); }
-
-.action-section {
-  margin: 6px 0 18px;
-  padding: 14px 16px;
-  border: 1px solid var(--border, #E5E8EE);
-  border-radius: var(--ld-radius-md);
-  background: var(--bg, #F7F8FA);
-  &__head {
-    display: flex; align-items: center; justify-content: space-between;
-    margin-bottom: 12px; font-size: 13px; color: var(--text, #0B1221);
-  }
-}
-.action-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
-  gap: 8px;
-}
-.action-card {
-  display: flex; align-items: flex-start; gap: 8px;
-  padding: 9px 11px;
-  background: var(--surface, #FFFFFF);
-  border: 1px solid var(--border, #E5E8EE);
-  border-radius: var(--ld-radius-sm);
-  cursor: pointer;
-  transition: border-color 140ms, background 140ms;
-  &.is-checked { border-color: var(--exposure-solid, #1D4ED8); background: rgba(29, 78, 216, 0.10); }
-  input { margin-top: 3px; accent-color: var(--exposure-solid, #1D4ED8); }
-  &__body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  b { font-size: 12.5px; color: var(--text, #0B1221); }
-  code {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 10px;
-    color: var(--muted, #5A6577);
-    word-break: break-all;
-  }
-}
-.action-note { margin: 12px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--muted, #5A6577); }
-
-.action-result { margin-top: 14px; border: 1px solid var(--border, #E5E8EE); border-radius: var(--ld-radius-sm); overflow: hidden; }
-.action-result__row {
-  display: grid;
-  grid-template-columns: 130px 1fr 90px 90px;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--track, #E9EDF2);
-  font-size: 12px;
-  &:last-child { border-bottom: none; }
-  &:nth-child(odd) { background: var(--bg, #F7F8FA); }
-  code { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; color: var(--muted, #5A6577); }
-}
-.action-result__ok { color: var(--mitigation-solid, #0F766E); font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
-.action-result__fail { color: var(--muted, #5A6577); font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; &.has-fail { color: var(--danger, #DC2626); } }
-
-.failures {
-  margin-top: 14px; padding: 12px 14px;
-  border-left: 2px solid var(--warn, #D97706); background: rgba(217, 119, 6, 0.12);
-  border-radius: 0 var(--ld-radius-sm) var(--ld-radius-sm) 0;
-  &__title { font-size: 12px; font-weight: 600; color: var(--warn, #D97706); margin-bottom: 6px; }
-  ul { margin: 0; padding-left: 16px; }
-  li { font-size: 12px; line-height: 1.7; color: var(--text, #0B1221); }
-}
-
-.pager { padding: 12px 16px; text-align: right; border-top: 1px solid var(--border, #E5E8EE); }
-.type-tag {
-  display: inline-block; padding: 1px 6px; border-radius: 3px;
-  background: rgba(29, 78, 216, 0.10); color: var(--exposure-solid, #1D4ED8); font-size: 11px;
-}
-.rate {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; color: var(--text, #0B1221);
-  &--high { color: var(--warn, #D97706); font-weight: 600; }
-  &--over { color: var(--danger, #DC2626); font-weight: 600; }
-}
-.level-tag {
-  display: inline-block; padding: 1px 7px; border-radius: 3px; font-size: 11px;
-  background: var(--track, #E9EDF2); color: var(--muted, #5A6577);
-  &.level-group { background: rgba(29, 78, 216, 0.14); color: var(--exposure-solid, #1D4ED8); }
-  &.level-customer { background: rgba(29, 78, 216, 0.10); color: var(--exposure-solid, #1D4ED8); }
-  &.level-product { background: var(--track, #E9EDF2); color: var(--text, #0B1221); }
-}
-
-// 集团展开行：成员客户
-.group-members {
-  padding: 12px 16px;
-  background: var(--bg, #F7F8FA);
-  &__head {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 12px; margin-bottom: 8px; font-size: 12px; color: var(--text, #0B1221);
-  }
-}
-// 客户名下钻入口：与表格文字同尺寸，不占额外行高
-.drill-link.el-button {
-  height: auto; padding: 0; font-size: inherit; font-weight: 500; vertical-align: baseline;
-}
-
-// 客户下钻抽屉
-.drill-header {
-  display: flex; flex-direction: column; gap: 2px;
-  b { font-size: 16px; font-weight: 650; color: var(--text, #0B1221); }
-}
-.drill-body { padding-bottom: 8px; }
-.drill-section {
-  margin-bottom: 22px;
-  &__title {
-    display: flex; align-items: center; gap: 8px;
-    margin: 0 0 10px; padding-bottom: 8px;
-    border-bottom: 1px solid var(--border, #E5E8EE);
-    font-size: 13px; font-weight: 600; color: var(--text, #0B1221);
-    &::before { content: ''; width: 3px; height: 13px; border-radius: 2px; background: var(--exposure-solid, #1D4ED8); }
-  }
-}
-.drill-kv {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 1px; overflow: hidden;
-  border: 1px solid var(--border, #E5E8EE); border-radius: var(--ld-radius-sm);
-  background: var(--border, #E5E8EE);
-  &__item {
-    display: flex; flex-direction: column; gap: 3px; min-width: 0;
-    padding: 10px 12px; background: var(--surface, #FFFFFF);
-  }
-  &__label { font-size: 11px; color: var(--muted, #5A6577); }
-  &__value { font-size: 13px; font-weight: 500; color: var(--text, #0B1221); word-break: break-all; }
-}
-.group-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.group-tag {
-  display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 4px;
-  background: rgba(29, 78, 216, 0.10); color: var(--exposure-solid, #1D4ED8); font-size: 11.5px;
-}
-.drill-muted { margin: 10px 0 0; font-size: 12px; color: var(--muted, #5A6577); }
-
-@media (max-width: 900px) {
-  .action-result__row { grid-template-columns: 110px 1fr 76px 76px; gap: 6px; }
-}
-@media (max-width: 767px) {
-  .action-grid { grid-template-columns: 1fr; }
-  .action-result__row { grid-template-columns: 1fr 1fr; }
-  .action-result__row code { grid-column: 1 / -1; }
-  .form-tip { display: block; margin: 8px 0 0; }
-  :deep(.el-form-item__label) { width: 92px !important; }
-  .group-members { padding: 10px; }
-  .drill-section { margin-bottom: 18px; }
-}
-
-.demo-page :deep(.el-table) {
-  --el-table-bg-color: var(--surface, #FFFFFF);
-  --el-table-tr-bg-color: var(--surface, #FFFFFF);
-  --el-table-header-bg-color: var(--bg, #F7F8FA);
-  --el-table-header-text-color: var(--muted, #5A6577);
-  --el-table-text-color: var(--text, #0B1221);
-  --el-table-border-color: var(--border, #E5E8EE);
-  --el-table-row-hover-bg-color: var(--track, #E9EDF2);
-}
-</style>
+<style lang="scss" scoped src="./DemoCenter.scss"></style>
