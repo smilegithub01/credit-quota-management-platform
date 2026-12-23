@@ -407,6 +407,7 @@ export default {
     const unhandledWarnings = ref(0)
     const cmdOpen = ref(false)
     let mediaQuery = null
+    let compactQuery = null
 
     const isDark = computed(() => currentTheme.value === 'dark')
     const onToggleTheme = () => {
@@ -417,7 +418,17 @@ export default {
 
     const updateIsMobile = () => {
       isMobile.value = mediaQuery ? mediaQuery.matches : window.innerWidth < 768
-      if (isMobile.value) collapsed.value = false
+      if (isMobile.value) {
+        collapsed.value = false
+      } else if (compactQuery ? compactQuery.matches : window.innerWidth <= 900) {
+        collapsed.value = true
+      }
+    }
+
+    const updateCompactSidebar = (e) => {
+      if (isMobile.value) return
+      const isCompact = e && typeof e.matches === 'boolean' ? e.matches : window.innerWidth <= 900
+      if (isCompact) collapsed.value = true
     }
 
     const loadBadges = async () => {
@@ -452,9 +463,12 @@ export default {
 
     onMounted(() => {
       mediaQuery = window.matchMedia('(max-width: 767px)')
+      compactQuery = window.matchMedia('(max-width: 900px)')
       updateIsMobile()
       if (mediaQuery.addEventListener) mediaQuery.addEventListener('change', updateIsMobile)
       else mediaQuery.addListener(updateIsMobile)
+      if (compactQuery.addEventListener) compactQuery.addEventListener('change', updateCompactSidebar)
+      else compactQuery.addListener(updateCompactSidebar)
       if (localStorage.getItem('token') && route.path !== '/login') {
         if (!store.state.user.roles || store.state.user.roles.length === 0) {
           store.dispatch('fetchCurrentUser')
@@ -466,9 +480,14 @@ export default {
     })
     onUnmounted(() => {
       window.removeEventListener('keydown', onGlobalKeydown)
-      if (!mediaQuery) return
-      if (mediaQuery.removeEventListener) mediaQuery.removeEventListener('change', updateIsMobile)
-      else mediaQuery.removeListener(updateIsMobile)
+      if (mediaQuery) {
+        if (mediaQuery.removeEventListener) mediaQuery.removeEventListener('change', updateIsMobile)
+        else mediaQuery.removeListener(updateIsMobile)
+      }
+      if (compactQuery) {
+        if (compactQuery.removeEventListener) compactQuery.removeEventListener('change', updateCompactSidebar)
+        else compactQuery.removeListener(updateCompactSidebar)
+      }
     })
 
     const isAdmin = computed(() => store.getters.isAdmin)
@@ -1058,6 +1077,48 @@ export default {
     padding: 2px 6px 2px 2px;
     .user-single-line { max-width: 84px; }
   }
+}
+
+@media (max-width: 900px) {
+  .topbar {
+    padding: 0 10px;
+    gap: 4px;
+
+    .topbar-left,
+    .topbar-right {
+      gap: 4px;
+    }
+  }
+  .icon-btn {
+    width: 28px;
+    height: 28px;
+    font-size: 16px;
+  }
+  .theme-toggle {
+    height: 28px;
+    padding: 0 7px;
+  }
+  .search-hint {
+    height: 28px;
+    padding: 0 7px;
+  }
+  .crumbs-current {
+    max-width: 96px;
+  }
+  .role-switcher {
+    padding: 2px;
+  }
+  .role-pill {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+  .user-chip {
+    flex-shrink: 0;
+    gap: 4px;
+    padding: 2px 4px 2px 2px;
+    .user-single-line { max-width: 76px; font-size: 12px; }
+  }
+  .content { padding: 16px 14px 24px; }
 }
 
 @media (max-width: 767px) {

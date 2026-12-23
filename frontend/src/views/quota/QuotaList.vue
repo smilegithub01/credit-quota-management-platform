@@ -1039,6 +1039,28 @@ export default {
     font-size: 12.5px;
   }
 
+  .page-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .page-head > div:first-child {
+    flex: 1 1 280px;
+    min-width: 220px;
+  }
+
+  .page-head__actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  @media (max-width: 1024px) {
+    .page-head__actions {
+      width: 100%;
+      justify-content: flex-start;
+    }
+  }
+
   .page-head__title-row {
     display: flex;
     align-items: center;
