@@ -215,8 +215,8 @@
                 v-for="(layer, idx) in layerResults"
                 :key="layer.layerCode || idx"
                 :class="[
-                  `row--${String(layer.status || 'PASS').toLowerCase()}`,
-                  { 'row--bottleneck': result.blockedLayer && layer.layerCode === result.blockedLayer }
+                  layerRowClass(layer),
+                  { 'row--bottleneck': !isLayerNotApplicable(layer) && result.blockedLayer && layer.layerCode === result.blockedLayer }
                 ]"
               >
                 <td>
@@ -241,9 +241,9 @@
                 <td class="tabular">{{ formatMaybeMoney(layer.requestedExposure) }}</td>
                 <td class="tabular cell-proj">{{ formatMaybeMoney(layer.projectedRemaining) }}</td>
                 <td class="col-status">
-                  <span class="status-pill" :class="`pill--${String(layer.status || 'PASS').toLowerCase()}`">
+                  <span class="status-pill" :class="layerPillClass(layer)">
                     <span class="dot"></span>
-                    {{ statusLabel(layer.status) }}
+                    {{ layerStatusText(layer) }}
                   </span>
                 </td>
               </tr>
@@ -353,12 +353,36 @@ export default {
     ))
     const hasNumber = (val) => val !== null && val !== undefined && val !== '' && Number.isFinite(Number(val))
     const formatMaybeMoney = (val) => (hasNumber(val) ? `¥${formatMoney(val)}` : '—')
+    const isLayerNotApplicable = (layer) => {
+      if (!layer) return true
+      const status = String(layer.status || '').trim().toUpperCase()
+      if (status === 'NOT_APPLICABLE' || status === 'N/A') return true
+      return [layer.limit, layer.occupied, layer.frozenOccupied, layer.available, layer.projectedRemaining]
+        .every(val => !hasNumber(val))
+    }
+    const layerRowClass = (layer) => (
+      isLayerNotApplicable(layer)
+        ? 'row--na'
+        : `row--${String(layer.status || 'PASS').toLowerCase()}`
+    )
+    const layerPillClass = (layer) => (
+      isLayerNotApplicable(layer)
+        ? 'pill--na'
+        : `pill--${String(layer.status || 'PASS').toLowerCase()}`
+    )
+    const layerStatusText = (layer) => (
+      isLayerNotApplicable(layer) ? '无挂接' : (statusLabel(layer.status) || '—')
+    )
 
     return {
       layerResults,
       candidates,
       hasNumber,
       formatMaybeMoney,
+      isLayerNotApplicable,
+      layerRowClass,
+      layerPillClass,
+      layerStatusText,
       formatMoney,
       formatCompactRmb,
       statusLabel,
@@ -816,5 +840,23 @@ export default {
   height: 6px;
   border-radius: 50%;
   background: currentColor;
+}
+
+.row--na td {
+  background: var(--surface-sunken);
+  color: var(--muted);
+}
+
+.row--na .rule-name,
+.row--na .cell-strong,
+.row--na .cell-proj {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.pill--na {
+  background: var(--track);
+  color: var(--muted);
+  border: 1px solid var(--border);
 }
 </style>
