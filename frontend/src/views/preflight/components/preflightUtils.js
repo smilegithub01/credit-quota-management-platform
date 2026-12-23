@@ -31,6 +31,18 @@ export const exposureBasisLabel = (b) => (
   { CONFIRMED_ONLY: '仅实缴', WITH_EXPECTED: '含预计缓释' }[b] || b
 )
 
+export const revolvingTypeLabel = (val) => {
+  if (val === null || val === undefined || val === '') return '—'
+  const norm = String(val).trim().toUpperCase()
+  if (norm === 'REVOLVING' || norm === 'TRUE' || norm === '1' || norm === 'Y') return '循环'
+  if (norm === 'NON_REVOLVING' || norm === 'FALSE' || norm === '0' || norm === 'N') return '非循环'
+  return '—'
+}
+
+export const quotaStatusLabel = (s) => (
+  { ACTIVE: '正常', FROZEN: '冻结', INACTIVE: '停用', EXPIRED: '已过期' }[String(s || '').toUpperCase()] || (s || '—')
+)
+
 export const suggestionTypeLabel = (t) => ({
   FILL_AMOUNT: '调减金额',
   GROUP_TRANSFER: '额度调剂',
