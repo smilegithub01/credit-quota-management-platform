@@ -54,8 +54,25 @@ public class OperationLogInterceptor implements HandlerInterceptor {
             entry.setDurationMs(start != null ? System.currentTimeMillis() - (Long) start : null);
             entry.setCreatedTime(LocalDateTime.now());
             sysOperationLogMapper.insert(entry);
+            String target = extractTargetSummary(path, request.getQueryString());
+            log.info("AUDIT_WRITE operator={} method={} path={} target={} status={} durationMs={} time={}",
+                    entry.getOperator(), method, path, target,
+                    entry.getStatusCode(), entry.getDurationMs(), entry.getCreatedTime());
         } catch (Exception e) {
             log.warn("操作日志写入失败: {}", e.getMessage());
         }
+    }
+
+    private String extractTargetSummary(String path, String queryString) {
+        if (path == null) {
+            return "-";
+        }
+        String trimmed = path.replaceFirst("^/api/v1/?", "");
+        String target = trimmed.isBlank() ? "/" : trimmed;
+        if (queryString != null && !queryString.isBlank()) {
+            String sanitized = queryString.replaceAll("(?i)(token|password|secret|key)=[^&]*", "$1=***");
+            return target + "?" + sanitized;
+        }
+        return target;
     }
 }
