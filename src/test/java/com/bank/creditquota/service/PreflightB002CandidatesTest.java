@@ -135,4 +135,43 @@ class PreflightB002CandidatesTest {
         assertEquals(1, resp.getCandidates().size());
         assertEquals(101L, resp.getCandidates().get(0).getQuotaId());
     }
+
+    @Test
+    void candidatesSort_realActivePositiveBeforeDemoAndZeroAndByQuotaId() {
+        CreditQuota demoFirst = quota(212L, "CUST0001", "GROUP", "DEMO_GRP_A",
+                "100000000.00", "10000000.00", "0.00", "ACTIVE", "REVOLVING");
+        CreditQuota zeroAvail = quota(2L, "CUST0001", "PRODUCT", "TRADE_FINANCE",
+                "20000000.00", "20000000.00", "0.00", "ACTIVE", "REVOLVING");
+        CreditQuota frozenReal = quota(3L, "CUST0001", "PRODUCT", "GUARANTEE_QUOTA",
+                "20000000.00", "0.00", "0.00", "FROZEN", "REVOLVING");
+        CreditQuota realFixed = quota(5L, "CUST0001", "PRODUCT", "FIXED_ASSET_LOAN",
+                "50000000.00", "10000000.00", "0.00", "ACTIVE", "NON_REVOLVING");
+        CreditQuota realCreditLine = quota(1L, "CUST0001", "CUSTOMER", "CREDIT_LINE",
+                "100000000.00", "20000000.00", "0.00", "ACTIVE", "REVOLVING");
+        CreditQuota demoSecond = quota(200L, "CUST0001", "GROUP", "DEMO_GRP_B",
+                "100000000.00", "10000000.00", "0.00", "ACTIVE", "REVOLVING");
+        when(creditQuotaMapper.selectByCustomerId("CUST0001"))
+                .thenReturn(List.of(demoFirst, zeroAvail, frozenReal, realFixed, realCreditLine, demoSecond));
+
+        PreflightCheckRequestDTO req = new PreflightCheckRequestDTO();
+        req.setCustomerId("CUST0001");
+        req.setProductType("WORKING_CAPITAL");
+        req.setActionType("OCCUPY");
+        req.setAmount(new BigDecimal("1000000.00"));
+        req.setRealm("STORY");
+
+        PreflightCheckResponseDTO resp = preflightService.check(req);
+
+        assertEquals(PreflightCheckService.STATUS_BLOCK, resp.getDecision());
+        assertNull(resp.getQuotaId());
+        assertTrue(resp.getRules().stream().anyMatch(r -> UqmsErrorCode.B002.getCode().equals(r.getErrorCode())));
+        assertTrue(resp.getRules().stream().noneMatch(r ->
+                r.getMessage() != null && (r.getMessage().contains("212") || r.getMessage().contains("200"))));
+        assertFalse(resp.getSummary() != null && (resp.getSummary().contains("212") || resp.getSummary().contains("200")));
+
+        // 统一单账本不删记录，仅优化排序
+        List<Long> orderedIds = resp.getCandidates().stream().map(PreflightCandidateDTO::getQuotaId).toList();
+        assertEquals(List.of(1L, 5L, 2L, 3L, 200L, 212L), orderedIds);
+        assertEquals("CREDIT_LINE", resp.getCandidates().get(0).getProductType());
+    }
 }
