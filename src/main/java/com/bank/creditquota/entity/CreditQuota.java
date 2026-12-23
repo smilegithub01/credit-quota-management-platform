@@ -69,6 +69,11 @@ public class CreditQuota {
     private BigDecimal cumulativeDrawnExposure;  // 累计提用敞口金额（元，NON_REVOLVING还款不恢复）
     private BigDecimal poolMitigantNetCny;       // 池缓释净值折人民币（元）
 
+    // 1.4.1 V007 临时额度列
+    private BigDecimal tempLimitAmt;             // 临时额度金额（元）
+    private LocalDate tempExpireDate;            // 临时额度到期日
+    private String tempStatus;                   // 临时额度状态（NONE/ACTIVE/EXPIRED/CANCELLED）
+
     // 1.5 并发 / 版本
     private Long lastEventVersion;               // 最新入站事件版本号
     private Integer version;                     // 乐观锁版本号

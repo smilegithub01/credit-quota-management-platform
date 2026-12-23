@@ -4,6 +4,7 @@ import com.bank.creditquota.entity.CreditQuota;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 @Mapper
@@ -65,6 +66,21 @@ public interface CreditQuotaMapper {
     
     int updateQuotaStatus(@Param("quotaId") Long quotaId, 
                          @Param("status") String status);
+
+    /**
+     * V007 临时额度持久化更新（仅更新 temp_limit_amt / temp_expire_date / temp_status）。
+     */
+    int updateTempLimit(@Param("quotaId") Long quotaId,
+                        @Param("tempLimitAmt") BigDecimal tempLimitAmt,
+                        @Param("tempExpireDate") LocalDate tempExpireDate,
+                        @Param("tempStatus") String tempStatus,
+                        @Param("updatedBy") String updatedBy);
+
+    /**
+     * 查询已到期但仍处于指定临时额度状态的记录（命中 idx_quota_temp_expire）。
+     */
+    List<CreditQuota> selectByTempStatusAndExpireBefore(@Param("tempStatus") String tempStatus,
+                                                        @Param("beforeDate") LocalDate beforeDate);
 
     List<CreditQuota> selectPage(@Param("offset") int offset, @Param("limit") int limit,
                                  @Param("customerId") String customerId,
