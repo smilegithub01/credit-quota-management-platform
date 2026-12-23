@@ -110,7 +110,7 @@ export function detectCaliber(route) {
   ) {
     return '演练'
   }
-  return '主账本'
+  return '统一账本'
 }
 
 export function getQuickRulePrompts(path) {
