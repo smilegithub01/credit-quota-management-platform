@@ -4,7 +4,7 @@
       <div>
         <h2 class="page-head__title">预警中心</h2>
         <p class="page-head__desc">
-          统一汇总超限、使用率偏高、临近到期与预占超时风险（仅做额度预警，数字源自真实账本，无数据显空态）。
+          统一汇总存量风险预警与预占超时风险（口径：{{ warningCaliberNote }}）。
         </p>
       </div>
       <div class="page-head__actions">
@@ -16,36 +16,42 @@
 
     <div class="kpi-grid">
       <div class="kpi-card">
-        <span class="kpi-card__label">全部未结预警</span>
-        <span class="kpi-card__value tabular">{{ allAlerts.length }}<small>条</small></span>
-        <span class="kpi-card__sub">按统一账本实时计算</span>
+        <span class="kpi-card__label">存量未结预警</span>
+        <span class="kpi-card__value tabular">{{ activeWarningDisplay }}<small v-if="activeWarningCount !== null">条</small></span>
+        <span class="kpi-card__sub" :title="warningCaliberNote">与工作台同源 · 历史累计 {{ warningTotalDisplay }}</span>
       </div>
       <div class="kpi-card">
-        <span class="kpi-card__label">超限 / 高使用率</span>
+        <span class="kpi-card__label">超限 / 高使用率（台账扫描）</span>
         <span class="kpi-card__value tabular danger-text">{{ usageAlerts.length }}<small>条</small></span>
         <span class="kpi-card__sub">占用率 ≥ 85% 或超限</span>
       </div>
       <div class="kpi-card">
-        <span class="kpi-card__label">临近到期（30天）</span>
+        <span class="kpi-card__label">临近到期（30天扫描）</span>
         <span class="kpi-card__value tabular warn-text">{{ expiryAlerts.length }}<small>条</small></span>
         <span class="kpi-card__sub">到期自动停止新增用信</span>
       </div>
       <div class="kpi-card">
-        <span class="kpi-card__label">冻结 / 锁定关注</span>
-        <span class="kpi-card__value tabular">{{ lockAlerts.length }}<small>条</small></span>
-        <span class="kpi-card__sub">含停用与人工冻结额</span>
+        <span class="kpi-card__label">预占超时</span>
+        <span class="kpi-card__value tabular">{{ holdTimeoutCount }}<small>条</small></span>
+        <span class="kpi-card__sub" :title="holdTimeoutCaliber">{{ holdTimeoutCaliber }}</span>
       </div>
     </div>
 
     <div class="panel">
       <el-tabs v-model="activeTab">
-        <el-tab-pane :label="`全部未结 (${allAlerts.length})`" name="all" />
+        <el-tab-pane :label="`存量未结预警 (${activeWarningCount ?? '—'})`" name="active" />
         <el-tab-pane :label="`超限与使用率 (${usageAlerts.length})`" name="usage" />
         <el-tab-pane :label="`临近到期 (${expiryAlerts.length})`" name="expiry" />
-        <el-tab-pane :label="`预占超时 (${holdTimeoutAlerts.length})`" name="timeout" />
+        <el-tab-pane :label="`冻结 / 锁定 (${lockAlerts.length})`" name="lock" />
+        <el-tab-pane :label="`预占超时 (${holdTimeoutCount})`" name="timeout" />
       </el-tabs>
 
-      <el-table :data="currentList" v-loading="loading" empty-text="当前分类暂无触发的额度预警" size="small">
+      <div v-if="activeTab === 'active'" class="caliber-strip">
+        <span>口径：{{ warningCaliberNote }}</span>
+        <span v-if="statusCountsSummary" class="tabular">{{ statusCountsSummary }}</span>
+      </div>
+
+      <el-table :data="currentList" v-loading="loading" :empty-text="emptyText" size="small">
         <el-table-column label="级别" width="90">
           <template #default="{ row }">
             <el-tag size="small" :type="row.level === 'HIGH' ? 'danger' : 'warning'" effect="plain">
@@ -83,6 +89,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { getQuotaList } from '@/api/quota'
 import { getExpiringQuotas } from '@/api/lifecycle'
+import { getRiskWarningSummary } from '@/api/risk'
 
 function isDemoRow(row) {
   if (!row) return false
@@ -98,19 +105,26 @@ function isDemoRow(row) {
 export default {
   name: 'AlertCenter',
   setup() {
-    const activeTab = ref('all')
+    const activeTab = ref('active')
     const showDemoData = ref(true)
     const loading = ref(false)
     const quotas = ref([])
     const expiring = ref([])
+    const warningSummary = ref(null)
 
     const loadAll = async () => {
       loading.value = true
       try {
-        const [qRes, eRes] = await Promise.allSettled([
+        const [sRes, qRes, eRes] = await Promise.allSettled([
+          getRiskWarningSummary(),
           getQuotaList({ page: 1, size: 500 }),
           getExpiringQuotas({ days: 30 })
         ])
+        if (sRes.status === 'fulfilled' && sRes.value && sRes.value.data) {
+          warningSummary.value = sRes.value.data
+        } else {
+          warningSummary.value = null
+        }
         if (qRes.status === 'fulfilled') {
           const d = qRes.value?.data
           const list = Array.isArray(d) ? d : (d?.records || d?.list || [])
@@ -196,21 +210,87 @@ export default {
         }))
     )
 
-    // 后端预占超时明细接口尚未暴露列表聚合，诚实返回空数组
-    const holdTimeoutAlerts = computed(() => [])
+    const warningCaliberNote = computed(() => (
+      (warningSummary.value && warningSummary.value.caliberNote) ||
+      "存量预警 = warning_status IN ('UNHANDLED', 'HANDLING')"
+    ))
 
-    const allAlerts = computed(() => [
-      ...usageAlerts.value,
-      ...expiryAlerts.value,
-      ...lockAlerts.value,
-      ...holdTimeoutAlerts.value
-    ])
+    const holdTimeoutCaliber = computed(() => (
+      (warningSummary.value && warningSummary.value.holdTimeoutCaliber) ||
+      'PRE_OCCUPY 超过阈值分钟数未确认回执；无超时记录返回空列表与 0'
+    ))
+
+    const activeWarningCount = computed(() => {
+      const val = warningSummary.value && warningSummary.value.activeCount
+      return val !== null && val !== undefined && Number.isFinite(Number(val)) ? Number(val) : null
+    })
+
+    const activeWarningDisplay = computed(() => (
+      activeWarningCount.value === null ? '—' : activeWarningCount.value
+    ))
+
+    const warningTotalDisplay = computed(() => {
+      const val = warningSummary.value && warningSummary.value.total
+      return val !== null && val !== undefined && Number.isFinite(Number(val)) ? `${val} 条` : '—'
+    })
+
+    const statusCountsSummary = computed(() => {
+      const sc = warningSummary.value && warningSummary.value.statusCounts
+      if (!sc || typeof sc !== 'object') return ''
+      return `待处理 ${sc.UNHANDLED ?? 0} · 处理中 ${sc.HANDLING ?? 0} · 已处理 ${sc.HANDLED ?? 0} · 已忽略 ${sc.IGNORED ?? 0}`
+    })
+
+    const activeWarningRows = computed(() => {
+      const list = warningSummary.value && warningSummary.value.activeWarnings
+      if (!Array.isArray(list)) return []
+      return list.map((w, idx) => ({
+        id: w.warningId || w.id || `active-${idx}`,
+        category: 'active',
+        categoryLabel: w.warningType || w.warningCategory || '存量预警',
+        level: ['HIGH', 'CRITICAL'].includes(String(w.riskLevel || w.warningLevel || '').toUpperCase()) ? 'HIGH' : 'MEDIUM',
+        quotaId: w.quotaId || '—',
+        customerId: w.customerId || '—',
+        customerName: w.customerName || w.customerId || '—',
+        detail: w.warningMessage || w.description || w.warningTitle || `状态：${w.warningStatus || 'UNHANDLED'}`,
+        suggestion: w.warningStatus === 'HANDLING' ? '跟进处置并回写结果' : '前往风险预警核查并认领处置'
+      }))
+    })
+
+    const holdTimeoutAlerts = computed(() => {
+      const list = warningSummary.value && warningSummary.value.holdTimeoutAlerts
+      if (!Array.isArray(list)) return []
+      return list.map((item, idx) => ({
+        id: `timeout-${item.businessRefNo || item.quotaId || idx}`,
+        category: 'timeout',
+        categoryLabel: item.category || '预占超时',
+        level: String(item.level || '').toUpperCase() === 'HIGH' ? 'HIGH' : 'MEDIUM',
+        quotaId: item.quotaId || '—',
+        customerId: item.customerId || '—',
+        customerName: item.customerId || '—',
+        detail: item.description || (item.timeoutMinutes !== undefined ? `超时 ${item.timeoutMinutes} 分钟` : '预占未收到回执'),
+        suggestion: '核对核心回执状态后再决定确认或释放'
+      }))
+    })
+
+    const holdTimeoutCount = computed(() => {
+      const raw = warningSummary.value && warningSummary.value.holdTimeoutCount
+      if (raw !== null && raw !== undefined && Number.isFinite(Number(raw))) return Number(raw)
+      return holdTimeoutAlerts.value.length
+    })
 
     const currentList = computed(() => {
+      if (activeTab.value === 'active') return activeWarningRows.value
       if (activeTab.value === 'usage') return usageAlerts.value
       if (activeTab.value === 'expiry') return expiryAlerts.value
+      if (activeTab.value === 'lock') return lockAlerts.value
       if (activeTab.value === 'timeout') return holdTimeoutAlerts.value
-      return allAlerts.value
+      return activeWarningRows.value
+    })
+
+    const emptyText = computed(() => {
+      if (activeTab.value === 'timeout') return '当前无预占超时记录（0）'
+      if (activeTab.value === 'active') return '当前存量未结预警为 0'
+      return '当前分类暂无触发的额度预警'
     })
 
     onMounted(loadAll)
@@ -219,12 +299,19 @@ export default {
       activeTab,
       showDemoData,
       loading,
+      warningCaliberNote,
+      holdTimeoutCaliber,
+      activeWarningCount,
+      activeWarningDisplay,
+      warningTotalDisplay,
+      statusCountsSummary,
+      holdTimeoutCount,
       usageAlerts,
       expiryAlerts,
       lockAlerts,
       holdTimeoutAlerts,
-      allAlerts,
       currentList,
+      emptyText,
       loadAll
     }
   }
@@ -329,8 +416,23 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 
+.caliber-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: var(--bg, #f7f8fa);
+  border: 1px solid var(--border, #e5e8ee);
+  font-size: 12px;
+  color: var(--muted, #5a6577);
+}
+
 .warn-text {
-  color: var(--warn, #d97706);
+  color: var(--warn-text, #92400e);
 }
 
 .danger-text {
