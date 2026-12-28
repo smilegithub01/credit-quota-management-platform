@@ -14,7 +14,9 @@
         <el-button :loading="loadingStatus" @click="loadStatus">
           <el-icon><Refresh /></el-icon>刷新概览
         </el-button>
-        <el-button type="danger" plain :loading="resetting" @click="handleReset">重置演示数据</el-button>
+        <span v-if="!canWrite && !loadingStatus">演示写入未启用</span>
+        <DemoOnlyBadge title="重置会删除演示数据" />
+        <el-button type="danger" plain :disabled="!canWrite" :loading="resetting" @click="handleReset">重置演示数据</el-button>
       </div>
     </div>
 
@@ -107,7 +109,7 @@
 
               <el-form-item>
                 <span style="display:inline-flex;align-items:center;gap:6px">
-                  <el-button type="primary" :loading="generating" @click="handleGenerate">
+                  <el-button type="primary" :disabled="!canWrite" :loading="generating" @click="handleGenerate">
                     {{ generating ? '正在调用接口…' : '一键造数' }}
                   </el-button>
                   <DemoOnlyBadge label="仅用于演示" title="批量生成演示流水，仅用于演示验证" />
@@ -372,18 +374,18 @@
             <div class="overview-grid">
               <div class="stat">
                 <span class="stat__label">集团数</span>
-                <b class="stat__value">{{ groupsSummary.groupCount }}</b>
+                <b class="stat__value">{{ groupsSummary.groupCount ?? '—' }}</b>
                 <small>groupCount</small>
               </div>
               <div class="stat">
                 <span class="stat__label">覆盖客户数</span>
-                <b class="stat__value">{{ groupsSummary.coveredCustomers }}</b>
+                <b class="stat__value">{{ groupsSummary.coveredCustomers ?? '—' }}</b>
                 <small>集团头 + 成员 + 单一客户</small>
               </div>
               <div class="stat">
                 <span class="stat__label">总授信</span>
-                <b class="stat__value">{{ money(groupsSummary.totalQuota) }}</b>
-                <small>groups.totalQuota 汇总</small>
+                <b class="stat__value">{{ groupsSummary.totalQuota == null ? '—' : money(groupsSummary.totalQuota) }}</b>
+                <small>全账本有效顶层额度</small>
               </div>
             </div>
           </div>
@@ -501,6 +503,7 @@ export default {
       loadingStatus: false,
       generating: false,
       resetting: false,
+      canWrite: false,
       loadingDetails: false,
       loadingLayers: false,
       status: { demoEvents: 0, quotas: [], businessSystems: [], actions: [], byAction: [] },
@@ -520,7 +523,7 @@ export default {
       quotaLevelFilter: 'ALL',
       // 集团维度
       groups: [],
-      groupCount: 0,
+      groupsSummary: {},
       loadingGroups: false,
       groupsLoaded: false,
       // 客户下钻抽屉
@@ -536,27 +539,6 @@ export default {
       const all = this.layers.quotas || []
       if (this.quotaLevelFilter === 'ALL') return all
       return all.filter(q => String(q.quotaLevel || '').toUpperCase() === this.quotaLevelFilter)
-    },
-    groupsSummary() {
-      const groups = this.groups || []
-      let coveredCustomers = 0
-      let totalQuota = 0
-      groups.forEach(g => {
-        // 每个客户只出现一次：集团头（仅作为 GROUP 行，groupId 即其 customerId）、成员、单一客户三者互斥
-        if (g.groupType === 'SINGLE') {
-          // SINGLE 组代表独立客户自身（memberCount=0、members=[]）
-          coveredCustomers += 1
-        } else {
-          // GROUP 行 = 集团头客户 1 位 + 其 members
-          coveredCustomers += (Number(g.memberCount != null ? g.memberCount : (g.members || []).length) || 0) + 1
-        }
-        totalQuota += Number(g.totalQuota || 0)
-      })
-      return {
-        groupCount: this.groupCount != null ? this.groupCount : groups.length,
-        coveredCustomers,
-        totalQuota
-      }
     }
   },
   created() {
@@ -599,10 +581,12 @@ export default {
       }
     },
     async loadStatus() {
+      this.canWrite = false
       this.loadingStatus = true
       try {
         const res = await getDemoStatus()
         this.status = res.data || this.status
+        this.canWrite = res.data?.demoWriteEnabled === true
         if (!this.form.businessSystems.length) {
           this.form.businessSystems = (this.status.businessSystems || []).map(sys => sys.code)
         }
@@ -629,7 +613,7 @@ export default {
         const res = await getGroups()
         const data = res.data || {}
         this.groups = data.groups || []
-        this.groupCount = data.groupCount != null ? data.groupCount : this.groups.length
+        this.groupsSummary = data
         this.groupsLoaded = true
       } catch (e) { /* 已统一提示 */ } finally {
         this.loadingGroups = false
@@ -682,6 +666,7 @@ export default {
       this.loadDetails(1)
     },
     async handleGenerate() {
+      if (!this.canWrite) return
       if (!this.form.actions.length) {
         ElMessage.warning('请至少选择一个接口')
         return
@@ -690,6 +675,9 @@ export default {
         ElMessage.warning('请至少选择一个业务系统')
         return
       }
+      try {
+        await ElMessageBox.confirm('将调用额度写接口生成演示流水并修改当前账本，确认继续？', '仅用于演示', { type: 'warning' })
+      } catch (e) { return }
       this.generating = true
       try {
         const payload = {
@@ -702,7 +690,7 @@ export default {
         if (this.form.seed !== '' && this.form.seed !== null) {
           payload.seed = Number(this.form.seed)
         }
-        const res = await generateDemoData(payload)
+        const res = await generateDemoData(payload, true)
         this.result = res.data
         ElMessage.success(res.data && res.data.success ? '造数完成' : '造数未产生流水')
         this.loadStatus()
@@ -716,6 +704,7 @@ export default {
       }
     },
     async handleReset() {
+      if (!this.canWrite) return
       try {
         await ElMessageBox.confirm(
           '将删除全部 DEMO 标记的流水与演示额度，并把已用 / 冻结 / 总额度回滚到造数前。该操作不可撤销，是否继续？',
@@ -725,7 +714,7 @@ export default {
       } catch (e) { return }
       this.resetting = true
       try {
-        const res = await resetDemoData()
+        const res = await resetDemoData(true)
         this.result = null
         ElMessage.success((res.data && res.data.message) || '已重置')
         this.loadStatus()

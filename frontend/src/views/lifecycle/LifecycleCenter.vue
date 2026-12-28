@@ -29,16 +29,16 @@
       <div class="kpi-card">
         <span class="kpi-card__label">生效中额度</span>
         <span class="kpi-card__value tabular">{{ stats.activeCount }}<small>笔</small></span>
-        <span class="kpi-card__sub">含集团/客户/产品层级</span>
+        <span class="kpi-card__sub">计入台账总额的有效顶层额度</span>
       </div>
       <div class="kpi-card">
-        <span class="kpi-card__label">冻结 / 锁定中</span>
+        <span class="kpi-card__label">整笔冻结</span>
         <span class="kpi-card__value tabular">{{ stats.frozenCount }}<small>笔</small></span>
-        <span class="kpi-card__sub">冻结额 &gt; 0 或停用</span>
+        <span class="kpi-card__sub">仅计冻结状态，不含部分冻结</span>
       </div>
       <div class="kpi-card">
-        <span class="kpi-card__label">30天内临近到期</span>
-        <span class="kpi-card__value tabular">{{ expiringRows.length }}<small>笔</small></span>
+        <span class="kpi-card__label">{{ expiringDays }}天内临近到期</span>
+        <span class="kpi-card__value tabular">{{ expiringLoading || expiringError ? '—' : expiringRows.length }}<small>笔</small></span>
         <span class="kpi-card__sub">到期停新增、允许还款</span>
       </div>
       <div class="kpi-card">
@@ -48,7 +48,7 @@
       </div>
     </div>
     <p class="tab-hint" style="margin: -4px 0 12px">
-      注：生效且含冻结额、或冻结且临近到期的记录可能双计（不互斥）；当前统一账本列表总计 {{ filteredQuotas.length }} 笔。
+      台账共 {{ allQuotas?.length ?? '—' }} 笔。生效与到期清单仅计未过期的有效顶层额度。整笔冻结单列，停用、过期和部分冻结记录可在下方查看。
     </p>
 
     <div class="panel">
@@ -72,7 +72,7 @@
             <el-table-column label="分配模式" width="110">
               <template #default="{ row }">
                 <el-tag size="small" :type="row.allocationMode === 'PRE_ALLOCATED' ? 'warning' : 'success'" effect="plain">
-                  {{ row.allocationMode === 'PRE_ALLOCATED' ? '独享(预分配)' : '共享上限' }}
+                  {{ row.allocationMode === 'PRE_ALLOCATED' ? '独享(预分配)' : ['SHARED', 'SHARED_CEILING'].includes(row.allocationMode) ? '共享上限' : '—' }}
                 </el-tag>
               </template>
             </el-table-column>
@@ -164,7 +164,7 @@
         <!-- 3. 冻结与解冻 -->
         <el-tab-pane label="冻结与解冻" name="freeze">
           <div class="tab-toolbar">
-            <span class="tab-hint">实时展示冻结额大于 0 或非 ACTIVE 状态的额度，支持经办快速冻结/解冻（受角色权限控制）。</span>
+            <span class="tab-hint">此清单含部分冻结、整笔冻结、停用及过期记录，处置请前往台账。</span>
           </div>
           <el-table :data="frozenOrLockedRows" v-loading="loading" empty-text="当前无冻结或停用额度" size="small">
             <el-table-column label="额度编号" width="100">
@@ -203,9 +203,9 @@
           <div class="tab-toolbar">
             <span class="tab-hint">接口：<code>/api/v1/quotas/expiring</code>；到期额度自动停止新增用信，存量仅允许还款释放。</span>
             <el-select v-model="expiringDays" size="small" style="width: 130px" @change="loadExpiring">
+              <el-option :value="7" label="7 天内到期" />
               <el-option :value="15" label="15 天内到期" />
               <el-option :value="30" label="30 天内到期" />
-              <el-option :value="90" label="90 天内到期" />
             </el-select>
           </div>
           <el-alert
@@ -213,9 +213,8 @@
             type="info"
             :title="expiringError"
             show-icon
-            closable
+            :closable="false"
             style="margin-bottom: 12px"
-            @close="expiringError = ''"
           />
           <el-table :data="expiringRows" v-loading="expiringLoading" empty-text="当前窗口内无临近到期额度" size="small">
             <el-table-column label="额度编号" width="100">
@@ -280,6 +279,7 @@
 
 <script>
 import { ref, computed, onMounted } from 'vue'
+import { lifecycleStats } from '@/utils/ledgerView'
 import { getQuotaList } from '@/api/quota'
 import { getExpiringQuotas, getReservation } from '@/api/lifecycle'
 import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
@@ -310,11 +310,10 @@ export default {
   components: { QuotaCompositeBar, DemoOnlyBadge },
   setup() {
     const activeTab = ref('share')
-    const showDemoData = ref(true)
     const loading = ref(false)
-    const allQuotas = ref([])
+    const allQuotas = ref(null)
     const expiringDays = ref(30)
-    const expiringLoading = ref(false)
+    const expiringLoading = ref(true)
     const expiringRows = ref([])
     const expiringError = ref('')
     const reservationNo = ref('')
@@ -327,48 +326,41 @@ export default {
     const fmt = (v) => Number(v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     const levelLabel = (lvl) => LEVEL_MAP[lvl] || lvl || '额度'
 
-    const filteredQuotas = computed(() => allQuotas.value)
-
-    const frozenOrLockedRows = computed(() =>
-      filteredQuotas.value.filter((r) => Number(r.frozenQuota || 0) > 0 || (r.quotaStatus && r.quotaStatus !== 'ACTIVE'))
-    )
-
-    const stats = computed(() => {
-      const rows = filteredQuotas.value
-      return {
-        activeCount: rows.filter((r) => r.quotaStatus === 'ACTIVE').length,
-        frozenCount: frozenOrLockedRows.value.length,
-        preAllocCount: rows.filter((r) => r.allocationMode === 'PRE_ALLOCATED').length,
-        sharedCount: rows.filter((r) => r.allocationMode !== 'PRE_ALLOCATED').length
-      }
-    })
+    const filteredQuotas = computed(() => (allQuotas.value || []).filter(r => r.includedInTotal === true))
+    const frozenOrLockedRows = computed(() => (allQuotas.value || []).filter(r =>
+      Number(r.frozenQuota) > 0 || ['FROZEN', 'INACTIVE', 'EXPIRED'].includes(r.exclusionReason)))
+    const stats = computed(() => lifecycleStats(allQuotas.value))
 
     const loadQuotas = async () => {
       loading.value = true
       try {
-        const res = await getQuotaList({ page: 1, size: 500 })
-        const data = res?.data
-        allQuotas.value = Array.isArray(data) ? data : (data?.records || data?.list || [])
+        // 不传 page 读取完整账本，分页端点单页上限为 200。
+        const { data } = await getQuotaList()
+        allQuotas.value = Array.isArray(data) ? data : null
       } catch (e) {
-        allQuotas.value = []
+        allQuotas.value = null
       } finally {
         loading.value = false
       }
     }
 
+    let expiringSeq = 0
     const loadExpiring = async () => {
+      const requestId = ++expiringSeq
       expiringLoading.value = true
       expiringError.value = ''
       try {
         const res = await getExpiringQuotas({ days: expiringDays.value })
+        if (requestId !== expiringSeq) return
         const data = res?.data
         const list = Array.isArray(data) ? data : (data?.records || data?.list || [])
         expiringRows.value = list
       } catch (e) {
+        if (requestId !== expiringSeq) return
         expiringRows.value = []
-        expiringError.value = '暂未获取到到期清单数据（接口未就绪或当前无记录），已显示真实空态。'
+        expiringError.value = '到期清单请求失败，请重试。'
       } finally {
-        expiringLoading.value = false
+        if (requestId === expiringSeq) expiringLoading.value = false
       }
     }
 
@@ -406,7 +398,7 @@ export default {
 
     return {
       activeTab,
-      showDemoData,
+      allQuotas,
       loading,
       filteredQuotas,
       frozenOrLockedRows,

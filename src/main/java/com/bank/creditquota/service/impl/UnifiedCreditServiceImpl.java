@@ -13,7 +13,12 @@ import com.bank.creditquota.enums.DataRealm;
 import com.bank.creditquota.enums.LedgerTxnType;
 import com.bank.creditquota.enums.QuotaOpMode;
 import com.bank.creditquota.mapper.*;
+import com.bank.creditquota.dto.QuotaPage;
+import com.bank.creditquota.service.CanonicalTotalService;
+import com.bank.creditquota.service.QuotaBalanceCalculator;
 import com.bank.creditquota.service.LedgerSupport;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import com.bank.creditquota.service.LockBucketService;
 import com.bank.creditquota.service.LockPolicy;
 import org.springframework.beans.factory.annotation.Value;
@@ -1748,33 +1753,15 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
   public QuotaResponseDTO getTotalQuotaInfo(String customerId) {
     QuotaResponseDTO response = new QuotaResponseDTO();
     try {
-      List<CreditQuota> quotas = creditQuotaMapper.selectByCustomerId(customerId);
-
+      List<CreditQuota> ledger = creditQuotaMapper.selectAll();
+      List<CreditQuota> quotas = ledger.stream().filter(q -> customerId.equals(q.getCustomerId())).toList();
       if (quotas.isEmpty()) {
         response.setSuccess(false);
         response.setMessage("客户无额度记录");
         return response;
       }
-
-      BigDecimal totalAmount = BigDecimal.ZERO;
-      BigDecimal usedAmount = BigDecimal.ZERO;
-      BigDecimal availableAmount = BigDecimal.ZERO;
-      BigDecimal frozenAmount = BigDecimal.ZERO;
-
-      for (CreditQuota quota : quotas) {
-        if ("ACTIVE".equals(quota.getQuotaStatus())) {
-          totalAmount = totalAmount.add(quota.getTotalQuota());
-          usedAmount = usedAmount.add(quota.getUsedQuota());
-          availableAmount = availableAmount.add(quota.getAvailableQuota());
-          frozenAmount = frozenAmount.add(quota.getFrozenQuota());
-        }
-      }
-
       response.setCustomerId(customerId);
-      response.setTotalAmount(totalAmount);
-      response.setUsedAmount(usedAmount);
-      response.setAvailableAmount(availableAmount);
-      response.setFrozenAmount(frozenAmount);
+      setTotals(response, CanonicalTotalService.scope(ledger, LocalDate.now()).summarize(quotas).balance());
       response.setStatus("ACTIVE");
       response.setSuccess(true);
       response.setMessage("获取客户总额度信息成功");
@@ -1790,47 +1777,15 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
   public QuotaResponseDTO getGroupTotalQuotaInfo(String groupId) {
     QuotaResponseDTO response = new QuotaResponseDTO();
     try {
-      // 获取集团及其所有成员
-      List<GroupRelationship> relationships = groupRelationshipMapper.selectByParentCustomerId(groupId);
-
-      // 包括集团本身
-      List<CreditQuota> groupQuotas = creditQuotaMapper.selectByCustomerId(groupId);
-
-      BigDecimal totalAmount = BigDecimal.ZERO;
-      BigDecimal usedAmount = BigDecimal.ZERO;
-      BigDecimal availableAmount = BigDecimal.ZERO;
-      BigDecimal frozenAmount = BigDecimal.ZERO;
-
-      // 计算集团本身的额度
-      for (CreditQuota quota : groupQuotas) {
-        if ("ACTIVE".equals(quota.getQuotaStatus()) && "GROUP".equals(quota.getQuotaLevel())) {
-          totalAmount = totalAmount.add(quota.getTotalQuota());
-          usedAmount = usedAmount.add(quota.getUsedQuota());
-          availableAmount = availableAmount.add(quota.getAvailableQuota());
-          frozenAmount = frozenAmount.add(quota.getFrozenQuota());
-        }
+      Set<String> ids = new java.util.HashSet<>();
+      ids.add(groupId);
+      for (GroupRelationship rel : groupRelationshipMapper.selectByParentCustomerId(groupId)) {
+        if ("ACTIVE".equals(rel.getStatus())) ids.add(rel.getChildCustomerId());
       }
-
-      // 计算成员额度
-      for (GroupRelationship relationship : relationships) {
-        String memberId = relationship.getChildCustomerId();
-        List<CreditQuota> memberQuotas = creditQuotaMapper.selectByCustomerId(memberId);
-
-        for (CreditQuota quota : memberQuotas) {
-          if ("ACTIVE".equals(quota.getQuotaStatus())) {
-            totalAmount = totalAmount.add(quota.getTotalQuota());
-            usedAmount = usedAmount.add(quota.getUsedQuota());
-            availableAmount = availableAmount.add(quota.getAvailableQuota());
-            frozenAmount = frozenAmount.add(quota.getFrozenQuota());
-          }
-        }
-      }
-
+      List<CreditQuota> ledger = creditQuotaMapper.selectAll();
+      var group = ledger.stream().filter(q -> ids.contains(q.getCustomerId())).toList();
       response.setCustomerId(groupId);
-      response.setTotalAmount(totalAmount);
-      response.setUsedAmount(usedAmount);
-      response.setAvailableAmount(availableAmount);
-      response.setFrozenAmount(frozenAmount);
+      setTotals(response, CanonicalTotalService.scope(ledger, LocalDate.now()).summarize(group).balance());
       response.setStatus("ACTIVE");
       response.setSuccess(true);
       response.setMessage("获取集团总额度信息成功");
@@ -1842,20 +1797,29 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     return response;
   }
 
+  private static void setTotals(QuotaResponseDTO response, QuotaBalanceCalculator.QuotaBalance balance) {
+    response.setTotalAmount(balance.limit());
+    response.setUsedAmount(balance.exposureOccupied());
+    response.setAvailableAmount(balance.available());
+    response.setFrozenAmount(balance.frozenOccupied());
+  }
+
   @Override
   public QuotaResponseDTO getGroupMemberQuotas(String groupId) {
     try {
       QuotaResponseDTO response = new QuotaResponseDTO();
       List<GroupRelationship> relationships = groupRelationshipMapper.selectByParentCustomerId(groupId);
       List<GroupMemberQuotaDTO> memberQuotas = new java.util.ArrayList<>();
-      BigDecimal groupTotal = BigDecimal.ZERO;
-      BigDecimal groupUsed = BigDecimal.ZERO;
-      BigDecimal groupAvailable = BigDecimal.ZERO;
-      BigDecimal groupFrozen = BigDecimal.ZERO;
+      List<CreditQuota> ledger = creditQuotaMapper.selectAll();
+      var scope = CanonicalTotalService.scope(ledger, LocalDate.now());
+      var byCustomer = ledger.stream().collect(java.util.stream.Collectors.groupingBy(CreditQuota::getCustomerId));
+      List<CreditQuota> memberRows = new ArrayList<>();
+      Set<String> seen = new java.util.HashSet<>();
 
       if (relationships != null) {
         for (GroupRelationship rel : relationships) {
           String memberId = rel.getChildCustomerId();
+          if (!"ACTIVE".equals(rel.getStatus()) || groupId.equals(memberId) || !seen.add(memberId)) continue;
           GroupMemberQuotaDTO dto = new GroupMemberQuotaDTO();
           dto.setCustomerId(memberId);
           CustomerInfo customer = customerInfoMapper.selectById(memberId);
@@ -1866,36 +1830,22 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
           dto.setControlRatio(rel.getControlRatio());
           dto.setRelationshipStatus(rel.getStatus());
 
-          List<CreditQuota> quotas = creditQuotaMapper.selectByCustomerId(memberId);
-          if (quotas != null) {
-            dto.setQuotas(quotas);
-            dto.setQuotaCount(quotas.size());
-            for (CreditQuota q : quotas) {
-              if ("ACTIVE".equals(q.getQuotaStatus())) {
-                BigDecimal t = q.getTotalQuota() != null ? q.getTotalQuota() : BigDecimal.ZERO;
-                BigDecimal u = q.getUsedQuota() != null ? q.getUsedQuota() : BigDecimal.ZERO;
-                BigDecimal a = q.getAvailableQuota() != null ? q.getAvailableQuota() : BigDecimal.ZERO;
-                BigDecimal f = q.getFrozenQuota() != null ? q.getFrozenQuota() : BigDecimal.ZERO;
-                dto.setTotalQuota(dto.getTotalQuota().add(t));
-                dto.setUsedQuota(dto.getUsedQuota().add(u));
-                dto.setAvailableQuota(dto.getAvailableQuota().add(a));
-                dto.setFrozenQuota(dto.getFrozenQuota().add(f));
-              }
-            }
-          }
-          groupTotal = groupTotal.add(dto.getTotalQuota());
-          groupUsed = groupUsed.add(dto.getUsedQuota());
-          groupAvailable = groupAvailable.add(dto.getAvailableQuota());
-          groupFrozen = groupFrozen.add(dto.getFrozenQuota());
+          List<CreditQuota> quotas = byCustomer.getOrDefault(memberId, List.of());
+          memberRows.addAll(quotas);
+          var contribution = scope.summarize(quotas);
+          var balance = contribution.balance();
+          dto.setQuotas(quotas.stream().map(scope::detail).toList());
+          dto.setQuotaCount(contribution.includedRowCount());
+          dto.setTotalQuota(balance.limit());
+          dto.setUsedQuota(balance.exposureOccupied());
+          dto.setAvailableQuota(balance.available());
+          dto.setFrozenQuota(balance.frozenOccupied());
           memberQuotas.add(dto);
         }
       }
 
       response.setCustomerId(groupId);
-      response.setTotalAmount(groupTotal);
-      response.setUsedAmount(groupUsed);
-      response.setAvailableAmount(groupAvailable);
-      response.setFrozenAmount(groupFrozen);
+      setTotals(response, scope.summarize(memberRows).balance());
       response.setSuccess(true);
       response.setMessage("获取集团成员额度成功");
       response.setData(memberQuotas);
@@ -2419,13 +2369,17 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
   }
 
   @Override
-  public com.bank.creditquota.dto.PageResult<CreditQuota> pageQuotas(int pageNum, int pageSize, String customerId,
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public QuotaPage pageQuotas(int pageNum, int pageSize, String customerId,
                                    String quotaType, String quotaStatus) {
     int page = Math.max(pageNum, 1);
     int size = Math.min(Math.max(pageSize, 1), 200);
+    List<CreditQuota> ledger = creditQuotaMapper.selectAll();
+    CanonicalTotalService.Scope scope = CanonicalTotalService.scope(ledger, LocalDate.now());
     long total = creditQuotaMapper.countPage(customerId, quotaType, quotaStatus);
-    List<CreditQuota> list = creditQuotaMapper.selectPage((page - 1) * size, size, customerId, quotaType, quotaStatus);
-    return new com.bank.creditquota.dto.PageResult<>(list, total, page, size);
+    List<CreditQuota> rows = creditQuotaMapper.selectPage((page - 1) * size, size, customerId, quotaType, quotaStatus);
+    return new QuotaPage(rows.stream().map(scope::detail).toList(), total, page, size,
+        scope.summarize(ledger).toSummaryMap(), scope.summarize(rows).toSummaryMap());
   }
 
   @Override
@@ -2457,31 +2411,23 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
       return null;
     }
     QuotaHierarchyDTO dto = new QuotaHierarchyDTO();
-    dto.setCurrentQuota(current);
+    LocalDate today = LocalDate.now();
+    dto.setCurrentQuota(QuotaBalanceCalculator.forDisplay(current, today));
     dto.setAllocationMode(isPreAllocatedQuota(current) ? "PRE_ALLOCATED" : "SHARED_CEILING");
 
     List<CreditQuota> ancestorsUp = collectAncestors(current);
     List<CreditQuota> ancestorsTopDown = new java.util.ArrayList<>(ancestorsUp);
     java.util.Collections.reverse(ancestorsTopDown);
-    dto.setAncestors(ancestorsTopDown);
+    dto.setAncestors(ancestorsTopDown.stream().map(q -> QuotaBalanceCalculator.forDisplay(q, today)).toList());
 
     CreditQuota root = ancestorsTopDown.isEmpty() ? current : ancestorsTopDown.get(0);
     dto.setTree(buildHierarchyTree(root, new java.util.HashSet<>()));
 
     List<CreditQuota> directChildren = creditQuotaMapper.selectByParentQuotaId(current.getQuotaId());
     if (directChildren != null) {
-      BigDecimal childSum = BigDecimal.ZERO;
-      int activeCount = 0;
-      for (CreditQuota child : directChildren) {
-        if (child.getTotalQuota() != null) {
-          childSum = childSum.add(child.getTotalQuota());
-        }
-        if ("ACTIVE".equals(child.getQuotaStatus())) {
-          activeCount++;
-        }
-      }
-      dto.setTotalChildQuota(childSum);
-      dto.setActiveChildCount(activeCount);
+      var children = CanonicalTotalService.compute(directChildren, today);
+      dto.setTotalChildQuota(children.balance().limit());
+      dto.setActiveChildCount(children.includedRowCount());
     }
     return dto;
   }
@@ -2514,10 +2460,11 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     node.setQuotaLevel(quota.getQuotaLevel());
     node.setParentQuotaId(quota.getParentQuotaId());
     node.setAllocationMode(isPreAllocatedQuota(quota) ? "PRE_ALLOCATED" : "SHARED_CEILING");
-    node.setTotalQuota(quota.getTotalQuota());
-    node.setUsedQuota(quota.getUsedQuota());
-    node.setAvailableQuota(quota.getAvailableQuota());
-    node.setFrozenQuota(quota.getFrozenQuota());
+    var balance = QuotaBalanceCalculator.calculate(quota);
+    node.setTotalQuota(balance.limit());
+    node.setUsedQuota(balance.exposureOccupied());
+    node.setAvailableQuota(balance.available());
+    node.setFrozenQuota(balance.frozenOccupied());
     node.setCurrency(quota.getCurrency());
     node.setQuotaStatus(quota.getQuotaStatus());
     node.setEffectiveDate(quota.getEffectiveDate());

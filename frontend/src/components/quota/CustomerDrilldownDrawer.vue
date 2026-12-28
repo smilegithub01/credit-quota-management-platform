@@ -86,6 +86,12 @@
           <el-table-column label="已用" width="105" align="right">
             <template #default="{ row }"><span class="num">¥{{ fmt(row.usedQuota) }}</span></template>
           </el-table-column>
+          <el-table-column label="汇总口径" width="146">
+            <template #default="{ row }">{{ contributionLabel(row) }}</template>
+          </el-table-column>
+          <el-table-column label="冻结占用" width="105" align="right">
+            <template #default="{ row }"><span class="num">¥{{ fmt(row.frozenQuota) }}</span></template>
+          </el-table-column>
           <el-table-column label="可用" width="105" align="right">
             <template #default="{ row }"><span class="num avail">¥{{ fmt(row.availableQuota) }}</span></template>
           </el-table-column>
@@ -122,6 +128,7 @@
 </template>
 
 <script setup>
+import { contributionLabel } from '@/utils/ledgerView'
 import { ref, computed, watch } from 'vue'
 import { getCustomerDrilldown } from '@/api/view'
 import { formatDateTime } from '@/utils/export'

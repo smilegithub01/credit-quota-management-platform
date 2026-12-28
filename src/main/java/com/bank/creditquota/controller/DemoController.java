@@ -52,7 +52,9 @@ public class DemoController {
     /** 演示数据现状与额度占用概览 */
     @GetMapping("/status")
     public ResponseEntity<Map<String, Object>> status() {
-        return ResponseEntity.ok(demoDataService.status());
+        Map<String, Object> status = new LinkedHashMap<>(demoDataService.status());
+        status.put("demoWriteEnabled", demoWriteEnabled);
+        return ResponseEntity.ok(status);
     }
 
     /** 一键造数：默认关闭（app.demo-write.enabled=false），开启后亦须 confirm=true 显式确认 */

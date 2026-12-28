@@ -21,7 +21,7 @@ export const formatCompactRmb = (val) => {
   return `¥${formatMoney(num)}`
 }
 
-export const statusLabel = (s) => ({ PASS: '通过', WARN: '需关注', BLOCK: '阻断' }[s] || s)
+export const statusLabel = (s) => ({ PASS: '通过', CONDITIONAL_PASS: '有条件通过', WARN: '需关注', BLOCK: '阻断' }[s] || s)
 
 export const levelLabel = (l) => (
   { GROUP: '集团总额度', CUSTOMER: '客户授信', PRODUCT: '子额度' }[l] || l || '额度'
@@ -78,6 +78,7 @@ export const exportPreflightCsv = ({ result, form, snapshotNo, activeExposureBas
   if (!result) return
   const rows = [
     ['快照号', snapshotNo || '未返回（待 PR-4 接入）', '敞口口径', activeExposureBasis, '结论', result.verdict],
+    ['结论说明', result.summary || '—'],
     ['客户', result.customerName || result.customerId, '产品', result.productName || result.productType, '金额', result.requestAmount || form.amount],
     [],
     ['规则项', '当前真实数据', '规则阈值/来源', '试算后结果', '结论', '说明'],

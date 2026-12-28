@@ -33,10 +33,26 @@ public final class QuotaBalanceCalculator {
     private static final BigDecimal ZERO_2 = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     private static final BigDecimal HUNDRED = new BigDecimal("100");
     private static final Set<String> UNAVAILABLE_STATUSES = Set.of(
-            "FROZEN", "EXPIRED", "DISABLED", "CANCELLED", "CLOSED"
+            "FROZEN", "EXPIRED", "INACTIVE", "DISABLED", "CANCELLED", "CLOSED", "STOPPED"
     );
 
     private QuotaBalanceCalculator() {
+    }
+
+    /** 独立的查询投影，避免修改 MyBatis 会话缓存中的原始行。 */
+    public static CreditQuota forDisplay(CreditQuota quota, LocalDate date) {
+        if (quota == null) return null;
+        CreditQuota row = new CreditQuota();
+        org.springframework.beans.BeanUtils.copyProperties(quota, row);
+        QuotaBalance b = calculate(quota, date);
+        row.setNominalOccupied(b.nominalOccupied());
+        row.setMitigantDeducted(b.mitigantDeducted());
+        row.setExposureOccupied(b.exposureOccupied());
+        row.setUsedQuota(b.exposureOccupied());
+        row.setFrozenQuota(b.frozenOccupied());
+        row.setAvailableQuota(b.available());
+        row.setAvailableExposure(b.available());
+        return row;
     }
 
     public static QuotaBalance calculate(CreditQuota quota) {

@@ -124,7 +124,7 @@
               <el-table-column label="客户 / 层级" min-width="150">
                 <template #default="{ row }">
                   <div class="ov-name">{{ row.customerName || row.customerId }}</div>
-                  <div class="ov-sub">{{ row.quotaLevel || 'QUOTA' }} · #{{ row.quotaId }}</div>
+                  <div class="ov-sub">{{ row.quotaLevel || 'QUOTA' }} · #{{ row.quotaId }} · {{ contributionLabel(row) }}</div>
                 </template>
               </el-table-column>
               <el-table-column label="敞口 / 缓释 / 可用（可用=限额−占用−冻结）" min-width="240">
@@ -264,6 +264,7 @@ import { getOperationLogList } from '@/api/system'
 import { formatDateTime } from '@/utils/export'
 import InsightBar from '@/components/ai/InsightBar.vue'
 import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
+import { contributionLabel } from '@/utils/ledgerView'
 import FilterBasisNote from '@/components/FilterBasisNote.vue'
 import { isLedgerScope } from '@/utils/navScope'
 
@@ -375,7 +376,7 @@ export default {
     const monitoringIndexCount = ref(0)
     const stats = ref([
       { value: '-', label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '统一账本 SUM(total_quota)', caliberDetail: '口径：限额 = 名义授信总额', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
+      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '有效顶层额度合计', caliberDetail: '口径：限额 = 名义授信总额', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
       { value: '-', label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '占用 = 名义 − 低风险缓释', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
       { value: '-', label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '可用 = max(0, 限额 − 占用 − 冻结占用)', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false }
     ])
@@ -496,25 +497,25 @@ export default {
       const [summaryRes, warnRes, quotaListRes] = await Promise.allSettled([
         getDashboardSummary(),
         getRiskWarningSummary(),
-        getQuotaList({ page: 1, size: 500 })
+        getQuotaList({ page: 1, size: 5 })
       ])
       const data = summaryRes.status === 'fulfilled' ? (summaryRes.value.data || {}) : {}
       summary.value = data
       warningSummary.value = (warnRes.status === 'fulfilled' && warnRes.value && warnRes.value.data) ? warnRes.value.data : null
-      const totalQ = Number(data.totalQuota || 0)
-      const usedQ = Number(data.usedQuota || 0)
+      const totalQ = data.totalQuota ?? null
+      const usedQ = data.usedQuota ?? null
       const hasAvailQ = data.availableQuota !== undefined && data.availableQuota !== null && data.availableQuota !== ''
       const availQ = hasAvailQ ? Number(data.availableQuota) : null
-      const ratioPct = totalQ > 0 ? ((usedQ / totalQ) * 100).toFixed(1) + '%' : '0.0%'
+      const ratioPct = data.usageRate == null ? '—' : Number(data.usageRate).toFixed(1) + '%'
       const verified = data.snapshotVerified === true
       const snapLabel = verified ? '快照已核验' : '实时快照'
 
-      const totalCaliberDetail = data.filterBasis ? '口径已与后端单源同步' : '过滤口径待后端同步'
+      const totalCaliberDetail = data.filterBasis ? `纳入 ${data.filterBasis.includedRowCount} / ${data.filterBasis.totalRowCount} 行` : '数据缺失'
       const totalHintTitle = '来源：GET /api/v1/dashboard/summary（严格以服务端返回总额为准，前端不二次加总）'
       if (quotaListRes.status === 'fulfilled') {
         const rows = (quotaListRes.value && quotaListRes.value.data && quotaListRes.value.data.list) || []
         if (rows.length > 0) {
-          overviewQuotas.value = rows.slice(0, 5)
+          overviewQuotas.value = rows
         }
       }
 
@@ -525,8 +526,8 @@ export default {
 
       stats.value = [
         { value: String(data.customerCount ?? 0), label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', hintTitle: '来源：GET /api/v1/dashboard/summary', delta: dCust.text, deltaCls: dCust.cls, deltaTitle: dCust.title, snapshotLabel: snapLabel, verified },
-        { value: formatMoney(totalQ), label: '授信总额', icon: 'Coin', cls: 'green', hint: '统一账本 SUM(total_quota)', hintTitle: totalHintTitle, caliberDetail: totalCaliberDetail, delta: dTotal.text, deltaCls: dTotal.cls, deltaTitle: dTotal.title, snapshotLabel: snapLabel, verified },
-        { value: formatMoney(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '使用率 ' + ratioPct + '（占用 = 名义 − 低风险缓释）', hintTitle: '来源：GET /api/v1/dashboard/summary；五词口径：占用 = 名义 − 低风险缓释', delta: dUsed.text, deltaCls: dUsed.cls, deltaTitle: dUsed.title, snapshotLabel: snapLabel, verified },
+        { value: totalQ == null ? '—' : formatMoney(totalQ), label: '授信总额', icon: 'Coin', cls: 'green', hint: '有效顶层额度合计', hintTitle: totalHintTitle, caliberDetail: totalCaliberDetail, delta: dTotal.text, deltaCls: dTotal.cls, deltaTitle: dTotal.title, snapshotLabel: snapLabel, verified },
+        { value: usedQ == null ? '—' : formatMoney(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '使用率 ' + ratioPct + '（占用 = 名义 − 低风险缓释）', hintTitle: '来源：GET /api/v1/dashboard/summary；五词口径：占用 = 名义 − 低风险缓释', delta: dUsed.text, deltaCls: dUsed.cls, deltaTitle: dUsed.title, snapshotLabel: snapLabel, verified },
         { value: availQ === null ? '—' : formatMoney(availQ), label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: availQ === null ? '后端暂未返回可用总额' : 'max(0, 限额 − 占用 − 冻结占用)', hintTitle: '来源：GET /api/v1/dashboard/summary availableQuota（缺失时诚实显示 —）；五词口径：可用 = max(0, 限额 − 占用 − 冻结占用)', delta: dAvail.text, deltaCls: dAvail.cls, deltaTitle: dAvail.title, snapshotLabel: snapLabel, verified }
       ]
     }
@@ -591,7 +592,7 @@ export default {
       themeObserver?.disconnect()
       quotaTrendChart?.dispose(); riskDistributionChart?.dispose(); customerTypeChart?.dispose()
     })
-    return { stats, summary, postloan, recentLogs, todoTab, overviewQuotas, warningCaliberNote, unifiedWarningCount, unifiedHoldTimeoutCount, activeWarningPreview, range, insightFilterHash, today, greeting, username, isAdmin, isLedgerScope, formatDateTime, formatLogLabel }
+    return { contributionLabel, stats, summary, postloan, recentLogs, todoTab, overviewQuotas, warningCaliberNote, unifiedWarningCount, unifiedHoldTimeoutCount, activeWarningPreview, range, insightFilterHash, today, greeting, username, isAdmin, isLedgerScope, formatDateTime, formatLogLabel }
   }
 }
 </script>

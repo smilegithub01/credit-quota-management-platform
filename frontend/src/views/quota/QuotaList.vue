@@ -76,14 +76,22 @@
 
     <div class="table-area">
       <div class="table-caliber-bar">
-        <FilterBasisNote :basis="serverFilterBasis" />
-        <span class="table-caliber-hint">注：底部「本页合计」仅为当前分页可见行小计，全量总额请以工作台服务端汇总为准</span>
+        <span class="table-caliber-hint tabular">
+          全账本限额 ¥{{ formatCurrency(summary?.totalQuota) }} · 已用 ¥{{ formatCurrency(summary?.usedQuota) }}
+          · 冻结占用 ¥{{ formatCurrency(summary?.frozenQuota) }} · 可用 ¥{{ formatCurrency(summary?.availableQuota) }}
+        </span>
+        <FilterBasisNote prefix="全账本" :basis="summary?.filterBasis" />
+        <FilterBasisNote prefix="本页合计" :basis="pageSummary?.filterBasis" />
+        <span class="table-caliber-hint">单笔金额保留原值。仅标记「计入」的行贡献本页合计。</span>
       </div>
       <el-table :data="quotaList" v-loading="loading" stripe show-summary :summary-method="getSummary" empty-text="暂无数据" style="width: 100%">
         <el-table-column prop="quotaId" label="额度ID" width="76"><template #default="{ row }"><span class="mono-num">{{ row.quotaId }}</span></template></el-table-column>
         <el-table-column prop="customerId" :label="$t('message.quota.customer')" min-width="126" show-overflow-tooltip><template #default="{ row }"><span class="mono-num">{{ row.customerId }}</span></template></el-table-column>
         <el-table-column prop="quotaType" :label="$t('message.quota.quotaType')" min-width="112" show-overflow-tooltip>
           <template #default="{ row }">{{ getQuotaTypeLabel(row.quotaType) }}</template>
+        </el-table-column>
+        <el-table-column label="汇总口径" width="146">
+          <template #default="{ row }">{{ contributionLabel(row) }}</template>
         </el-table-column>
         <el-table-column label="循环属性" width="84" align="center">
           <template #default="{ row }">
@@ -106,7 +114,7 @@
           <template #header>
             <span title="可用 = max(0, 限额 − 占用 − 冻结占用)">{{ $t('message.quota.availableQuota') }}</span>
           </template>
-          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(getRowAvailable(row)) }}</span></template>
+          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.availableQuota) }}</span></template>
         </el-table-column>
         <el-table-column label="额度构成" min-width="208">
           <template #default="{ row }">
@@ -245,7 +253,7 @@
 </template>
 
 <script>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getQuotaList,
@@ -263,6 +271,7 @@ import QuotaHierarchyTree from '@/components/quota/QuotaHierarchyTree.vue'
 import QuotaDetailDrawer from '@/components/quota/QuotaDetailDrawer.vue'
 import QuotaFormDialog from '@/components/quota/QuotaFormDialog.vue'
 import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
+import { amountText, contributionLabel, pageFooter } from '@/utils/ledgerView'
 import FilterBasisNote from '@/components/FilterBasisNote.vue'
 import { canMutateQuota } from '@/utils/roleView'
 import { emptyQuotaForm, OPERATION_META, FX_DIMENSION_LABELS, LOCK_BUCKET_META } from '@/views/quota/quotaMeta'
@@ -279,7 +288,8 @@ export default {
     })
 
     const quotaList = ref([])
-    const serverFilterBasis = ref(null)
+    const summary = ref(null)
+    const pageSummary = ref(null)
     const loading = ref(false)
     const saving = ref(false)
     const recalculatingFx = ref(false)
@@ -351,30 +361,7 @@ export default {
     const operationType = ref('')
     const operationRow = ref(null)
 
-    const showDemoData = ref(true)
-
-    const isDemoOrSimPrefix = (value) => {
-      if (!value) return false
-      const upper = String(value).trim().toUpperCase()
-      return upper.startsWith('DEMO_') || upper.startsWith('SIM_')
-    }
-
-    const isDemoOrSimRecord = (row) => {
-      if (!row) return false
-      if (String(row.dataRealm || '').trim().toUpperCase() === 'SIM') return true
-      return [
-        row.quotaType,
-        row.quotaSubtype,
-        row.nodeCode,
-        row.productCode,
-        row.approvalNo,
-        row.customerId,
-        row.customerName
-      ].some(isDemoOrSimPrefix)
-    }
-
     let listReqSeq = 0
-    const BACKEND_MAX_PAGE_SIZE = 200
 
     const getQuotaListData = async () => {
       const reqSeq = ++listReqSeq
@@ -385,47 +372,22 @@ export default {
         if (searchForm.quotaType) baseFilter.quotaType = searchForm.quotaType
         if (searchForm.quotaStatus) baseFilter.quotaStatus = searchForm.quotaStatus
 
-        if (showDemoData.value) {
-          const response = await getQuotaList({
-            page: pagination.currentPage,
-            size: pagination.pageSize,
-            ...baseFilter
-          })
-          if (reqSeq !== listReqSeq) return
-          const rawList = (response.data && response.data.list) || []
-          quotaList.value = rawList
-          serverFilterBasis.value = (response.data && response.data.filterBasis) || null
-          pagination.total = (response.data && response.data.total) || rawList.length
-        } else {
-          // 后端 pageQuotas 单页上限为 200，这里按页拉全再过滤 SIM/DEMO_，避免截断丢行
-          const allRows = []
-          let page = 1
-          let totalFromServer = 0
-          do {
-            const response = await getQuotaList({
-              page,
-              size: BACKEND_MAX_PAGE_SIZE,
-              ...baseFilter
-            })
-            if (reqSeq !== listReqSeq) return
-            const batch = (response.data && response.data.list) || []
-            totalFromServer = Number((response.data && response.data.total) || batch.length)
-            allRows.push(...batch)
-            if (batch.length < BACKEND_MAX_PAGE_SIZE) break
-            page += 1
-          } while (allRows.length < totalFromServer && page <= 20)
-
-          const filtered = allRows.filter(row => !isDemoOrSimRecord(row))
-          pagination.total = filtered.length
-          const maxPage = Math.max(1, Math.ceil(filtered.length / pagination.pageSize))
-          if (pagination.currentPage > maxPage) {
-            pagination.currentPage = maxPage
-          }
-          const start = (pagination.currentPage - 1) * pagination.pageSize
-          quotaList.value = filtered.slice(start, start + pagination.pageSize)
-        }
+        const { data } = await getQuotaList({
+          page: pagination.currentPage,
+          size: pagination.pageSize,
+          ...baseFilter
+        })
+        if (reqSeq !== listReqSeq) return
+        quotaList.value = data?.list || []
+        summary.value = data?.summary || null
+        pageSummary.value = data?.pageSummary || null
+        pagination.total = data?.total ?? quotaList.value.length
       } catch (error) {
-        // 错误提示由 request 拦截器统一处理
+        if (reqSeq !== listReqSeq) return
+        quotaList.value = []
+        summary.value = null
+        pageSummary.value = null
+        pagination.total = 0
       } finally {
         if (reqSeq === listReqSeq) {
           loading.value = false
@@ -480,16 +442,17 @@ export default {
           })
         }
         if (formMode.value === 'create') {
-          payload.availableQuota = payload.totalQuota
           payload.usedQuota = 0
           payload.frozenQuota = 0
           await createQuota(payload)
           ElMessage.success('创建成功')
         } else {
-          const used = Number(payload.usedQuota || 0)
-          const frozen = Number(payload.frozenQuota || 0)
-          payload.availableQuota = Number(payload.totalQuota || 0) - used - frozen
-          await updateQuota(payload.quotaId, payload)
+          // 只提交表单可编辑的字段，防止把查询投影回写为账本余额。
+          const fields = [
+            'quotaLevel', 'quotaStatus', 'totalQuota', 'currency', 'effectiveDate', 'expireDate',
+            'parentQuotaId', 'quotaManager', 'guaranteeInfo', 'riskControlMeasures', 'version'
+          ]
+          await updateQuota(payload.quotaId, Object.fromEntries(fields.map(key => [key, payload[key]])))
           ElMessage.success('更新成功')
         }
         formVisible.value = false
@@ -552,6 +515,7 @@ export default {
           { label: '额度ID', prop: 'quotaId' },
           { label: '客户编号', prop: 'customerId' },
           { label: '额度类型', formatter: row => getQuotaTypeLabel(row.quotaType) },
+          { label: '汇总口径', formatter: contributionLabel },
           { label: '总额度', formatter: row => formatCurrency(row.totalQuota) },
           { label: '已用额度', formatter: row => formatCurrency(row.usedQuota) },
           { label: '冻结额度', formatter: row => formatCurrency(row.frozenQuota) },
@@ -652,22 +616,7 @@ export default {
       return meta ? meta.type : 'info'
     }
 
-    const getRowAvailable = (row) => {
-      if (!row) return 0
-      const raw = row.availableExposure ?? row.availableQuota
-      if (raw !== null && raw !== undefined && raw !== '' && Number.isFinite(Number(raw))) {
-        return Number(raw)
-      }
-      const limit = Number(row.nominalLimit ?? row.exposureLimitAmt ?? row.totalQuota ?? 0)
-      const occupied = Number(row.exposureUsed ?? row.exposureOccupied ?? row.usedQuota ?? 0)
-      const frozen = Number(row.frozenQuota ?? 0)
-      return Math.max(0, limit - occupied - frozen)
-    }
-
-    const formatCurrency = (value) => {
-      const num = Number(value || 0)
-      return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    }
+    const formatCurrency = amountText
 
     const formatRevolving = (row) => {
       if (!row) return '—'
@@ -677,40 +626,7 @@ export default {
       return '—'
     }
 
-    const getSummary = ({ columns, data }) => {
-      const sums = []
-      const sumKeys = new Set(['totalQuota', 'usedQuota', 'frozenQuota', 'availableQuota'])
-      columns.forEach((column, index) => {
-        if (index === 0) {
-          sums[index] = '本页合计'
-          return
-        }
-        const prop = column.property
-        if (sumKeys.has(prop)) {
-          const valid = (data || [])
-            .map(row => (prop === 'availableQuota' ? getRowAvailable(row) : row[prop]))
-            .filter(v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)))
-          if (!valid.length) {
-            sums[index] = '—'
-          } else {
-            const total = valid.reduce((acc, v) => acc + Number(v), 0)
-            sums[index] = `¥${formatCurrency(total)}`
-          }
-          return
-        }
-        if (column.label === '额度构成') {
-          const validExp = (data || [])
-            .map(row => row.exposureOccupied ?? row.exposureUsed)
-            .filter(v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)))
-          sums[index] = validExp.length
-            ? `敞口合计 ¥${formatCurrency(validExp.reduce((acc, v) => acc + Number(v), 0))}`
-            : '敞口合计 —'
-          return
-        }
-        sums[index] = ''
-      })
-      return sums
-    }
+    const getSummary = ({ columns }) => pageFooter(columns, pageSummary.value)
 
     onMounted(() => {
       loadProductOptions()
@@ -718,11 +634,12 @@ export default {
     })
 
     return {
-      showDemoData,
       searchForm,
       canMutateQuota,
       quotaList,
-      serverFilterBasis,
+      summary,
+      pageSummary,
+      contributionLabel,
       loading,
       saving,
       recalculatingFx,
@@ -763,7 +680,6 @@ export default {
       getLockBucketTagType,
       formatRevolving,
       getSummary,
-      getRowAvailable,
       formatCurrency,
       formatDateTime
     }

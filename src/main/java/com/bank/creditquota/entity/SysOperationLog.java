@@ -11,6 +11,8 @@ public class SysOperationLog {
     private String method;
     private String path;
     private String ip;
+    private String source;
+    private String changeSummary;
     private Integer statusCode;
     private Long durationMs;
     private LocalDateTime createdTime;

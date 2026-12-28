@@ -304,6 +304,11 @@
               :pending-approvals="pendingApprovals"
               :unhandled-warnings="unhandledWarnings"
             />
+            <DemoOnlyBadge
+              v-if="$route.meta.demoWrite"
+              mode="banner"
+              text="本页写操作会修改当前系统数据，仅可使用演示数据。"
+            />
             <router-view />
           </el-main>
         </el-container>

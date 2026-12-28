@@ -41,13 +41,13 @@ public class PreflightLayerResultDTO {
     /** 本次拟占用敞口金额 */
     private BigDecimal requestedExposure;
 
-    /** 拟占用后剩余可用（可为负，直观反映缺口） */
+    /** 按当前动作试算后剩余可用（可为负，直观反映缺口） */
     private BigDecimal projectedRemaining;
 
     /** 缺口金额 = max(0, 拟占用 - 可用) */
     private BigDecimal shortfall;
 
-    /** 本层结论：PASS / BLOCK / WARN */
+    /** 本层结论：PASS / CONDITIONAL_PASS / BLOCK / WARN / NOT_APPLICABLE / MODEL_GAP */
     private String status;
 
     /** 循环属性：REVOLVING / NON_REVOLVING；数据缺失严格为 null */

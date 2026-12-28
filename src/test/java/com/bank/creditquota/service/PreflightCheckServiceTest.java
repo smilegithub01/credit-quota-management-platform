@@ -5,6 +5,7 @@ import com.bank.creditquota.dto.PreflightCheckResponseDTO;
 import com.bank.creditquota.dto.ProductQuotaConfigDTO;
 import com.bank.creditquota.entity.CreditQuota;
 import com.bank.creditquota.entity.CustomerInfo;
+import com.bank.creditquota.entity.QuotaUsageDetail;
 import com.bank.creditquota.mapper.CreditQuotaMapper;
 import com.bank.creditquota.mapper.CustomerInfoMapper;
 import com.bank.creditquota.mapper.QuotaUsageDetailMapper;
@@ -163,6 +164,15 @@ class PreflightCheckServiceTest {
     }
 
     @Test
+    void frozenAmountIsNotOfferedAsTransferableHeadroom() {
+        siblingQuota.setFrozenQuota(new BigDecimal("2800000.00"));
+        PreflightCheckResponseDTO resp = preflightCheckService.check(baseRequest("OCCUPY", "3500000"));
+        assertEquals("BLOCK", resp.getVerdict());
+        assertFalse(resp.getSuggestions().stream().anyMatch(s -> "GROUP_TRANSFER".equals(s.getType())
+                && Long.valueOf(11L).equals(s.getRelatedQuotaId())));
+    }
+
+    @Test
     void testBlockInsufficientBalanceWithFillAndDonorSuggestions() {
         PreflightCheckResponseDTO resp = preflightCheckService.check(baseRequest("OCCUPY", "3500000"));
 
@@ -209,7 +219,46 @@ class PreflightCheckServiceTest {
         assertEquals(new BigDecimal("500000.00"), resp.getMaxPassingAmount());
         assertTrue(resp.getRules().stream().anyMatch(r -> "ANCESTOR_CAP_1".equals(r.getRuleCode()) && "BLOCK".equals(r.getStatus())));
         assertEquals("BLOCK", resp.getHierarchyTrace().get(0).getStatus());
+        assertEquals("GROUP", resp.getBlockedLayer());
+        assertEquals(new BigDecimal("500000.00"), resp.getBlockedShortfall());
         assertTrue(resp.getSuggestions().stream().anyMatch(s -> "GROUP_TRANSFER".equals(s.getType())));
+    }
+
+    @Test
+    void layerResultsRespectReleaseAndAdjustmentInsteadOfDeductingAnOccupancy() {
+        customerQuota.setUsedQuota(new BigDecimal("4000000"));
+        for (String action : List.of("RELEASE", "ADJUST")) {
+            boolean release = "RELEASE".equals(action);
+            var response = preflightCheckService.check(baseRequest(action, release ? "2000000" : "6000000"));
+            assertEquals("PASS", response.getVerdict());
+            assertNull(response.getBlockedLayer());
+            var single = response.getLayerResults().get(2);
+            assertNull(single.getRequestedExposure());
+            assertEquals(new BigDecimal(release ? "3000000.00" : "2000000.00"), single.getProjectedRemaining());
+            assertEquals(new BigDecimal("8000000.00"), response.getLayerResults().get(3).getProjectedRemaining());
+        }
+    }
+
+    @Test
+    void layerResultsRespectExpectedReleaseAndPreallocatedParent() {
+        groupQuota.setUsedQuota(groupQuota.getTotalQuota());
+        var distribution = new QuotaUsageDetail();
+        distribution.setBusinessType("GROUP_QUOTA_DISTRIBUTE");
+        when(quotaUsageDetailMapper.selectByQuotaId(10L)).thenReturn(List.of(distribution));
+        var request = baseRequest("OCCUPY", "3500000");
+        request.setExposureBasisMode("WITH_EXPECTED");
+        request.setExpectedReleaseAmount(new BigDecimal("600000"));
+        var result = preflightCheckService.check(request);
+        assertEquals("CONDITIONAL_PASS", result.getVerdict());
+        assertNull(result.getBlockedLayer());
+        var single = result.getLayerResults().get(2);
+        assertEquals("CONDITIONAL_PASS", single.getStatus());
+        assertEquals(new BigDecimal("100000.00"), single.getProjectedRemaining());
+        assertEquals(result.getHierarchyTrace().get(1).getProjectedAvailableQuota(), single.getProjectedRemaining());
+        var group = result.getLayerResults().get(3);
+        assertEquals("PASS", group.getStatus());
+        assertNull(group.getRequestedExposure());
+        assertEquals(new BigDecimal("0.00"), group.getProjectedRemaining());
     }
 
     @Test

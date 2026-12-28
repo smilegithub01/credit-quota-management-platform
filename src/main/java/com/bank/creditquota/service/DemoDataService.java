@@ -157,10 +157,15 @@ public class DemoDataService {
 
         Map<String, String> customerNames = customerNameMap();
         List<Map<String, Object>> quotas = new ArrayList<>();
-        for (CreditQuota quota : creditQuotaMapper.selectAll()) {
+        List<CreditQuota> ledger = creditQuotaMapper.selectAll();
+        var scope = CanonicalTotalService.scope(ledger, java.time.LocalDate.now());
+        for (CreditQuota quota : ledger) {
             Map<String, Object> item = new LinkedHashMap<>();
-            BigDecimal total = quota.getTotalQuota() == null ? BigDecimal.ZERO : quota.getTotalQuota();
-            BigDecimal used = quota.getUsedQuota() == null ? BigDecimal.ZERO : quota.getUsedQuota();
+            var balance = QuotaBalanceCalculator.calculate(quota, scope.date());
+            BigDecimal total = balance.limit();
+            BigDecimal used = balance.exposureOccupied();
+            item.put("exclusionReason", scope.exclusionReason(quota));
+            item.put("includedInTotal", scope.exclusionReason(quota) == null);
             item.put("quotaId", quota.getQuotaId());
             item.put("customerId", quota.getCustomerId());
             item.put("customerName", customerNames.getOrDefault(quota.getCustomerId(), quota.getCustomerId()));
@@ -170,8 +175,8 @@ public class DemoDataService {
             item.put("quotaStatus", quota.getQuotaStatus());
             item.put("totalQuota", total);
             item.put("usedQuota", used);
-            item.put("availableQuota", quota.getAvailableQuota());
-            item.put("frozenQuota", quota.getFrozenQuota());
+            item.put("availableQuota", balance.available());
+            item.put("frozenQuota", balance.frozenOccupied());
             boolean overLimit = ReportMetrics.isOverLimit(used, total);
             item.put("usageRate", ReportMetrics.usageRate(used, total));
             item.put("overLimit", overLimit);

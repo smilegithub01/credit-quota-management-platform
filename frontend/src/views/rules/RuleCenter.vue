@@ -13,13 +13,13 @@
             实时策略库 · {{ controlRules.length }} 条
           </el-tag>
           <el-tag
-            v-else-if="ruleSource === 'offline'"
+            v-else-if="ruleSource === 'offline' || ruleSource === 'empty'"
             size="small"
             type="warning"
             effect="dark"
             class="offline-badge"
           >
-            规则服务离线
+            {{ ruleSource === 'empty' ? '暂无策略' : '规则服务不可用' }}
           </el-tag>
           <el-tag
             v-else
@@ -43,15 +43,14 @@
       </div>
     </div>
 
-    <div v-if="ruleSource === 'offline'" class="offline-banner" role="status">
-      <strong>规则服务离线 / 暂无实时数据</strong>
-      <span>融合策略接口（/api/v1/fusion/rules）暂不可用或未返回规则记录，已诚实留空（不展示硬编码假规则）。</span>
+    <div v-if="ruleSource === 'offline' || ruleSource === 'empty'" class="offline-banner" role="status">
+      <strong>{{ ruleSource === 'empty' ? '策略库未返回记录' : '策略请求失败' }}</strong>
       <el-button size="small" type="warning" plain @click="loadRules">重试</el-button>
     </div>
 
     <div class="panel">
       <el-tabs v-model="activeTab">
-        <el-tab-pane :label="`强弱控分级矩阵 (${controlRules.length})`" name="matrix">
+        <el-tab-pane :label="`强弱控分级矩阵 (${ruleSource === 'live' ? controlRules.length : '—'})`" name="matrix">
           <div class="level-strip">
             <div class="level-chip level-chip--block">
               <strong>刚性拦截 (HARD_BLOCK)</strong>
@@ -145,10 +144,10 @@
             <el-table-column label="产品名称" prop="productName" min-width="180" />
             <el-table-column label="默认币种" prop="currency" width="90" />
             <el-table-column label="是否循环" width="90">
-              <template #default="{ row }">{{ row.revolving ? '循环' : '非循环' }}</template>
+              <template #default="{ row }">{{ row.revolving == null ? '—' : row.revolving ? '循环' : '非循环' }}</template>
             </el-table-column>
             <el-table-column label="分配模式" width="120">
-              <template #default="{ row }">{{ row.allocationMode === 'PRE_ALLOCATED' ? '独享(预分配)' : '共享上限' }}</template>
+              <template #default="{ row }">{{ row.allocationMode === 'PRE_ALLOCATED' ? '独享(预分配)' : ['SHARED', 'SHARED_CEILING'].includes(row.allocationMode) ? '共享上限' : '—' }}</template>
             </el-table-column>
             <el-table-column label="状态" width="90">
               <template #default="{ row }">
@@ -171,17 +170,6 @@ import { getActiveProductQuotas } from '@/api/productQuota'
 import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
 import { getFusionRules } from '@/api/fusion'
 
-// 离线兜底口径：仅在 /api/v1/fusion/rules 请求失败或返回空数组时启用，页面同步显式标注「离线口径」
-const CONTROL_RULES = [
-  { code: 'CP_GATE_BLOCK', name: '用信前门控', category: 'LIMIT_CHECK', controlLevel: 'HARD_BLOCK', thresholdValue: null, thresholdUnit: null, shareMode: null, requiresReview: true, enabled: true, desc: '批复生效前提条件（CP）未落实前禁止正式占用', path: '/preflight' },
-  { code: 'EXPIRY_STOP_NEW', name: '到期控制', category: 'LIFECYCLE', controlLevel: 'HARD_BLOCK', thresholdValue: null, thresholdUnit: null, shareMode: null, requiresReview: true, enabled: true, desc: '批复到期后自动停止新增预占与提款，允许还款释放', path: '/lifecycle' },
-  { code: 'LIMIT_EXPOSURE', name: '敞口余额', category: 'LIMIT_CHECK', controlLevel: 'HARD_BLOCK', thresholdValue: null, thresholdUnit: null, shareMode: null, requiresReview: true, enabled: true, desc: '校验 敞口 = 名义 − 低风险缓释 后的可用敞口余额', path: '/preflight' },
-  { code: 'TEMP_EXPIRED_LOCK', name: '临时额度', category: 'LIFECYCLE', controlLevel: 'HARD_BLOCK', thresholdValue: null, thresholdUnit: null, shareMode: null, requiresReview: true, enabled: true, desc: '临时额度到期后存量超基础额不动存量，仅挂锁停新增', path: '/lifecycle' },
-  { code: 'RESERVE_TIMEOUT', name: '预占超时', category: 'ALERT_THRESHOLD', controlLevel: 'SOFT_WARN', thresholdValue: 30, thresholdUnit: 'MINUTES', shareMode: null, requiresReview: false, enabled: true, desc: '核心预占超过阈值未收到回执时提示核实，不盲目释放', path: '/alerts' },
-  { code: 'USAGE_RATIO_WARN', name: '使用率监测', category: 'ALERT_THRESHOLD', controlLevel: 'SOFT_WARN', thresholdValue: null, thresholdUnit: null, shareMode: null, requiresReview: false, enabled: true, desc: '授信使用率达到预警阈值时分别触发关注与重点预警', path: '/alerts' },
-  { code: 'OPS_WHITELIST', name: '白名单豁免', category: 'LIMIT_CHECK', controlLevel: 'WHITELIST', thresholdValue: null, thresholdUnit: null, shareMode: null, requiresReview: true, enabled: false, desc: '特殊情形白名单/调账/解冻须经 Maker-Checker 双人运维复核', path: '/approval' }
-]
-
 const CATEGORY_LABELS = {
   LIMIT_CHECK: '限额校验',
   ALERT_THRESHOLD: '预警阈值',
@@ -203,12 +191,12 @@ const normalizeControlLevel = (raw) => {
   if (val === 'HARD_BLOCK' || val === 'BLOCK') return 'HARD_BLOCK'
   if (val === 'SOFT_WARN' || val === 'WARN') return 'SOFT_WARN'
   if (val === 'WHITELIST' || val === 'ALLOW') return 'WHITELIST'
-  return 'HARD_BLOCK'
+  return null
 }
 
 const mapPolicyRow = (item) => {
   const level = normalizeControlLevel(item.controlLevel)
-  const category = String(item.category || 'LIMIT_CHECK').toUpperCase()
+  const category = String(item.category || '').toUpperCase()
   const fallbackPath = level === 'WHITELIST' ? '/approval' : (ROUTE_BY_CATEGORY[category] || '/preflight')
   return {
     code: item.ruleCode || '—',
@@ -235,15 +223,17 @@ export default {
     const rulesLoading = ref(true)
     const productRules = ref([])
     const controlRules = ref([])
-    const ruleSource = ref('loading') // 'loading' | 'live' | 'offline'
+    const ruleSource = ref('loading')
     const isAdmin = computed(() => store.getters.isAdmin)
 
     const levelTag = (level) => {
       const normalized = normalizeControlLevel(level)
+      if (!normalized) return 'info'
       return normalized === 'HARD_BLOCK' ? 'danger' : normalized === 'SOFT_WARN' ? 'warning' : 'success'
     }
     const modeLabel = (level) => {
       const normalized = normalizeControlLevel(level)
+      if (!normalized) return '—'
       return normalized === 'HARD_BLOCK' ? '刚性拦截' : normalized === 'SOFT_WARN' ? '柔性提示' : '白名单'
     }
     const categoryLabel = (category) => CATEGORY_LABELS[String(category || '').toUpperCase()] || category || '—'
@@ -260,6 +250,8 @@ export default {
 
     const loadRules = async () => {
       rulesLoading.value = true
+      ruleSource.value = 'loading'
+      controlRules.value = []
       try {
         const res = await getFusionRules()
         const data = res?.data
@@ -269,7 +261,7 @@ export default {
           ruleSource.value = 'live'
         } else {
           controlRules.value = []
-          ruleSource.value = 'offline'
+          ruleSource.value = 'empty'
         }
       } catch (e) {
         controlRules.value = []

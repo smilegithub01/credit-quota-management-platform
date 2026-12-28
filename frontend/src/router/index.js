@@ -23,16 +23,19 @@ const routes = [
   },
   {
     path: '/customer',
+    meta: { demoWrite: true },
     name: 'customer',
     component: () => import('../views/customer/CustomerList.vue')
   },
   {
     path: '/quota',
+    meta: { demoWrite: true },
     name: 'quota',
     component: () => import('../views/quota/QuotaList.vue')
   },
   {
     path: '/quota/product-config',
+    meta: { demoWrite: true },
     name: 'productQuotaConfig',
     component: () => import('../views/quota/ProductQuotaConfig.vue')
   },
@@ -53,11 +56,13 @@ const routes = [
   },
   {
     path: '/risk/monitor',
+    meta: { demoWrite: true },
     name: 'riskMonitor',
     component: () => import('../views/risk/RiskMonitor.vue')
   },
   {
     path: '/risk/warning',
+    meta: { demoWrite: true },
     name: 'riskWarning',
     component: () => import('../views/risk/RiskWarning.vue')
   },
@@ -68,51 +73,56 @@ const routes = [
   },
   {
     path: '/postloan/collateral',
+    meta: { demoWrite: true },
     name: 'postloanCollateral',
     component: () => import('../views/postloan/CollateralList.vue')
   },
   {
     path: '/postloan/inspection',
+    meta: { demoWrite: true },
     name: 'postloanInspection',
     component: () => import('../views/postloan/PostLoanInspection.vue')
   },
   {
     path: '/postloan/classification',
+    meta: { demoWrite: true },
     name: 'postloanClassification',
     component: () => import('../views/postloan/LoanClassification.vue')
   },
   {
     path: '/postloan/overdue',
+    meta: { demoWrite: true },
     name: 'postloanOverdue',
     component: () => import('../views/postloan/OverdueCollection.vue')
   },
   {
     path: '/postloan/review',
+    meta: { demoWrite: true },
     name: 'postloanReview',
     component: () => import('../views/postloan/QuotaAnnualReview.vue')
   },
   {
     path: '/system/user',
     name: 'systemUser',
-    meta: { roles: [ADMIN] },
+    meta: { roles: [ADMIN], demoWrite: true },
     component: () => import('../views/system/UserManagement.vue')
   },
   {
     path: '/system/role',
     name: 'systemRole',
-    meta: { roles: [ADMIN] },
+    meta: { roles: [ADMIN], demoWrite: true },
     component: () => import('../views/system/RoleManagement.vue')
   },
   {
     path: '/system/config',
     name: 'systemConfig',
-    meta: { roles: [ADMIN] },
+    meta: { roles: [ADMIN], demoWrite: true },
     component: () => import('../views/system/SystemConfig.vue')
   },
   {
     path: '/system/logs',
     name: 'systemLogs',
-    meta: { roles: [ADMIN] },
+    meta: { roles: [ADMIN], demoWrite: true },
     component: () => import('../views/system/OperationLogs.vue')
   },
   {
@@ -122,6 +132,7 @@ const routes = [
   },
   {
     path: '/recon',
+    meta: { demoWrite: true },
     name: 'reconCenter',
     component: () => import('../views/recon/ReconCenter.vue')
   },

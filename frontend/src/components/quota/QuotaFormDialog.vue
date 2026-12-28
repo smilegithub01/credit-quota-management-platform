@@ -107,6 +107,7 @@
     </el-form>
     <template #footer>
       <el-button @click="$emit('update:visible', false)">{{ $t('message.common.cancel') }}</el-button>
+      <DemoOnlyBadge title="确认将修改演示账本数据" />
       <el-button type="primary" :loading="saving" @click="$emit('save')">{{ $t('message.common.save') }}</el-button>
     </template>
   </el-dialog>

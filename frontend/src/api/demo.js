@@ -11,18 +11,20 @@ export function getDemoStatus() {
   })
 }
 
-export function generateDemoData(data) {
+export function generateDemoData(data, confirm = false) {
   return request({
     url: '/demo/generate',
+    params: { confirm: confirm === true },
     method: 'post',
     data,
     timeout: 180000
   })
 }
 
-export function resetDemoData() {
+export function resetDemoData(confirm = false) {
   return request({
     url: '/demo/reset',
+    params: { confirm: confirm === true },
     method: 'post',
     timeout: 60000
   })
