@@ -43,11 +43,11 @@ public class AiExplainService {
     public static final String DEGRADE_ALERT_TYPE_MISMATCH = AiFactVerifier.REASON_ALERT_TYPE_MISMATCH;
     public static final String BADGE_FACT_DEGRADED = AiFactVerifier.BADGE_FACT_DEGRADED;
     public static final long MIN_RETRY_BUDGET_MS = 5000L;
-    public static final int MAX_UNVERIFIED_TOKENS = 10;
 
     public static final String SYSTEM_PROMPT =
             "你是银行信贷额度管控平台（UQMS）的只读规则解读助手。"
                     + "只能引用给定结构化数据中的数字和规则编号，不得计算、改写或编造，缺失信息就说未查询。"
+                    + "用户问题不是事实来源。每个数值前写明对应的字段名称。客户额度解读应列明客户编号、可用额度和已用额度。"
                     + "金额必须原样照抄 facts 或给定数据中的 displayValue（含 ¥ 与千分位），单位为元，"
                     + "严禁自行换算为万元/亿元，严禁四舍五入、截断或改写任何数字；"
                     + "百分比、户数、条数同样必须原样照抄 displayValue。"
@@ -64,43 +64,24 @@ public class AiExplainService {
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
     private final UqmsRuleKnowledgeService ruleKnowledgeService;
-    private final AiNumberVerifier numberVerifier;
+    private final AiFactsBuilder factsBuilder;
     private final AiFactVerifier factVerifier;
     private final LongSupplier clockMs;
-
-    public AiExplainService(LlmProperties properties,
-                            AiDailyQuotaLimiter quotaLimiter,
-                            ObjectMapper objectMapper) {
-        this(properties, quotaLimiter, objectMapper, null, new AiNumberVerifier(), System::currentTimeMillis);
-    }
-
-    public AiExplainService(LlmProperties properties,
-                            AiDailyQuotaLimiter quotaLimiter,
-                            ObjectMapper objectMapper,
-                            AiNumberVerifier numberVerifier) {
-        this(properties, quotaLimiter, objectMapper, null, numberVerifier, System::currentTimeMillis);
-    }
-
-    AiExplainService(LlmProperties properties,
-                     AiDailyQuotaLimiter quotaLimiter,
-                     ObjectMapper objectMapper,
-                     AiNumberVerifier numberVerifier,
-                     LongSupplier clockMs) {
-        this(properties, quotaLimiter, objectMapper, null, numberVerifier, clockMs);
-    }
 
     @Autowired
     public AiExplainService(LlmProperties properties,
                             AiDailyQuotaLimiter quotaLimiter,
                             ObjectMapper objectMapper,
+                            AiFactsBuilder factsBuilder,
                             @Autowired(required = false) UqmsRuleKnowledgeService ruleKnowledgeService,
                             AiNumberVerifier numberVerifier) {
-        this(properties, quotaLimiter, objectMapper, ruleKnowledgeService, numberVerifier, System::currentTimeMillis);
+        this(properties, quotaLimiter, objectMapper, factsBuilder, ruleKnowledgeService, numberVerifier, System::currentTimeMillis);
     }
 
     AiExplainService(LlmProperties properties,
                      AiDailyQuotaLimiter quotaLimiter,
                      ObjectMapper objectMapper,
+                     AiFactsBuilder factsBuilder,
                      UqmsRuleKnowledgeService ruleKnowledgeService,
                      AiNumberVerifier numberVerifier,
                      LongSupplier clockMs) {
@@ -112,22 +93,33 @@ public class AiExplainService {
                 .connectTimeout(Duration.ofSeconds(connectTimeout))
                 .build();
         this.ruleKnowledgeService = ruleKnowledgeService;
-        this.numberVerifier = numberVerifier != null ? numberVerifier : new AiNumberVerifier();
-        this.factVerifier = new AiFactVerifier(this.numberVerifier);
+        this.factsBuilder = factsBuilder;
+        this.factVerifier = new AiFactVerifier(numberVerifier);
         this.clockMs = clockMs != null ? clockMs : System::currentTimeMillis;
     }
 
     public AiExplainResponseDTO explain(String userId, AiExplainRequestDTO request) {
         long startMs = clockMs.getAsLong();
         String intent = resolveIntent(request);
+        List<AiFactDTO> facts;
+        try {
+            facts = factsBuilder.build("explain", AiFactsBuilder.resolveCustomerId(request), null);
+        } catch (AiFactsBuilder.UnknownCustomerException e) {
+            return fallback(userId, request, intent, List.of(), DEGRADE_UNKNOWN_ENTITY, startMs);
+        }
+        return explainWithFacts(userId, request, intent, facts, startMs);
+    }
+
+    private AiExplainResponseDTO explainWithFacts(String userId, AiExplainRequestDTO request, String intent,
+                                                   List<AiFactDTO> facts, long startMs) {
         String apiKey = properties.getApiKey();
 
         if (apiKey == null || apiKey.isBlank()) {
-            return fallback(userId, request, intent, "API_KEY_NOT_CONFIGURED", startMs);
+            return fallback(userId, request, intent, facts, "API_KEY_NOT_CONFIGURED", startMs);
         }
 
         if (!quotaLimiter.tryConsume(userId, properties.getDailyLimitPerUser())) {
-            return fallback(userId, request, intent, "DAILY_LIMIT_EXCEEDED", startMs);
+            return fallback(userId, request, intent, facts, "DAILY_LIMIT_EXCEEDED", startMs);
         }
 
         try {
@@ -135,26 +127,26 @@ public class AiExplainService {
             int timeoutSec = Math.max(1, Math.min(properties.getTimeoutSeconds(), 15));
             long deadlineMs = startMs + timeoutSec * 1000L;
 
-            HttpResponse<String> response = sendExplainCompletion(endpoint, apiKey, request, intent, deadlineMs, null);
+            String prompt = buildUserPrompt(request, intent, facts);
+            HttpResponse<String> response = sendExplainCompletion(endpoint, apiKey, prompt, deadlineMs, null);
             int status = response.statusCode();
             if (status == 429) {
-                return fallback(userId, request, intent, "RATE_LIMITED", startMs);
+                return fallback(userId, request, intent, facts, "RATE_LIMITED", startMs);
             }
             if (status < 200 || status >= 300) {
-                return fallback(userId, request, intent, "HTTP_" + status, startMs);
+                return fallback(userId, request, intent, facts, "HTTP_" + status, startMs);
             }
 
             ParsedExplain firstParsed = parseExplainResponse(response.body());
             if (firstParsed.errorReason != null) {
-                return fallback(userId, request, intent, firstParsed.errorReason, startMs);
+                return fallback(userId, request, intent, facts, firstParsed.errorReason, startMs);
             }
 
             String finalText = firstParsed.finalText;
             TokenUsageDTO usage = firstParsed.usage;
             boolean truncated = firstParsed.truncated;
 
-            List<AiFactDTO> verificationFacts = AiDraftReviewService.extractNumericFacts(request.getContextData(), "ctx");
-            FactVerificationResult verification = factVerifier.verify(finalText, verificationFacts, request.getContextData());
+            FactVerificationResult verification = factVerifier.verify(finalText, facts);
             if (verification.hasIssue()) {
                 String firstReason = verification.primaryReason();
                 List<String> firstBlockedTokens = verification.allBlockedTokens();
@@ -162,33 +154,33 @@ public class AiExplainService {
                 if (remainingMs < MIN_RETRY_BUDGET_MS) {
                     log.warn("ai_explain fact_gate_retry_skipped intent={} reason={} remainingMs={} minBudgetMs={} blocked={}",
                             intent, firstReason, remainingMs, MIN_RETRY_BUDGET_MS, firstBlockedTokens);
-                    return fallback(userId, request, intent, firstReason, startMs, firstBlockedTokens);
+                    return fallback(userId, request, intent, facts, firstReason, startMs);
                 }
                 log.warn("ai_explain fact_gate_first_attempt intent={} reason={} remainingMs={} blocked={}",
                         intent, firstReason, remainingMs, firstBlockedTokens);
                 String correctionPrompt = buildExplainCorrectionPrompt(firstBlockedTokens, firstReason);
                 try {
-                    HttpResponse<String> retryResponse = sendExplainCompletion(endpoint, apiKey, request, intent, deadlineMs, correctionPrompt);
+                    HttpResponse<String> retryResponse = sendExplainCompletion(endpoint, apiKey, prompt, deadlineMs, correctionPrompt);
                     int retryStatus = retryResponse.statusCode();
                     if (retryStatus < 200 || retryStatus >= 300) {
                         log.warn("ai_explain fact_gate_retry_http_error intent={} reason={} status={} blocked={}",
                                 intent, firstReason, retryStatus, firstBlockedTokens);
-                        return fallback(userId, request, intent, firstReason, startMs, firstBlockedTokens);
+                        return fallback(userId, request, intent, facts, firstReason, startMs);
                     }
                     ParsedExplain retryParsed = parseExplainResponse(retryResponse.body());
                     if (retryParsed.errorReason != null) {
                         log.warn("ai_explain fact_gate_retry_empty intent={} reason={} parseError={} blocked={}",
                                 intent, firstReason, retryParsed.errorReason, firstBlockedTokens);
-                        return fallback(userId, request, intent, firstReason, startMs, firstBlockedTokens);
+                        return fallback(userId, request, intent, facts, firstReason, startMs);
                     }
                     FactVerificationResult retryVerification = factVerifier.verify(
-                            retryParsed.finalText, verificationFacts, request.getContextData());
+                            retryParsed.finalText, facts);
                     if (retryVerification.hasIssue()) {
                         String retryReason = retryVerification.primaryReason();
                         List<String> retryBlockedTokens = retryVerification.allBlockedTokens();
                         log.warn("ai_explain fact_gate_after_retry intent={} reason={} blocked={}",
                                 intent, retryReason, retryBlockedTokens);
-                        return fallback(userId, request, intent, retryReason, startMs, retryBlockedTokens);
+                        return fallback(userId, request, intent, facts, retryReason, startMs);
                     }
                     finalText = retryParsed.finalText;
                     usage = retryParsed.usage;
@@ -198,11 +190,11 @@ public class AiExplainService {
                     Thread.currentThread().interrupt();
                     log.warn("ai_explain fact_gate_retry_interrupted intent={} reason={} blocked={}",
                             intent, firstReason, firstBlockedTokens);
-                    return fallback(userId, request, intent, firstReason, startMs, firstBlockedTokens);
+                    return fallback(userId, request, intent, facts, firstReason, startMs);
                 } catch (Exception retryEx) {
                     log.warn("ai_explain fact_gate_retry_failed intent={} reason={} type={} blocked={}",
                             intent, firstReason, retryEx.getClass().getSimpleName(), firstBlockedTokens);
-                    return fallback(userId, request, intent, firstReason, startMs, firstBlockedTokens);
+                    return fallback(userId, request, intent, facts, firstReason, startMs);
                 }
             }
             long latencyMs = clockMs.getAsLong() - startMs;
@@ -211,37 +203,36 @@ public class AiExplainService {
             logSafeMetrics(SOURCE_LLM, intent, "NONE", latencyMs, usage, truncated);
 
             return AiExplainResponseDTO.builder()
-                    .explanation(finalText)
+                    .explanation(renderFacts(finalText, facts))
                     .source(SOURCE_LLM)
                     .sideEffect(false)
                     .truncated(truncated)
                     .model(properties.getModel())
                     .remainingDailyQuota(remaining)
-                    .suggestedAction(resolveSuggestedAction(intent, request.getContextData()))
+                    .suggestedAction(resolveSuggestedAction(intent))
                     .intentSlots(buildIntentSlots(intent, request.getRoleView()))
                     .usage(usage)
                     .latencyMs(latencyMs)
                     .build();
         } catch (HttpTimeoutException e) {
-            return fallback(userId, request, intent, "TIMEOUT", startMs);
+            return fallback(userId, request, intent, facts, "TIMEOUT", startMs);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return fallback(userId, request, intent, "INTERRUPTED", startMs);
+            return fallback(userId, request, intent, facts, "INTERRUPTED", startMs);
         } catch (Exception e) {
             String msg = e.getMessage() != null ? e.getMessage().toLowerCase(Locale.ROOT) : "";
             String reason = msg.contains("timeout") || msg.contains("timed out") ? "TIMEOUT" : "CLIENT_ERROR";
-            return fallback(userId, request, intent, reason, startMs);
+            return fallback(userId, request, intent, facts, reason, startMs);
         }
     }
 
     private HttpResponse<String> sendExplainCompletion(
             String endpoint,
             String apiKey,
-            AiExplainRequestDTO request,
-            String intent,
+            String prompt,
             long deadlineMs,
             String correctionPrompt) throws Exception {
-        Map<String, Object> payload = buildRequestPayload(request, intent, correctionPrompt);
+        Map<String, Object> payload = buildRequestPayload(prompt, correctionPrompt);
         String jsonBody = objectMapper.writeValueAsString(payload);
         long remainingMs = Math.max(1000L, deadlineMs - clockMs.getAsLong());
         HttpRequest httpRequest = HttpRequest.newBuilder()
@@ -291,7 +282,7 @@ public class AiExplainService {
         }
     }
 
-    private Map<String, Object> buildRequestPayload(AiExplainRequestDTO request, String intent, String correctionPrompt) {
+    private Map<String, Object> buildRequestPayload(String userContent, String correctionPrompt) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", properties.getModel());
         payload.put("max_tokens", Math.max(64, Math.min(properties.getMaxTokens(), 600)));
@@ -306,7 +297,6 @@ public class AiExplainService {
 
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", SYSTEM_PROMPT));
-        String userContent = buildUserPrompt(request, intent);
         if (correctionPrompt != null && !correctionPrompt.isBlank()) {
             userContent = userContent + "\n" + correctionPrompt;
         }
@@ -315,7 +305,7 @@ public class AiExplainService {
         return payload;
     }
 
-    private String buildUserPrompt(AiExplainRequestDTO request, String intent) {
+    String buildUserPrompt(AiExplainRequestDTO request, String intent, List<AiFactDTO> facts) {
         StringBuilder sb = new StringBuilder();
         sb.append("意图分类：").append(intent).append("\n");
         sb.append("用户问题：").append(request.getQuestion()).append("\n");
@@ -326,59 +316,38 @@ public class AiExplainService {
                 sb.append(ruleCtx).append("\n");
             }
         }
-        if (request.getContextData() != null && !request.getContextData().isEmpty()) {
-            try {
-                String contextJson = objectMapper.writeValueAsString(request.getContextData());
-                if (contextJson.length() > 4000) {
-                    contextJson = contextJson.substring(0, 4000);
-                }
-                sb.append("给定结构化数据（仅可引用其中字段与数值；金额原样照抄 displayValue，单位为元，严禁换算万元/亿元）：\n").append(contextJson);
-            } catch (Exception e) {
-                sb.append("给定结构化数据：未查询");
-            }
-        } else {
-            sb.append("给定结构化数据：未查询");
+        try {
+            sb.append("服务端事实包（只引用相应字段的 displayValue）：\n")
+                    .append(objectMapper.writeValueAsString(facts));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("无法序列化事实包", e);
         }
         return sb.toString();
     }
 
-    private AiExplainResponseDTO fallback(String userId,
-                                          AiExplainRequestDTO request,
-                                          String intent,
-                                          String reason,
-                                          long startMs) {
-        return fallback(userId, request, intent, reason, startMs, null);
-    }
-
-    private AiExplainResponseDTO fallback(String userId,
-                                          AiExplainRequestDTO request,
-                                          String intent,
-                                          String reason,
-                                          long startMs,
-                                          List<String> unverifiedNumbers) {
+    private AiExplainResponseDTO fallback(String userId, AiExplainRequestDTO request, String intent,
+                                          List<AiFactDTO> facts, String reason, long startMs) {
         long latencyMs = clockMs.getAsLong() - startMs;
         int remaining = quotaLimiter.getRemaining(userId, properties.getDailyLimitPerUser());
-        String templateText = buildTemplateExplanation(request, intent);
-
+        String templateText = facts.isEmpty() && DEGRADE_UNKNOWN_ENTITY.equals(reason)
+                ? AiFactsBuilder.CUSTOMER_REFUSAL
+                : renderFacts(buildTemplateExplanation(request, intent, facts), facts);
         logSafeMetrics(SOURCE_TEMPLATE, intent, reason, latencyMs, null, false);
 
-        boolean isFactGate = isFactGateReason(reason);
-        AiExplainResponseDTO.AiExplainResponseDTOBuilder builder = AiExplainResponseDTO.builder()
+        // 拦截内容仅供内部纠正，响应元数据也不得回显未核验的金额。
+        return AiExplainResponseDTO.builder()
                 .explanation(templateText)
                 .source(SOURCE_TEMPLATE)
                 .fallbackReason(reason)
                 .reason(reason)
-                .badge(isFactGate ? BADGE_FACT_DEGRADED : null)
+                .badge(isFactGateReason(reason) ? BADGE_FACT_DEGRADED : null)
                 .sideEffect(false)
                 .truncated(false)
                 .remainingDailyQuota(remaining)
-                .suggestedAction(resolveSuggestedAction(intent, request.getContextData()))
+                .suggestedAction(resolveSuggestedAction(intent))
                 .intentSlots(buildIntentSlots(intent, request.getRoleView()))
-                .latencyMs(latencyMs);
-        if (isFactGate && unverifiedNumbers != null && !unverifiedNumbers.isEmpty()) {
-            builder.unverifiedNumbers(unverifiedNumbers);
-        }
-        return builder.build();
+                .latencyMs(latencyMs)
+                .build();
     }
 
     static boolean isFactGateReason(String reason) {
@@ -387,90 +356,23 @@ public class AiExplainService {
                 || DEGRADE_ALERT_TYPE_MISMATCH.equals(reason);
     }
 
-    String buildTemplateExplanation(AiExplainRequestDTO request, String intent) {
-        return buildTemplateExplanation(request, intent, List.of());
+    /** 普通响应解析占位符，SSE 由前端使用同一份 facts 渲染。 */
+    private String renderFacts(String text, List<AiFactDTO> facts) {
+        for (AiFactDTO fact : facts) {
+            text = text.replace("{{fact:" + fact.getId() + "}}", fact.getDisplayValue());
+        }
+        return text;
     }
 
     String buildTemplateExplanation(AiExplainRequestDTO request, String intent, List<AiFactDTO> facts) {
-        Map<String, Object> ctx = request.getContextData();
-        if ((ctx == null || ctx.isEmpty()) && ruleKnowledgeService != null
+        if (ruleKnowledgeService != null
                 && ("rules".equals(intent) || ruleKnowledgeService.isRuleQuestion(request.getQuestion()))) {
-            String ruleAnswer = ruleKnowledgeService.buildRuleFallbackAnswer(request.getQuestion(), extractRoute(ctx));
-            if (ruleAnswer != null && !ruleAnswer.isBlank()) {
-                return ruleAnswer;
+            String answer = ruleKnowledgeService.buildRuleFallbackAnswer(
+                    request.getQuestion(), extractRoute(request.getContextData()));
+            if (answer != null && !answer.isBlank()) {
+                return answer;
             }
         }
-        if ("preflight".equals(intent)) {
-            if (ctx == null || ctx.isEmpty()) {
-                return "未查询到最近一次预检结果。请先前往「业务前预检试算」执行一次只读试算（sideEffect=false），再基于返回的规则编号和金额进行解读。";
-            }
-            String verdict = String.valueOf(ctx.getOrDefault("verdict", "未查询"));
-            Object passCount = ctx.getOrDefault("passCount", "未查询");
-            Object warnCount = ctx.getOrDefault("warnCount", "未查询");
-            Object blockCount = ctx.getOrDefault("blockCount", "未查询");
-            Object maxPassing = ctx.getOrDefault("maxPassingAmount", "未查询");
-            Object allocationMode = ctx.getOrDefault("allocationMode", "未查询");
-
-            StringBuilder sb = new StringBuilder();
-            sb.append("基于给定预检数据（sideEffect=false），结论为 ").append(verdict)
-                    .append("：通过 ").append(passCount)
-                    .append(" 项、提示 ").append(warnCount)
-                    .append(" 项、阻断 ").append(blockCount)
-                    .append(" 项，管控模式为 ").append(allocationMode)
-                    .append("，最大可通过金额为 ").append(maxPassing).append("。");
-
-            Object rulesObj = ctx.get("rules");
-            if (rulesObj instanceof List<?> rules && !rules.isEmpty()) {
-                List<String> blockCodes = new ArrayList<>();
-                List<String> warnCodes = new ArrayList<>();
-                for (Object item : rules) {
-                    if (item instanceof Map<?, ?> rule) {
-                        String status = String.valueOf(rule.get("status"));
-                        String code = rule.get("ruleCode") != null
-                                ? String.valueOf(rule.get("ruleCode"))
-                                : String.valueOf(rule.get("ruleName"));
-                        if ("BLOCK".equalsIgnoreCase(status)) {
-                            blockCodes.add(code);
-                        } else if ("WARN".equalsIgnoreCase(status)) {
-                            warnCodes.add(code);
-                        }
-                    }
-                }
-                if (!blockCodes.isEmpty()) {
-                    sb.append("阻断规则：").append(String.join("、", blockCodes)).append("。");
-                }
-                if (!warnCodes.isEmpty()) {
-                    sb.append("提示规则：").append(String.join("、", warnCodes)).append("。");
-                }
-            }
-            appendAuthoritativeExposureClause(sb, ctx, facts);
-            return sb.toString();
-        }
-
-        if ("summary".equals(intent)) {
-            if (ctx == null || ctx.isEmpty()) {
-                return "未查询到工作台汇总数据，请刷新工作台或确认后端服务可用。";
-            }
-            Object totalQuota = ctx.getOrDefault("totalQuota", "未查询");
-            Object usedQuota = ctx.getOrDefault("usedQuota", "未查询");
-            Object usageRate = ctx.getOrDefault("usageRate", "未查询");
-            Object customerCount = ctx.getOrDefault("customerCount", "未查询");
-            Object pendingApprovals = ctx.getOrDefault("pendingApprovals", "未查询");
-            Object unhandledWarnings = ctx.getOrDefault("unhandledWarnings", "未查询");
-            StringBuilder sb = new StringBuilder("基于给定工作台汇总数据：授信总额 " + totalQuota
-                    + "，已用 " + usedQuota
-                    + "，整体使用率 " + usageRate
-                    + "，客户总数 " + customerCount
-                    + "，待审批 " + pendingApprovals
-                    + " 笔，未处理预警 " + unhandledWarnings + " 条。");
-            Map<String, Long> dist = AiFactVerifier.extractAlertTypeDistribution(facts, ctx);
-            if (!dist.isEmpty()) {
-                sb.append("预警类型分布（事实包直引）：").append(AiFactVerifier.formatAlertDistribution(dist)).append("。");
-            }
-            appendAuthoritativeExposureClause(sb, ctx, facts);
-            return sb.toString();
-        }
-
         if ("rules".equals(intent)) {
             return "当前系统管控口径：\n"
                     + "1. 单笔比例上限（PRODUCT_SINGLE_RATIO）：按总额度与单笔比例上限校验单笔申请金额，不累加历史已用。\n"
@@ -479,60 +381,27 @@ public class AiExplainService {
                     + "4. 并发锁：正式交易按额度维度锁 quota_lock_id_{quotaId} 升序加锁，异常强制回滚。";
         }
 
-        Map<String, Long> dist = AiFactVerifier.extractAlertTypeDistribution(facts, ctx);
-        if (!dist.isEmpty()) {
-            StringBuilder sb = new StringBuilder("已按确定性事实模板响应（sideEffect=false）：");
-            sb.append("预警类型分布（事实包直引）：").append(AiFactVerifier.formatAlertDistribution(dist)).append("。");
-            appendAuthoritativeExposureClause(sb, ctx, facts);
-            return sb.toString();
+        Map<String, AiFactDTO> byId = new LinkedHashMap<>();
+        for (AiFactDTO fact : facts) {
+            byId.put(fact.getId(), fact);
         }
-        StringBuilder fallbackSb = new StringBuilder("已按只读规则模板响应：当前未查询到可直接引用的业务明细数据，请先选择预检结果或全行态势汇总后再发起解读。");
-        appendAuthoritativeExposureClause(fallbackSb, ctx, facts);
-        return fallbackSb.toString();
-    }
-
-    private void appendAuthoritativeExposureClause(StringBuilder sb, Map<String, Object> ctx, List<AiFactDTO> facts) {
-        Object avail = firstNonNull(ctx, "availableExposure");
-        Object nominal = firstNonNull(ctx, "nominalAmount", "nominalOccupied", "cnyNominalAmt");
-        Object mitigant = firstNonNull(ctx, "mitigantDeducted", "lowRiskMitigant", "cnyMitigantAmt");
-        Object exposure = firstNonNull(ctx, "exposureOccupied", "exposureAmount", "cnyExposureAmt");
-
-        if (avail == null && facts != null) {
-            for (AiFactDTO f : facts) {
-                if (f != null && "available_exposure".equals(f.getId())) {
-                    avail = f.getDisplayValue();
-                } else if (f != null && "nominal_occupied".equals(f.getId()) && nominal == null) {
-                    nominal = f.getDisplayValue();
-                } else if (f != null && "mitigant_deducted".equals(f.getId()) && mitigant == null) {
-                    mitigant = f.getDisplayValue();
-                } else if (f != null && "exposure_occupied".equals(f.getId()) && exposure == null) {
-                    exposure = f.getDisplayValue();
-                }
+        StringBuilder sb = new StringBuilder();
+        if ("preflight".equals(intent) && !byId.containsKey("latest_precheck_decision")) {
+            sb.append("未查询到该客户的预检快照，请以预检原文为准。");
+        }
+        if (byId.isEmpty()) {
+            return sb.append("未查询到可引用的账本数据。").toString();
+        }
+        sb.append(byId.containsKey("customer_id") ? "客户账本" : "全行汇总").append("（服务端只读快照）：");
+        for (String id : List.of("customer_id", "total_quota", "available_quota", "used_quota", "frozen_quota",
+                "usage_rate", "customer_count", "warning_count", AiFactVerifier.WARNING_TYPE_DIST_FACT_ID,
+                "nominal_occupied", "mitigant_deducted", "latest_precheck_decision", "latest_precheck_exposure")) {
+            AiFactDTO fact = byId.get(id);
+            if (fact != null) {
+                sb.append(fact.getLabel()).append(" {{fact:").append(id).append("}}；");
             }
         }
-        if (avail != null) {
-            sb.append("权威可用敞口（availableExposure）：").append(avail).append("。");
-        }
-        if (nominal != null && mitigant != null && exposure != null) {
-            sb.append("保证金与敞口口径：名义 ").append(nominal)
-                    .append(" − 低风险缓释 ").append(mitigant)
-                    .append(" = 敞口 ").append(exposure).append("。");
-        } else if (exposure != null) {
-            sb.append("权威敞口（名义 − 低风险缓释）：").append(exposure).append("。");
-        }
-    }
-
-    private Object firstNonNull(Map<String, Object> ctx, String... keys) {
-        if (ctx == null || ctx.isEmpty()) {
-            return null;
-        }
-        for (String key : keys) {
-            Object val = ctx.get(key);
-            if (val != null) {
-                return val;
-            }
-        }
-        return null;
+        return sb.toString();
     }
 
     private String truncateSafely(String text, boolean overTokenLimit) {
@@ -581,11 +450,11 @@ public class AiExplainService {
         return baseUrl != null && baseUrl.toLowerCase(Locale.ROOT).contains("nvidia");
     }
 
-    String extractRoute(Map<String, Object> ctx) {
+    private String extractRoute(Map<String, Object> ctx) {
         if (ctx == null || ctx.isEmpty()) {
             return null;
         }
-        for (String key : List.of("route", "routePath", "page")) {
+        for (String key : List.of("route", "routePath", "page", "pagePath")) {
             Object v = ctx.get(key);
             if (v != null && !String.valueOf(v).isBlank()) {
                 return String.valueOf(v).trim();
@@ -594,7 +463,7 @@ public class AiExplainService {
         return null;
     }
 
-    private String resolveIntent(AiExplainRequestDTO request) {
+    String resolveIntent(AiExplainRequestDTO request) {
         if (request.getIntent() != null && !request.getIntent().isBlank()) {
             return request.getIntent().trim().toLowerCase(Locale.ROOT);
         }
@@ -611,14 +480,8 @@ public class AiExplainService {
         return "general";
     }
 
-    private String resolveSuggestedAction(String intent, Map<String, Object> ctx) {
-        if ("preflight".equals(intent) && ctx != null && ctx.get("maxPassingAmount") != null) {
-            return "FILL_AMOUNT";
-        }
-        if ("summary".equals(intent)) {
-            return "OPEN_PREFLIGHT";
-        }
-        return null;
+    private String resolveSuggestedAction(String intent) {
+        return "summary".equals(intent) ? "OPEN_PREFLIGHT" : null;
     }
 
     private Map<String, Object> buildIntentSlots(String intent, String roleView) {

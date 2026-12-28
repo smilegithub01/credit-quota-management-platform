@@ -84,4 +84,11 @@ class AiNumberVerifierTest {
         assertTrue(wrongRes.unverifiedNumbers().stream().noneMatch(s -> s.contains("2026") || s.contains("123456")),
                 "Timestamp fragments must not appear in blocked list: " + wrongRes.unverifiedNumbers());
     }
+
+    @Test
+    void standaloneVerifierAlsoRequiresMatchingFieldAndUnit() {
+        for (String claim : List.of("已用 ¥1,000,000.00", "已用 100万", "使用率 60%", "预警 3 户", "已用 3 元")) {
+            assertFalse(verifier.verify(claim, sampleFacts()).unverifiedNumbers().isEmpty(), claim);
+        }
+    }
 }

@@ -48,10 +48,6 @@ public class InboundIntegrationController {
             "PRE_OCCUPY", "CONFIRM", "DIRECT_CONFIRM", "RELEASE", "REPAY", "MARGIN_SETTLE"
     );
 
-    private static final Set<String> RESERVED_EXEMPTION_TYPES = Set.of(
-            "TEMP_OVERLIMIT", "CP_WAIVER", "MARGIN_WAIVER", "TENOR_EXTENSION", "RATE_EXCEPTION"
-    );
-
     private final InboundEnvelopeService envelopeService;
     private final MitigantSyncService mitigantSyncService;
     private final LockBucketService lockBucketService;
@@ -381,17 +377,6 @@ public class InboundIntegrationController {
                     return resp;
                 });
         return ResponseEntity.ok(ApiResponse.ok(result));
-    }
-
-    /** 8. 例外豁免同步（仅路由与枚举预留，返回明确未启用提示） */
-    @PostMapping("/exemptions/sync")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> syncExemption(@RequestBody(required = false) Map<String, Object> body) {
-        Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("enabled", false);
-        resp.put("status", "NOT_ENABLED");
-        resp.put("reservedExemptionTypes", RESERVED_EXEMPTION_TYPES);
-        resp.put("message", "例外豁免同步接口当前仅作路由与枚举预留，尚未启用（Batch 2 接入）");
-        return ResponseEntity.ok(ApiResponse.ok(resp));
     }
 
     private void saveQuotaVersioned(CreditQuota quota) {

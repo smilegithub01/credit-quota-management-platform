@@ -231,6 +231,7 @@ class PreflightUpgradeTest {
         RiskWarningMapper riskWarningMapper = mock(RiskWarningMapper.class);
 
         CreditQuota q = new CreditQuota();
+        q.setQuotaStatus("ACTIVE");
         q.setTotalQuota(new BigDecimal("100000000.00"));
         q.setUsedQuota(new BigDecimal("20000000.00"));
         q.setNominalOccupied(new BigDecimal("30000000.00"));
@@ -259,7 +260,9 @@ class PreflightUpgradeTest {
         assertEquals(0, new BigDecimal("30000000.00").compareTo(byId.get("nominal_occupied").getRawValue()));
         assertEquals(0, new BigDecimal("5000000.00").compareTo(byId.get("mitigant_deducted").getRawValue()));
         assertEquals(0, new BigDecimal("25000000.00").compareTo(byId.get("exposure_occupied").getRawValue()));
-        assertEquals(0, new BigDecimal("35000000.00").compareTo(byId.get("available_exposure").getRawValue()));
+        // 存储的旧 available_exposure 不应取代同刻账本计算值。
+        assertEquals(new BigDecimal("75000000.00"), byId.get("available_exposure").getRawValue());
+        assertEquals(byId.get("available_quota").getRawValue(), byId.get("available_exposure").getRawValue());
         assertEquals("CONDITIONAL_PASS", byId.get("latest_precheck_decision").getDisplayValue());
         assertEquals(0, new BigDecimal("40000000.00").compareTo(byId.get("latest_precheck_exposure").getRawValue()));
 

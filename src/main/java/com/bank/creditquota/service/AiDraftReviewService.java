@@ -6,7 +6,7 @@ import com.bank.creditquota.dto.AiDraftReviewResponseDTO;
 import com.bank.creditquota.dto.AiDraftReviewResponseDTO.DraftSectionDTO;
 import com.bank.creditquota.dto.AiFactDTO;
 import com.bank.creditquota.dto.SourceMetaDTO;
-import com.bank.creditquota.service.AiNumberVerifier.VerificationResult;
+import com.bank.creditquota.service.AiFactVerifier.FactVerificationResult;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -30,8 +30,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.LongSupplier;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 审查意见草稿生成服务（严格 sideEffect=false，不写库、不自动提交审批）。
@@ -50,8 +48,6 @@ public class AiDraftReviewService {
     public static final String DEGRADE_INCOMPLETE_OUTPUT = "模型输出截断或不完整，已切换完整五段确定性模板";
     public static final String DEGRADE_NUMBER_MISMATCH = "NUMBER_MISMATCH";
     public static final long MIN_RETRY_BUDGET_MS = 5000L;
-    public static final int MAX_UNVERIFIED_TOKENS = 10;
-    private static final Pattern EXTRACT_NUMBER_PATTERN = Pattern.compile("[+-]?¥?\\s*\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|[+-]?¥?\\s*\\d+(?:\\.\\d+)?");
 
     public static final String SCHEMA_NAME = "uqms_draft_review_sections";
     public static final String FIELD_CONCLUSION = "conclusion";
@@ -84,7 +80,7 @@ public class AiDraftReviewService {
     private final AiFactsBuilder factsBuilder;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
-    private final AiNumberVerifier numberVerifier;
+    private final AiFactVerifier factVerifier;
     private final LongSupplier clockMs;
 
     @Autowired
@@ -132,7 +128,7 @@ public class AiDraftReviewService {
         this.factsBuilder = factsBuilder;
         this.objectMapper = objectMapper;
         this.httpClient = httpClient;
-        this.numberVerifier = numberVerifier != null ? numberVerifier : new AiNumberVerifier();
+        this.factVerifier = new AiFactVerifier(numberVerifier);
         this.clockMs = clockMs != null ? clockMs : System::currentTimeMillis;
     }
 
@@ -200,18 +196,18 @@ public class AiDraftReviewService {
             String draftText = firstParsed.draftText;
             List<DraftSectionDTO> sections = firstParsed.sections;
             List<AiFactDTO> verificationFacts = buildVerificationFacts(facts, req.getScenarioSnapshot());
-            VerificationResult verification = numberVerifier.verify(draftText, verificationFacts);
+            FactVerificationResult verification = factVerifier.verify(draftText, verificationFacts);
 
-            if (hasVerificationIssue(verification)) {
-                List<String> firstBlockedTokens = collectBlockedTokens(verification);
+            if (verification.hasIssue()) {
+                List<String> firstBlockedTokens = verification.allBlockedTokens();
                 long remainingMs = deadlineMs - clockMs.getAsLong();
                 if (remainingMs < MIN_RETRY_BUDGET_MS) {
-                    log.warn("ai_draft_review number_mismatch_retry_skipped template={} remainingMs={} minBudgetMs={} unverifiedTokens={} invalidRefs={}",
+                    log.warn("ai_draft_review fact_gate_retry_skipped template={} remainingMs={} minBudgetMs={} unverifiedTokens={} invalidRefs={}",
                             templateType, remainingMs, MIN_RETRY_BUDGET_MS, verification.unverifiedNumbers(), verification.invalidRefs());
-                    return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs, firstBlockedTokens);
+                    return fallback(templateType, req, facts, verification.primaryReason(), snapshotAt, startMs, firstBlockedTokens);
                 }
 
-                log.warn("ai_draft_review number_mismatch_first_attempt template={} remainingMs={} unverifiedTokens={} invalidRefs={}",
+                log.warn("ai_draft_review fact_gate_first_attempt template={} remainingMs={} unverifiedTokens={} invalidRefs={}",
                         templateType, remainingMs, verification.unverifiedNumbers(), verification.invalidRefs());
 
                 String correctionPrompt = buildCorrectionPrompt(firstBlockedTokens, useResponseFormat);
@@ -220,35 +216,35 @@ public class AiDraftReviewService {
                             endpoint, apiKey, templateType, req, facts, snapshotAt, useResponseFormat, deadlineMs, correctionPrompt);
                     int retryStatus = retryResponse.statusCode();
                     if (retryStatus < 200 || retryStatus >= 300) {
-                        log.warn("ai_draft_review number_mismatch_retry_http_error template={} status={} unverifiedTokens={}",
+                        log.warn("ai_draft_review fact_gate_retry_http_error template={} status={} unverifiedTokens={}",
                                 templateType, retryStatus, firstBlockedTokens);
-                        return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs, firstBlockedTokens);
+                        return fallback(templateType, req, facts, verification.primaryReason(), snapshotAt, startMs, firstBlockedTokens);
                     }
                     ParsedDraft retryParsed = parseDraftResponse(retryResponse.body(), templateType, req, facts, snapshotAt, maxChars);
                     if (retryParsed.errorReason != null) {
-                        log.warn("ai_draft_review number_mismatch_retry_incomplete template={} reason={} unverifiedTokens={}",
+                        log.warn("ai_draft_review fact_gate_retry_incomplete template={} reason={} unverifiedTokens={}",
                                 templateType, retryParsed.errorReason, firstBlockedTokens);
-                        return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs, firstBlockedTokens);
+                        return fallback(templateType, req, facts, verification.primaryReason(), snapshotAt, startMs, firstBlockedTokens);
                     }
-                    VerificationResult retryVerification = numberVerifier.verify(retryParsed.draftText, verificationFacts);
-                    if (hasVerificationIssue(retryVerification)) {
-                        List<String> retryBlockedTokens = collectBlockedTokens(retryVerification);
-                        log.warn("ai_draft_review number_mismatch_after_retry template={} unverifiedTokens={} invalidRefs={}",
+                    FactVerificationResult retryVerification = factVerifier.verify(retryParsed.draftText, verificationFacts);
+                    if (retryVerification.hasIssue()) {
+                        List<String> retryBlockedTokens = retryVerification.allBlockedTokens();
+                        log.warn("ai_draft_review fact_gate_after_retry template={} unverifiedTokens={} invalidRefs={}",
                                 templateType, retryVerification.unverifiedNumbers(), retryVerification.invalidRefs());
-                        return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs, retryBlockedTokens);
+                        return fallback(templateType, req, facts, retryVerification.primaryReason(), snapshotAt, startMs, retryBlockedTokens);
                     }
                     draftText = retryParsed.draftText;
                     sections = retryParsed.sections;
-                    log.info("ai_draft_review number_mismatch_retry_recovered template={}", templateType);
+                    log.info("ai_draft_review fact_gate_retry_recovered template={}", templateType);
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
-                    log.warn("ai_draft_review number_mismatch_retry_interrupted template={} unverifiedTokens={}",
+                    log.warn("ai_draft_review fact_gate_retry_interrupted template={} unverifiedTokens={}",
                             templateType, firstBlockedTokens);
-                    return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs, firstBlockedTokens);
+                    return fallback(templateType, req, facts, verification.primaryReason(), snapshotAt, startMs, firstBlockedTokens);
                 } catch (Exception retryEx) {
-                    log.warn("ai_draft_review number_mismatch_retry_failed template={} type={} unverifiedTokens={}",
+                    log.warn("ai_draft_review fact_gate_retry_failed template={} type={} unverifiedTokens={}",
                             templateType, retryEx.getClass().getSimpleName(), firstBlockedTokens);
-                    return fallback(templateType, req, facts, DEGRADE_NUMBER_MISMATCH, snapshotAt, startMs, firstBlockedTokens);
+                    return fallback(templateType, req, facts, verification.primaryReason(), snapshotAt, startMs, firstBlockedTokens);
                 }
             }
 
@@ -349,6 +345,9 @@ public class AiDraftReviewService {
                 .snapshotAt(snapshotAt)
                 .latencyMs(latencyMs)
                 .degradeReason(reason);
+        if (AiExplainService.isFactGateReason(reason)) {
+            metaBuilder.reason(reason).badge(AiFactVerifier.BADGE_FACT_DEGRADED);
+        }
         if (DEGRADE_NUMBER_MISMATCH.equals(reason) && unverifiedNumbers != null && !unverifiedNumbers.isEmpty()) {
             metaBuilder.unverifiedNumbers(unverifiedNumbers);
         }
@@ -580,68 +579,27 @@ public class AiDraftReviewService {
     }
 
     private List<AiFactDTO> buildVerificationFacts(List<AiFactDTO> facts, Map<String, Object> scenarioSnapshot) {
-        List<AiFactDTO> merged = new ArrayList<>();
-        if (facts != null) {
-            merged.addAll(facts);
-        }
-        if (scenarioSnapshot != null && !scenarioSnapshot.isEmpty()) {
-            merged.addAll(extractNumericFacts(scenarioSnapshot, "scenario"));
-        }
+        if (scenarioSnapshot == null || scenarioSnapshot.isEmpty()) return facts;
+        // 沙箱仅能核验明确标作测算的字段，不能给正式账本扩充数值白名单。
+        List<AiFactDTO> merged = new ArrayList<>(facts);
+        Map.of("totalQuota", "总额", "usedQuota", "已用", "availableQuota", "可用", "usageRate", "使用率")
+                .forEach((key, label) -> {
+                    Object raw = scenarioSnapshot.get(key);
+                    if (raw == null) return;
+                    String unit = "usageRate".equals(key) ? "%" : "元";
+                    String value = raw.toString().trim().replace(",", "");
+                    value = "%".equals(unit) ? value.replaceFirst("%$", "") : value.replaceFirst("^[¥￥]", "");
+                    try {
+                        BigDecimal number = new BigDecimal(value);
+                        for (String prefix : List.of("沙箱", "测算")) {
+                            merged.add(AiFactDTO.builder().id("scenario_" + prefix + "_" + key)
+                                    .label(prefix + label).unit(unit).rawValue(number).build());
+                        }
+                    } catch (NumberFormatException ignored) {
+                        // 无法核实的测算值不参与校验。
+                    }
+                });
         return merged;
-    }
-
-    static List<AiFactDTO> extractNumericFacts(Map<String, Object> data, String prefix) {
-        List<AiFactDTO> out = new ArrayList<>();
-        if (data == null || data.isEmpty()) {
-            return out;
-        }
-        collectNumericFacts(data, prefix, out);
-        return out;
-    }
-
-    private static void collectNumericFacts(Object node, String path, List<AiFactDTO> out) {
-        if (node == null) {
-            return;
-        }
-        if (node instanceof Number num) {
-            try {
-                BigDecimal val = new BigDecimal(num.toString());
-                out.add(AiFactDTO.builder().id(path).rawValue(val).displayValue(num.toString()).build());
-            } catch (NumberFormatException ignored) {
-            }
-            return;
-        }
-        if (node instanceof String str) {
-            Matcher m = EXTRACT_NUMBER_PATTERN.matcher(str);
-            int idx = 0;
-            while (m.find()) {
-                String cleaned = m.group(0).replace("¥", "").replace(",", "").replaceAll("\\s+", "");
-                if (cleaned.isEmpty() || "+".equals(cleaned) || "-".equals(cleaned)) {
-                    continue;
-                }
-                try {
-                    BigDecimal val = new BigDecimal(cleaned);
-                    out.add(AiFactDTO.builder().id(path + "_" + idx).rawValue(val).displayValue(m.group(0).trim()).build());
-                    idx++;
-                } catch (NumberFormatException ignored) {
-                }
-            }
-            return;
-        }
-        if (node instanceof Map<?, ?> map) {
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                String key = entry.getKey() != null ? String.valueOf(entry.getKey()) : "k";
-                collectNumericFacts(entry.getValue(), path + "_" + key, out);
-            }
-            return;
-        }
-        if (node instanceof Iterable<?> list) {
-            int i = 0;
-            for (Object item : list) {
-                collectNumericFacts(item, path + "_" + i, out);
-                i++;
-            }
-        }
     }
 
     private ParsedDraft parseDraftResponse(
@@ -681,31 +639,6 @@ public class AiDraftReviewService {
             sections = parseSectionsOrWrap(draftText, templateType, req, facts, snapshotAt);
         }
         return ParsedDraft.ok(draftText, sections);
-    }
-
-    static boolean hasVerificationIssue(VerificationResult verification) {
-        return verification != null
-                && (!verification.unverifiedNumbers().isEmpty() || !verification.invalidRefs().isEmpty());
-    }
-
-    static List<String> collectBlockedTokens(VerificationResult verification) {
-        List<String> tokens = new ArrayList<>();
-        if (verification == null) {
-            return tokens;
-        }
-        for (String t : verification.unverifiedNumbers()) {
-            if (tokens.size() >= MAX_UNVERIFIED_TOKENS) {
-                break;
-            }
-            tokens.add(t);
-        }
-        for (String ref : verification.invalidRefs()) {
-            if (tokens.size() >= MAX_UNVERIFIED_TOKENS) {
-                break;
-            }
-            tokens.add("invalidRef:" + ref);
-        }
-        return tokens;
     }
 
     private String buildCorrectionPrompt(List<String> blockedTokens, boolean includeResponseFormat) {
