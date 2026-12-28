@@ -124,6 +124,7 @@
       </el-form>
       <template #footer>
         <el-button @click="startDialogVisible = false">取消</el-button>
+        <DemoOnlyBadge title="演示审批提交会更改流程记录" />
         <el-button type="primary" :loading="submitting" @click="handleStartSubmit">确定</el-button>
       </template>
     </el-dialog>
@@ -137,6 +138,7 @@
       </el-form>
       <template #footer>
         <el-button @click="opinionDialogVisible = false">取消</el-button>
+        <DemoOnlyBadge title="演示审批提交会更改流程记录" />
         <el-button type="primary" :loading="submitting" @click="handleOpinionSubmit">确定</el-button>
       </template>
     </el-dialog>

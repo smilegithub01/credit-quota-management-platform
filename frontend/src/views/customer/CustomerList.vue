@@ -80,7 +80,7 @@
         <el-table-column prop="registeredCapital" :label="$t('message.customer.registeredCapital')" width="118" align="right">
           <template #default="{ row }">
             <el-tooltip
-              v-if="row.registeredCapital === null || row.registeredCapital === undefined || row.registeredCapital === '' || Number(row.registeredCapital) === 0"
+              v-if="!hasCapital(row.registeredCapital)"
               content="原值为 0 或未采集，数据缺失"
               placement="top"
             >
@@ -158,7 +158,8 @@
           </el-col>
           <el-col :span="12">
             <el-form-item :label="$t('message.customer.registeredCapital')" prop="registeredCapital">
-              <el-input-number v-model="customerForm.registeredCapital" :disabled="isViewMode" :min="0" :precision="2" :controls="false" style="width: 100%" />
+              <span v-if="isViewMode && !hasCapital(customerForm.registeredCapital)" class="data-missing">数据缺失</span>
+              <el-input-number v-else v-model="customerForm.registeredCapital" :disabled="isViewMode" :min="0" :precision="2" :controls="false" style="width: 100%" />
             </el-form-item>
           </el-col>
         </el-row>
@@ -232,6 +233,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">{{ $t('message.common.close') }}</el-button>
+        <DemoOnlyBadge v-if="!isViewMode" title="保存会更改演示客户数据" />
         <el-button v-if="!isViewMode" type="primary" :loading="saving" @click="handleSave">{{ $t('message.common.save') }}</el-button>
       </template>
     </el-dialog>
@@ -263,6 +265,7 @@ const emptyForm = () => ({
   status: 'NORMAL'
 })
 
+import { hasCapital } from '@/utils/ledgerView'
 import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
 
 export default {
@@ -470,7 +473,7 @@ export default {
           { label: '客户名称', prop: 'customerName' },
           { label: '客户类型', formatter: row => getCustomerTypeLabel(row.customerType) },
           { label: '客户等级', prop: 'customerLevel' },
-          { label: '注册资本', formatter: row => (row.registeredCapital === null || row.registeredCapital === undefined || row.registeredCapital === '' || Number(row.registeredCapital) === 0 ? '数据缺失' : formatCurrency(row.registeredCapital)) },
+          { label: '注册资本', formatter: row => (!hasCapital(row.registeredCapital) ? '数据缺失' : formatCurrency(row.registeredCapital)) },
           { label: '法定代表人', prop: 'legalRepresentative' },
           { label: '联系电话', prop: 'phone' },
           { label: '状态', formatter: row => getStatusLabel(row.status) },
@@ -522,6 +525,7 @@ export default {
 
     return {
       searchForm,
+      hasCapital,
       customerList,
       loading,
       saving,

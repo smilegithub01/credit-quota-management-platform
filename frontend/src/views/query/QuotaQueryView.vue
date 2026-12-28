@@ -91,7 +91,7 @@
         />
 
         <div class="section-head">
-          <h4 class="section-title">集团与成员额度逐层汇总</h4>
+          <h4 class="section-title">集团与成员对全账本的贡献</h4>
           <el-radio-group v-model="groupFilterType" size="small">
             <el-radio-button label="ALL">全部 ({{ groupsData.length }})</el-radio-button>
             <el-radio-button label="GROUP">仅集团 ({{ groupOnlyCount }})</el-radio-button>
@@ -136,6 +136,15 @@
                           </el-table-column>
                           <el-table-column label="已用额度" width="125" align="right">
                             <template #default="{ row: p }"><span class="num">¥{{ fmt(p.usedQuota) }}</span></template>
+                          </el-table-column>
+                          <el-table-column label="冻结占用" width="125" align="right">
+                            <template #default="{ row: p }">¥{{ fmt(p.frozenQuota) }}</template>
+                          </el-table-column>
+                          <el-table-column label="可用额度" width="125" align="right">
+                            <template #default="{ row: p }">¥{{ fmt(p.availableQuota) }}</template>
+                          </el-table-column>
+                          <el-table-column label="汇总口径" width="146">
+                            <template #default="{ row: p }">{{ contributionLabel(p) }}</template>
                           </el-table-column>
                           <el-table-column label="占用率" width="90" align="right">
                             <template #default="{ row: p }"><span class="num" :class="{ 'over-limit': p.overLimit }">{{ fmtRate(p.usageRate) }}</span></template>
@@ -231,8 +240,9 @@
         <div class="kpi-strip" v-if="layersData.summary">
           <div class="kpi-box"><span>客户总数</span><b class="num">{{ layersData.summary.customerCount || 0 }}</b></div>
           <div class="kpi-box"><span>授信批复数</span><b class="num">{{ layersData.summary.approvalCount || 0 }}</b></div>
-          <div class="kpi-box"><span>有效额度数</span><b class="num">{{ layersData.summary.quotaCount || 0 }}</b></div>
+          <div class="kpi-box"><span>计入总额笔数</span><b class="num">{{ layersData.summary.topLevelQuotaCount ?? '—' }}</b></div>
           <div class="kpi-box"><span>汇总授信总额</span><b class="num">¥{{ fmt(layersData.summary.totalQuota) }}</b></div>
+          <div class="kpi-box"><span>汇总可用</span><b class="num">¥{{ fmt(layersData.summary.availableQuota) }}</b></div>
           <div class="kpi-box"><span>汇总已用</span><b class="num">¥{{ fmt(layersData.summary.usedQuota) }}</b></div>
         </div>
         <div v-if="layersData.summary" style="margin-bottom: 12px">
@@ -242,7 +252,7 @@
         <el-radio-group v-model="layerSubTab" style="margin-bottom: 12px">
           <el-radio-button label="quotas">限额层明细</el-radio-button>
           <el-radio-button label="approvals">批复层明细</el-radio-button>
-          <el-radio-button label="customers">客户层明细</el-radio-button>
+          <el-radio-button label="customers">客户层贡献</el-radio-button>
         </el-radio-group>
 
         <el-table v-if="layerSubTab === 'quotas'" :data="layersData.quotas || []" v-loading="layersLoading" stripe empty-text="暂无限额数据">
@@ -253,6 +263,9 @@
             <template #default="{ row }"><QuotaTreeBadge kind="level" :label="row.quotaLevel" /></template>
           </el-table-column>
           <el-table-column prop="quotaType" label="额度类型" width="140" />
+          <el-table-column label="汇总口径" width="146">
+            <template #default="{ row }">{{ contributionLabel(row) }}</template>
+          </el-table-column>
           <el-table-column label="总额度" width="135" align="right">
             <template #default="{ row }"><span class="num">¥{{ fmt(row.totalQuota) }}</span></template>
           </el-table-column>
@@ -333,6 +346,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { getLayers, getGroups } from '@/api/view'
 import { getQuotaHierarchy, getCustomerQuotaHierarchy } from '@/api/quota'
 import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
+import { amountText, contributionLabel } from '@/utils/ledgerView'
 import FilterBasisNote from '@/components/FilterBasisNote.vue'
 import QuotaHierarchyTree from '@/components/quota/QuotaHierarchyTree.vue'
 import QuotaTreeBadge from '@/components/quota/QuotaTreeBadge.vue'
@@ -341,7 +355,6 @@ import UsageQueryTab from '@/components/quota/UsageQueryTab.vue'
 
 const activeTab = ref('hierarchy')
 const layerSubTab = ref('quotas')
-const showDemoData = ref(true)
 
 const groupsTableRef = ref(null)
 const groupsData = ref([])
@@ -365,7 +378,7 @@ const layersLoading = ref(false)
 const usageTabRef = ref(null)
 const drillTarget = reactive({ visible: false, customerId: '', fromGroup: null, nonce: 0 })
 
-const fmt = (val) => Number(val || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmt = amountText
 const fmtRate = (val) => val == null ? '-' : `${Number(val).toFixed(2)}%`
 const levelLabel = (lv) => ({ GROUP: '集团', CUSTOMER: '客户', PRODUCT: '产品' }[lv] || lv || '-')
 
@@ -468,11 +481,6 @@ const jumpToUsageTab = (customerId) => {
   drillTarget.visible = false
   activeTab.value = 'usage'
   usageTabRef.value?.filterByCustomer(customerId)
-}
-
-const onDemoToggle = () => {
-  if (activeTab.value === 'hierarchy') loadGroups()
-  else if (activeTab.value === 'layers') loadLayers()
 }
 
 const onTabChange = (name) => {

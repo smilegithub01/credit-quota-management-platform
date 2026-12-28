@@ -21,6 +21,8 @@
           </template>
         </el-table-column>
         <el-table-column prop="path" label="请求路径" min-width="260" show-overflow-tooltip />
+        <el-table-column prop="source" label="认证来源" width="140" show-overflow-tooltip />
+        <el-table-column prop="changeSummary" label="操作与请求变更（脱敏）" min-width="300" show-overflow-tooltip />
         <el-table-column prop="ip" label="IP地址" width="140" />
         <el-table-column prop="statusCode" label="状态码" width="90" align="center">
           <template #default="{ row }">

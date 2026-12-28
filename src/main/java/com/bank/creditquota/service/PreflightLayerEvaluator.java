@@ -1,6 +1,7 @@
 package com.bank.creditquota.service;
 
 import com.bank.creditquota.dto.PreflightCandidateDTO;
+import com.bank.creditquota.dto.PreflightCheckResponseDTO.HierarchyTraceNode;
 import com.bank.creditquota.dto.PreflightLayerResultDTO;
 import com.bank.creditquota.entity.CreditQuota;
 import com.bank.creditquota.service.QuotaBalanceCalculator.QuotaBalance;
@@ -79,7 +80,7 @@ public final class PreflightLayerEvaluator {
             results.add(evaluateSingleQuotaLayer(LAYER_APPROVAL, "批复",
                     ctx.approvalQuota(), requested, effectiveToday));
         } else {
-            results.add(notApplicableLayer(LAYER_APPROVAL, "批复"));
+            results.add(missingApproval());
         }
         if (ctx.singleQuota() != null) {
             results.add(evaluateSingleQuotaLayer(LAYER_SINGLE, "单一",
@@ -94,6 +95,55 @@ public final class PreflightLayerEvaluator {
             results.add(notApplicableLayer(LAYER_GROUP, "集团"));
         }
 
+        return summarize(results);
+    }
+
+    private static PreflightLayerResultDTO missingApproval() {
+        var missing = notApplicableLayer(LAYER_APPROVAL, "批复");
+        missing.setStatus("MODEL_GAP");
+        missing.setNote("模型缺口：缺少独立批复层占用及冻结余额，未校验批复层。");
+        return missing;
+    }
+
+    /** 预检已按动作、预计释放及分配方式完成规则校验。分层明细直接投影同一链路。 */
+    static EvaluationSummary fromTrace(List<HierarchyTraceNode> trace) {
+        List<PreflightLayerResultDTO> results = new ArrayList<>();
+        appendLevel(results, trace, "PRODUCT", LAYER_PRODUCT, "品种分项");
+        results.add(missingApproval());
+        appendLevel(results, trace, "CUSTOMER", LAYER_SINGLE, "单一");
+        appendLevel(results, trace, "GROUP", LAYER_GROUP, "集团");
+        return summarize(results);
+    }
+
+    private static void appendLevel(List<PreflightLayerResultDTO> results, List<HierarchyTraceNode> trace,
+                                    String level, String code, String name) {
+        int before = results.size();
+        for (int i = trace.size() - 1; i >= 0; i--) {
+            HierarchyTraceNode node = trace.get(i);
+            if (!level.equalsIgnoreCase(node.getQuotaLevel())) continue;
+            var row = new PreflightLayerResultDTO();
+            row.setLayerCode(code);
+            row.setLayerName(name);
+            row.setQuotaId(node.getQuotaId());
+            row.setCustomerId(node.getCustomerId());
+            row.setQuotaLevel(level);
+            row.setRevolvingType(normalizeRevolvingType(node.getRevolvingType()));
+            row.setLimit(node.getTotalQuota());
+            row.setOccupied(node.getUsedQuota());
+            row.setFrozenOccupied(node.getFrozenQuota());
+            row.setAvailable(node.getAvailableQuota());
+            row.setRequestedExposure(node.getRequestedExposure());
+            BigDecimal remaining = scale2(node.getProjectedAvailableQuota());
+            row.setProjectedRemaining(remaining);
+            if (remaining.signum() < 0) row.setShortfall(remaining.negate());
+            row.setStatus(node.getStatus());
+            row.setNote(node.getNote());
+            results.add(row);
+        }
+        if (before == results.size()) results.add(notApplicableLayer(code, name));
+    }
+
+    private static EvaluationSummary summarize(List<PreflightLayerResultDTO> results) {
         String blockedCode = null;
         String blockedName = null;
         BigDecimal blockedGap = null;
@@ -196,23 +246,20 @@ public final class PreflightLayerEvaluator {
             return Collections.emptyList();
         }
         LocalDate effectiveToday = today != null ? today : LocalDate.now();
-        String normProduct = (productType != null && !productType.isBlank())
-                ? productType.trim().toUpperCase() : null;
-
+        String normProduct = QuotaResolver.normalizeProductType(productType);
         List<PreflightCandidateDTO> out = new ArrayList<>();
         for (CreditQuota q : quotas) {
             if (q == null) {
                 continue;
             }
-            if (normProduct != null && q.getQuotaType() != null
-                    && !normProduct.equalsIgnoreCase(q.getQuotaType().trim())) {
+            if (normProduct != null && !normProduct.isBlank() && !QuotaResolver.matchesProduct(q, normProduct)) {
                 continue;
             }
             QuotaBalance bal = QuotaBalanceCalculator.calculate(q, effectiveToday);
             PreflightCandidateDTO c = new PreflightCandidateDTO();
             c.setQuotaId(q.getQuotaId());
             c.setCustomerId(q.getCustomerId());
-            c.setProductType(q.getQuotaType());
+            c.setProductType(QuotaResolver.productForDisplay(q, normProduct));
             c.setQuotaLevel(q.getQuotaLevel());
             c.setLimit(scale2(bal.limit()));
             c.setAvailable(scale2(bal.available()));

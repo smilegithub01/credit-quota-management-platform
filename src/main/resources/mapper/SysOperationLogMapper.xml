@@ -6,6 +6,8 @@
         <result property="operator" column="operator"/>
         <result property="method" column="method"/>
         <result property="path" column="path"/>
+        <result property="source" column="source"/>
+        <result property="changeSummary" column="change_summary"/>
         <result property="ip" column="ip"/>
         <result property="statusCode" column="status_code"/>
         <result property="durationMs" column="duration_ms"/>
@@ -13,8 +15,8 @@
     </resultMap>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="logId">
-        INSERT INTO t_sys_operation_log (operator, method, path, ip, status_code, duration_ms, created_time)
-        VALUES (#{operator}, #{method}, #{path}, #{ip}, #{statusCode}, #{durationMs}, #{createdTime})
+        INSERT INTO t_sys_operation_log (operator, method, path, ip, source, change_summary, status_code, duration_ms, created_time)
+        VALUES (#{operator}, #{method}, #{path}, #{ip}, #{source}, #{changeSummary}, #{statusCode}, #{durationMs}, #{createdTime})
     </insert>
 
     <select id="selectPage" resultMap="SysOperationLogResultMap">

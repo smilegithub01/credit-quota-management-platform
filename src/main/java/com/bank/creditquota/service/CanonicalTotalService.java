@@ -40,7 +40,7 @@ public class CanonicalTotalService {
     public static final String REASON_OTHER = "OTHER";
 
     public static final String CANONICAL_NOTE =
-            "单源口径：仅计 ACTIVE 且未到期顶层额度（父子不双计），冻结/到期/停用行贡献为 0；停用金额单独列示";
+            "单源口径：仅计 ACTIVE 且未过期的顶层额度，按全账本有效父级去重，其他行贡献为 0";
 
     private static final BigDecimal ZERO_2 = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     private static final Set<String> INACTIVE_STATUSES = Set.of(
@@ -72,70 +72,67 @@ public class CanonicalTotalService {
      * 权威总额计算入口（纯静态方法便于单测与服务间零耦合复用）。
      */
     public static CanonicalTotalResult compute(Collection<CreditQuota> allQuotas, LocalDate asOfDate) {
-        LocalDate effectiveDate = asOfDate != null ? asOfDate : LocalDate.now();
-        Map<String, Integer> excludedByReason = new LinkedHashMap<>();
-        excludedByReason.put(REASON_INACTIVE, 0);
-        excludedByReason.put(REASON_FROZEN, 0);
-        excludedByReason.put(REASON_EXPIRED, 0);
-        excludedByReason.put(REASON_CHILD_DUPLICATE, 0);
-        excludedByReason.put(REASON_OTHER, 0);
+        return scope(allQuotas, asOfDate).summarize(allQuotas);
+    }
 
-        if (allQuotas == null || allQuotas.isEmpty()) {
-            return buildResult(QuotaBalance.empty(), List.of(), 0, 0, excludedByReason, ZERO_2);
-        }
-
-        int totalRows = allQuotas.size();
-        List<CreditQuota> activePool = new ArrayList<>();
-        Set<Long> activeIds = new HashSet<>();
-        BigDecimal excludedInactiveLimit = BigDecimal.ZERO;
-
-        for (CreditQuota q : allQuotas) {
-            if (q == null) {
-                increment(excludedByReason, REASON_OTHER);
-                continue;
+    /** 用同一业务日期及全账本有效父节点判断纳入范围，避免翻页或搜索后重复计入子额度。 */
+    public static Scope scope(Collection<CreditQuota> ledger, LocalDate asOfDate) {
+        LocalDate date = asOfDate == null ? LocalDate.now() : asOfDate;
+        Set<Long> ids = new HashSet<>();
+        if (ledger != null) {
+            for (CreditQuota q : ledger) {
+                if (isCountableActive(q, date) && q.getQuotaId() != null) {
+                    ids.add(q.getQuotaId());
+                }
             }
+        }
+        return new Scope(date, Set.copyOf(ids));
+    }
+
+    public record Scope(LocalDate date, Set<Long> activeIds) {
+        public String exclusionReason(CreditQuota q) {
+            if (q == null) return REASON_OTHER;
             String status = normalizeStatus(q.getQuotaStatus());
-            if ("FROZEN".equals(status)) {
-                increment(excludedByReason, REASON_FROZEN);
-                excludedInactiveLimit = excludedInactiveLimit.add(safe(q.getTotalQuota()));
-                continue;
-            }
-            if (INACTIVE_STATUSES.contains(status)) {
-                increment(excludedByReason, REASON_INACTIVE);
-                excludedInactiveLimit = excludedInactiveLimit.add(safe(q.getTotalQuota()));
-                continue;
-            }
-            if ("EXPIRED".equals(status) || isExpiredByDate(q, effectiveDate)) {
-                increment(excludedByReason, REASON_EXPIRED);
-                excludedInactiveLimit = excludedInactiveLimit.add(safe(q.getTotalQuota()));
-                continue;
-            }
-            if (!"ACTIVE".equals(status)) {
-                increment(excludedByReason, REASON_INACTIVE);
-                excludedInactiveLimit = excludedInactiveLimit.add(safe(q.getTotalQuota()));
-                continue;
-            }
-            activePool.add(q);
-            if (q.getQuotaId() != null) {
-                activeIds.add(q.getQuotaId());
-            }
+            if ("FROZEN".equals(status)) return REASON_FROZEN;
+            if (INACTIVE_STATUSES.contains(status)) return REASON_INACTIVE;
+            if ("EXPIRED".equals(status) || isExpiredByDate(q, date)) return REASON_EXPIRED;
+            if (!"ACTIVE".equals(status)) return REASON_INACTIVE;
+            Long parent = q.getParentQuotaId();
+            return parent != null && !parent.equals(q.getQuotaId()) && activeIds.contains(parent)
+                    ? REASON_CHILD_DUPLICATE : null;
         }
 
-        // 在 ACTIVE 未过期集合内按 parentQuotaId 去重（父子绝不双计）
-        List<CreditQuota> included = new ArrayList<>();
-        for (CreditQuota q : activePool) {
-            Long parentId = q.getParentQuotaId();
-            if (parentId != null && activeIds.contains(parentId)
-                    && (q.getQuotaId() == null || !parentId.equals(q.getQuotaId()))) {
-                increment(excludedByReason, REASON_CHILD_DUPLICATE);
-                continue;
-            }
-            included.add(q);
+        public CreditQuota detail(CreditQuota quota) {
+            CreditQuota row = QuotaBalanceCalculator.forDisplay(quota, date);
+            String reason = exclusionReason(quota);
+            row.setIncludedInTotal(reason == null);
+            row.setExclusionReason(reason);
+            return row;
         }
 
-        QuotaBalance balance = QuotaBalanceCalculator.summarize(included, effectiveDate);
-        int excludedCount = totalRows - included.size();
-        return buildResult(balance, included, totalRows, excludedCount, excludedByReason, scale(excludedInactiveLimit));
+        public CanonicalTotalResult summarize(Collection<CreditQuota> rows) {
+            Map<String, Integer> reasons = new LinkedHashMap<>();
+            for (String key : List.of(REASON_INACTIVE, REASON_FROZEN, REASON_EXPIRED,
+                    REASON_CHILD_DUPLICATE, REASON_OTHER)) {
+                reasons.put(key, 0);
+            }
+            List<CreditQuota> included = new ArrayList<>();
+            BigDecimal inactive = ZERO_2;
+            if (rows == null) rows = List.of();
+            for (CreditQuota q : rows) {
+                String reason = exclusionReason(q);
+                if (reason == null) {
+                    included.add(q);
+                } else {
+                    increment(reasons, reason);
+                    if (q != null && !REASON_CHILD_DUPLICATE.equals(reason)) {
+                        inactive = inactive.add(safe(q.getTotalQuota()));
+                    }
+                }
+            }
+            return buildResult(QuotaBalanceCalculator.summarize(included, date), included,
+                    rows.size(), rows.size() - included.size(), reasons, scale(inactive), date);
+        }
     }
 
     /**
@@ -160,8 +157,9 @@ public class CanonicalTotalService {
                                                     int totalRowCount,
                                                     int excludedRowCount,
                                                     Map<String, Integer> excludedByReason,
-                                                    BigDecimal excludedInactiveLimit) {
+                                                    BigDecimal excludedInactiveLimit, LocalDate date) {
         Map<String, Object> filterBasis = new LinkedHashMap<>();
+        filterBasis.put("asOfDate", date.toString());
         filterBasis.put("totalRowCount", totalRowCount);
         filterBasis.put("includedRowCount", included.size());
         filterBasis.put("excludedRowCount", excludedRowCount);

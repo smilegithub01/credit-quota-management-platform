@@ -20,10 +20,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /**
- * Batch 4 #3: 验证未传 quotaId 命中 UQMS-B002 时：
+ * 批 2：定位与候选用同一个匹配集：
  * 1. 保持 decision = BLOCK 与 errorCode = UQMS-B002；
  * 2. message 与 rules[].message 不泄漏任何其他 quotaId；
- * 3. candidates 结构化返回该客户名下真实存在的额度列表，供前端点选回填；
+ * 3. B002 不允许其他产品成为可选目标，未选产品或多条同品种时才展示匹配候选；
  * 4. 产品中文别名（如「流动资金贷款」/「流贷」）安全标准化映射为 WORKING_CAPITAL。
  */
 class PreflightB002CandidatesTest {
@@ -69,7 +69,7 @@ class PreflightB002CandidatesTest {
     }
 
     @Test
-    void cust0001WorkingCapital_blocksWithB002_noLeakInMessages_returnsCandidates() {
+    void cust0001WorkingCapital_blocksWithB002_noUnrelatedCandidates() {
         CreditQuota creditLine = quota(101L, "CUST0001", "CUSTOMER", "CREDIT_LINE",
                 "100000000.00", "20000000.00", "0.00", "ACTIVE", "REVOLVING");
         CreditQuota fixedAsset = quota(102L, "CUST0001", "PRODUCT", "FIXED_ASSET_LOAN",
@@ -93,7 +93,12 @@ class PreflightB002CandidatesTest {
                 r.getMessage() != null && (r.getMessage().contains("101") || r.getMessage().contains("102"))));
         assertFalse(resp.getSummary() != null && (resp.getSummary().contains("101") || resp.getSummary().contains("102")));
 
-        // 结构化返回客户名下真实候选额度
+        assertTrue(resp.getCandidates().isEmpty());
+
+        req.setProductType(null);
+        resp = preflightService.check(req);
+        assertEquals("WARN", resp.getDecision());
+        assertTrue(resp.getSummary().contains("尚未校验"));
         assertEquals(2, resp.getCandidates().size());
         PreflightCandidateDTO c1 = resp.getCandidates().get(0);
         assertEquals(101L, c1.getQuotaId());
@@ -116,7 +121,7 @@ class PreflightB002CandidatesTest {
         assertEquals("FIXED_ASSET_LOAN", PreflightCheckService.normalizeProductType("固定资产贷款"));
         assertEquals("BANK_ACCEPTANCE", PreflightCheckService.normalizeProductType("银票"));
 
-        // 用中文别名「流贷」发起 CUST0001 预检，仍标准化为 WORKING_CAPITAL 并命中 B002 + 返回候选
+        // 用中文别名「流贷」发起 CUST0001 预检，仍标准化为 WORKING_CAPITAL 并命中 B002，不返回综合授信
         CreditQuota creditLine = quota(101L, "CUST0001", "CUSTOMER", "CREDIT_LINE",
                 "100000000.00", "20000000.00", "0.00", "ACTIVE", "REVOLVING");
         when(creditQuotaMapper.selectByCustomerId("CUST0001")).thenReturn(List.of(creditLine));
@@ -132,8 +137,10 @@ class PreflightB002CandidatesTest {
         assertEquals("WORKING_CAPITAL", resp.getProductType());
         assertEquals(PreflightCheckService.STATUS_BLOCK, resp.getDecision());
         assertTrue(resp.getRules().stream().anyMatch(r -> UqmsErrorCode.B002.getCode().equals(r.getErrorCode())));
-        assertEquals(1, resp.getCandidates().size());
-        assertEquals(101L, resp.getCandidates().get(0).getQuotaId());
+        assertTrue(resp.getCandidates().isEmpty());
+        when(creditQuotaMapper.selectById(101L)).thenReturn(creditLine);
+        req.setQuotaId(101L);
+        assertEquals("UQMS-B002", preflightService.check(req).getErrorCode());
     }
 
     @Test
@@ -169,9 +176,67 @@ class PreflightB002CandidatesTest {
                 r.getMessage() != null && (r.getMessage().contains("212") || r.getMessage().contains("200"))));
         assertFalse(resp.getSummary() != null && (resp.getSummary().contains("212") || resp.getSummary().contains("200")));
 
-        // 统一单账本不删记录，仅优化排序
+        assertTrue(resp.getCandidates().isEmpty());
+        req.setProductType(null);
+        resp = preflightService.check(req);
+        assertEquals("WARN", resp.getDecision());
+        assertEquals(List.of(1L, 5L, 2L), resp.getCandidates().stream().map(PreflightCandidateDTO::getQuotaId).toList());
+
+        // 独立校验展示排序，含不可用于新增占用的行。
+        resp.setCandidates(PreflightLayerEvaluator.buildCandidates(
+                List.of(demoFirst, zeroAvail, frozenReal, realFixed, realCreditLine, demoSecond), null, LocalDate.now()));
         List<Long> orderedIds = resp.getCandidates().stream().map(PreflightCandidateDTO::getQuotaId).toList();
         assertEquals(List.of(1L, 5L, 2L, 3L, 200L, 212L), orderedIds);
         assertEquals("CREDIT_LINE", resp.getCandidates().get(0).getProductType());
+    }
+
+    @Test
+    void workingCapitalOnlyOffersMatchingProductsAndRecheckUsesSameBalance() {
+        CreditQuota q = quota(3L, "C1", "PRODUCT", "LOAN", "30000000", "8000000", "1000000", "ACTIVE", null);
+        q.setProductCode("WORKING_CAPITAL");
+        q.setApprovalId(88L);
+        CreditQuota alias = quota(4L, "C1", "PRODUCT", "流贷", "1000", "10", "0", "ACTIVE", null);
+        CreditQuota usd = quota(5L, "C1", "PRODUCT", "流贷", "1000", "10", "0", "ACTIVE", null);
+        usd.setCurrency("USD");
+        CreditQuota sim = quota(6L, "C1", "PRODUCT", "流贷", "1000", "10", "0", "ACTIVE", null);
+        sim.setDataRealm("SIM");
+        CreditQuota expired = quota(7L, "C1", "PRODUCT", "流贷", "1000", "10", "0", "ACTIVE", null);
+        expired.setExpireDate(LocalDate.now().minusDays(1).atStartOfDay());
+        CreditQuota parent = quota(8L, "C1", "CUSTOMER", "流贷", "60000000", "0", "0", "ACTIVE", null);
+        q.setParentQuotaId(8L);
+        when(creditQuotaMapper.selectById(8L)).thenReturn(parent);
+        when(creditQuotaMapper.selectById(3L)).thenReturn(q);
+        when(creditQuotaMapper.selectByCustomerId("C1")).thenReturn(List.of(q, alias, usd, sim, expired, parent));
+        PreflightCheckRequestDTO req = new PreflightCheckRequestDTO();
+        req.setCustomerId("C1");
+        req.setActionType("OCCUPY");
+        req.setAmount(new BigDecimal("5000000"));
+        req.setProductType(" 流动资金 ");
+        req.setOrigCurrency("CNY");
+        var pending = preflightService.check(req);
+        assertEquals("WARN", pending.getDecision());
+        assertEquals(List.of(3L, 4L), pending.getCandidates().stream().map(PreflightCandidateDTO::getQuotaId).toList());
+        assertTrue(pending.getCandidates().stream().allMatch(c -> "WORKING_CAPITAL".equals(c.getProductType())));
+        req.setQuotaId(3L);
+        var result = preflightService.check(req);
+        assertEquals("PASS", result.getDecision());
+        assertEquals("WORKING_CAPITAL", result.getProductType());
+        assertEquals(pending.getCandidates().get(0).getAvailable(), result.getAvailableExposure());
+        assertEquals(new BigDecimal("21000000.00"), result.getAvailableExposure());
+        assertEquals(new BigDecimal("16000000.00"), result.getLayerResults().get(0).getProjectedRemaining());
+        assertEquals("MODEL_GAP", result.getLayerResults().get(1).getStatus());
+        assertNull(result.getLayerResults().get(1).getAvailable());
+        assertEquals(8L, result.getLayerResults().get(2).getQuotaId());
+        assertTrue(result.getSummary().contains("批复层未校验"));
+        req.setQuotaId(null);
+        when(creditQuotaMapper.selectByCustomerId("C1")).thenReturn(List.of(expired, parent));
+        var outOfDate = preflightService.check(req);
+        assertEquals("BLOCK", outOfDate.getVerdict());
+        assertEquals("UQMS-B006", outOfDate.getErrorCode());
+        assertTrue(outOfDate.getCandidates().isEmpty());
+        req.setRealm("SIM");
+        var blocked = preflightService.check(req);
+        assertEquals("BLOCK", blocked.getDecision());
+        assertTrue(blocked.getCandidates().isEmpty());
     }
 }

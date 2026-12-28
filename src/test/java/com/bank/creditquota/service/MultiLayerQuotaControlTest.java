@@ -360,15 +360,26 @@ class MultiLayerQuotaControlTest {
         rel.setControlRatio(80.0);
         rel.setStatus("ACTIVE");
         when(groupRelationshipMapper.selectByParentCustomerId("GRP-1")).thenReturn(List.of(rel));
-        when(creditQuotaMapper.selectByCustomerId("SUB-1")).thenReturn(List.of(child));
+        // 仅成员行在账本中时，父级缺失，成员可独立计入。
+        when(creditQuotaMapper.selectAll()).thenReturn(List.of(child));
 
         QuotaResponseDTO memberResp = service.getGroupMemberQuotas("GRP-1");
         assertTrue(memberResp.isSuccess());
-        assertEquals(new BigDecimal("400"), memberResp.getTotalAmount());
+        assertEquals(new BigDecimal("400.00"), memberResp.getTotalAmount());
         @SuppressWarnings("unchecked")
         List<GroupMemberQuotaDTO> members = (List<GroupMemberQuotaDTO>) memberResp.getData();
         assertEquals(1, members.size());
         assertEquals("测试子公司", members.get(0).getCustomerName());
-        assertEquals(new BigDecimal("300"), members.get(0).getAvailableQuota());
+        assertEquals(new BigDecimal("300.00"), members.get(0).getAvailableQuota());
+
+        // 父级存在时仍保留单笔余额，但客户、成员贡献及集团总额都不能重复计入。
+        when(creditQuotaMapper.selectAll()).thenReturn(List.of(group, child));
+        assertEquals(new BigDecimal("0.00"), service.getTotalQuotaInfo("SUB-1").getTotalAmount());
+        assertEquals(new BigDecimal("1000.00"), service.getGroupTotalQuotaInfo("GRP-1").getTotalAmount());
+        var withParent = service.getGroupMemberQuotas("GRP-1");
+        assertEquals(new BigDecimal("0.00"), withParent.getTotalAmount());
+        var detail = ((GroupMemberQuotaDTO) ((List<?>) withParent.getData()).get(0)).getQuotas().get(0);
+        assertEquals("CHILD_DUPLICATE", detail.getExclusionReason());
+        assertEquals(new BigDecimal("300.00"), detail.getAvailableQuota());
     }
 }

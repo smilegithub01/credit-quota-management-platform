@@ -485,6 +485,8 @@ CREATE TABLE t_sys_operation_log (
     method VARCHAR(10) COMMENT 'HTTP方法',
     path VARCHAR(255) COMMENT '请求路径',
     ip VARCHAR(64) COMMENT '来源IP',
+    source VARCHAR(128) COMMENT '认证来源',
+    change_summary TEXT COMMENT '请求操作及脱敏变更摘要',
     status_code INT COMMENT '响应状态码',
     duration_ms BIGINT COMMENT '耗时(毫秒)',
     created_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',

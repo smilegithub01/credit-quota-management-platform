@@ -340,11 +340,8 @@ public class TempLimitService {
             return Collections.emptyList();
         }
         List<ExpiringQuotaItem> items = new ArrayList<>();
-        for (CreditQuota quota : all) {
-            if (quota == null || quota.getExpireDate() == null) {
-                continue;
-            }
-            if (!CanonicalTotalService.isCountableActive(quota, effectiveToday)) {
+        for (CreditQuota quota : CanonicalTotalService.compute(all, effectiveToday).includedQuotas()) {
+            if (quota.getExpireDate() == null) {
                 continue;
             }
             LocalDate expireDate = quota.getExpireDate().toLocalDate();

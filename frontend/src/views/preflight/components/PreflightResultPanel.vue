@@ -178,7 +178,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="cand in candidates" :key="cand.quotaId" class="row--pass candidate-row" @click="onSelectCandidate(cand)">
+              <tr v-for="cand in candidates" :key="cand.quotaId" class="candidate-row" @click="onSelectCandidate(cand)">
                 <td class="mono-code cell-strong nowrap-cell">#{{ cand.quotaId }}</td>
                 <td class="nowrap-cell">{{ cand.productType || '—' }}</td>
                 <td class="cell-muted nowrap-cell">{{ levelLabel(cand.quotaLevel) }}</td>
@@ -206,15 +206,15 @@
         </div>
       </section>
 
-      <!-- 四层额度逐层校验明细 -->
+      <!-- 额度分层校验明细 -->
       <section v-if="layerResults.length > 0" class="pf-card recon-card">
         <div class="card-head recon-head">
           <div>
             <div class="card-title-wrap">
               <el-icon class="card-icon"><List /></el-icon>
-              <h3>四层额度逐层校验明细</h3>
+              <h3>额度分层校验明细</h3>
             </div>
-            <p class="card-sub">按 产品 / 批复 / 单户 / 集团 顺序逐层核验（共 {{ layerResults.length }} 层）</p>
+            <p class="card-sub">按已挂接额度核验。模型缺口及无挂接层未参与校验。</p>
           </div>
         </div>
         <div class="table-scroll">
@@ -234,17 +234,17 @@
             <tbody>
               <tr
                 v-for="(layer, idx) in layerResults"
-                :key="layer.layerCode || idx"
+                :key="layer.quotaId ?? layer.layerCode ?? idx"
                 :class="[
                   layerRowClass(layer),
-                  { 'row--bottleneck': !isLayerNotApplicable(layer) && result.blockedLayer && layer.layerCode === result.blockedLayer }
+                  { 'row--bottleneck': !isLayerNotApplicable(layer) && layer.status === 'BLOCK' && layer.layerCode === result.blockedLayer }
                 ]"
               >
                 <td>
                   <div class="rule-name-row">
                     <span class="rule-name">{{ layer.layerName || layer.layerCode || '—' }}</span>
                     <span v-if="layer.layerCode" class="rule-code mono-code">{{ layer.layerCode }}</span>
-                    <span v-if="result.blockedLayer && layer.layerCode === result.blockedLayer" class="bottleneck-badge">阻断层</span>
+                    <span v-if="layer.status === 'BLOCK' && layer.layerCode === result.blockedLayer" class="bottleneck-badge">阻断层</span>
                     <span v-if="layer.quotaId" class="cell-muted mono-code">#{{ layer.quotaId }}</span>
                   </div>
                   <div v-if="layer.transferFromQuotaId || (hasNumber(layer.transferAmount) && Number(layer.transferAmount) > 0)" class="transfer-note tabular">
@@ -398,7 +398,7 @@ export default {
         : `pill--${String(layer.status || 'PASS').toLowerCase()}`
     )
     const layerStatusText = (layer) => (
-      isLayerNotApplicable(layer) ? '无挂接' : (statusLabel(layer.status) || '—')
+      layer.status === 'MODEL_GAP' ? '未校验' : isLayerNotApplicable(layer) ? '无挂接' : (statusLabel(layer.status) || '—')
     )
 
     return {

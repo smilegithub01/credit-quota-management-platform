@@ -47,6 +47,8 @@ public class DataVersionService {
                 ? lastWrite.getCreatedTime().toString()
                 : null);
         meta.put("lastWriteAuditSource", lastWrite != null ? blankToNull(lastWrite.getPath()) : null);
+        meta.put("lastWriteAuditOrigin", lastWrite != null ? blankToNull(lastWrite.getSource()) : null);
+        meta.put("lastWriteAuditStatus", lastWrite != null ? lastWrite.getStatusCode() : null);
         meta.put("lastWriteAuditOperator", lastWrite != null ? blankToNull(lastWrite.getOperator()) : null);
         meta.put("lastWriteAuditMethod", lastWrite != null ? blankToNull(lastWrite.getMethod()) : null);
         return meta;

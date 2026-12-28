@@ -232,7 +232,7 @@ class Batch2PreflightAndWarningTest {
     }
 
     @Test
-    void missingLayers_alwaysEmitFourRowsWithNotApplicableAndNullAmounts() {
+    void missingLayers_explainApprovalGapAndKeepAmountsNull() {
         CreditQuota prod = quota(3L, "CUST0002", "PRODUCT", "30000000.00", "8000000.00", "0.00", "1000000.00", "ACTIVE", "REVOLVING");
         PreflightLayerEvaluator.EvaluationSummary summary = PreflightLayerEvaluator.evaluate(
                 new PreflightLayerEvaluator.EvaluationContext(
@@ -251,8 +251,13 @@ class Batch2PreflightAndWarningTest {
             PreflightLayerResultDTO row = summary.layers().get(i + 1);
             assertEquals(expectedCodes[i], row.getLayerCode());
             assertEquals(expectedNames[i], row.getLayerName());
-            assertEquals(PreflightLayerEvaluator.STATUS_NOT_APPLICABLE, row.getStatus());
-            assertEquals(PreflightLayerEvaluator.NOTE_NOT_APPLICABLE, row.getNote());
+            if (i == 0) {
+                assertEquals("MODEL_GAP", row.getStatus());
+                assertTrue(row.getNote().contains("未校验批复层"));
+            } else {
+                assertEquals(PreflightLayerEvaluator.STATUS_NOT_APPLICABLE, row.getStatus());
+                assertEquals(PreflightLayerEvaluator.NOTE_NOT_APPLICABLE, row.getNote());
+            }
             assertNull(row.getLimit());
             assertNull(row.getOccupied());
             assertNull(row.getFrozenOccupied());

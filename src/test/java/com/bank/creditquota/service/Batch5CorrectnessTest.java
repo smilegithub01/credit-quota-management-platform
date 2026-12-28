@@ -1,6 +1,7 @@
 package com.bank.creditquota.service;
 
 import com.bank.creditquota.controller.UnifiedCreditController;
+import com.bank.creditquota.service.impl.UnifiedCreditServiceImpl;
 import com.bank.creditquota.dto.ExpiringQuotaItem;
 import com.bank.creditquota.dto.PreflightCandidateDTO;
 import com.bank.creditquota.dto.PreflightCheckRequestDTO;
@@ -107,7 +108,47 @@ class Batch5CorrectnessTest {
         ReflectionTestUtils.setField(dataViewService, "creditQuotaMapper", quotaMapper);
         ReflectionTestUtils.setField(dataViewService, "groupRelationshipMapper", groupRelMapper);
         ReflectionTestUtils.setField(dataViewService, "quotaUsageDetailMapper", usageMapper);
-        Map<String, Object> layersSummary = (Map<String, Object>) dataViewService.layers(true).get("summary");
+        Map<String, Object> layers = dataViewService.layers(true);
+        Map<String, Object> layersSummary = (Map<String, Object>) layers.get("summary");
+        List<Map<String, Object>> customerRows = (List<Map<String, Object>>) layers.get("customers");
+        Map<String, Object> cut22 = customerRows.stream().filter(r -> "CUT22".equals(r.get("customerId")))
+                .findFirst().orElseThrow();
+        assertEquals(new BigDecimal("0.00"), cut22.get("totalQuota"));
+        assertEquals(new BigDecimal("0.00"), cut22.get("availableQuota"));
+
+        UnifiedCreditServiceImpl service = new UnifiedCreditServiceImpl();
+        ReflectionTestUtils.setField(service, "creditQuotaMapper", quotaMapper);
+        when(quotaMapper.countPage(null, null, null)).thenReturn(6L);
+        when(quotaMapper.selectPage(0, 10, null, null, null)).thenReturn(all);
+        var page = service.pageQuotas(1, 10, null, null, null);
+        assertEquals(ledger, page.getSummary());
+        assertEquals(ledger, page.getPageSummary());
+        assertEquals(ledger.get("filterBasis"), page.getFilterBasis());
+        assertEquals(List.of(10L, 20L), page.getList().stream().filter(CreditQuota::getIncludedInTotal)
+                .map(CreditQuota::getQuotaId).toList());
+        assertEquals("INACTIVE", page.getList().get(3).getExclusionReason());
+        assertEquals(new BigDecimal("550000000.00"), page.getList().get(3).getTotalQuota());
+        assertEquals(new BigDecimal("0.00"), page.getList().get(3).getAvailableQuota());
+
+        // 每页仅有一行时仍然按全账本去重，所有页相加可复算汇总。
+        for (int i = 0; i < all.size(); i++) {
+            when(quotaMapper.selectPage(i, 1, null, null, null)).thenReturn(List.of(all.get(i)));
+        }
+        for (String field : List.of("totalQuota", "usedQuota", "frozenQuota", "availableQuota")) {
+            BigDecimal sum = BigDecimal.ZERO;
+            for (int i = 0; i < all.size(); i++) {
+                var one = service.pageQuotas(i + 1, 1, null, null, null);
+                BigDecimal amount = (BigDecimal) one.getPageSummary().get(field);
+                if (!one.getList().get(0).getIncludedInTotal()) assertEquals(0, amount.signum());
+                sum = sum.add(amount);
+            }
+            assertEquals(ledger.get(field), sum);
+        }
+        when(quotaMapper.selectPage(0, 10, "MEM01", null, null)).thenReturn(List.of(childL3));
+        var member = service.pageQuotas(1, 10, "MEM01", null, null);
+        assertEquals("CHILD_DUPLICATE", member.getList().get(0).getExclusionReason());
+        assertEquals(new BigDecimal("0.00"), member.getPageSummary().get("totalQuota"));
+        assertEquals(ledger, member.getSummary());
         Map<String, Object> groupsResp = dataViewService.groups(true);
 
         // 预期仅计 groupL1 (10亿) + singleL3 (5亿) = 15亿；CUT22(5.5亿)/FROZEN(1亿)/EXPIRED(0.8亿)/childL3(6亿)均贡献为 0
@@ -119,7 +160,7 @@ class Batch5CorrectnessTest {
         // available: 15亿 - 2.8亿 - 0.8亿 = 11.4亿
         BigDecimal expectedAvail = new BigDecimal("1140000000.00");
 
-        for (Map<String, Object> m : List.of(dash, ledger, layersSummary, groupsResp)) {
+        for (Map<String, Object> m : List.of(dash, ledger, layersSummary, groupsResp, page.getPageSummary())) {
             assertEquals(expectedTotal, m.get("totalQuota"));
             assertEquals(expectedUsed, m.get("usedQuota"));
             assertEquals(expectedFrozen, m.get("frozenQuota"));
@@ -216,9 +257,11 @@ class Batch5CorrectnessTest {
         CreditQuota expiredPast = quota(6L, null, "C6", "PRODUCT", "WORKING_CAPITAL",
                 "ACTIVE", "10000000.00", "0.00", "0.00", "0.00", TODAY.minusDays(1));
 
+        CreditQuota child = quota(7L, 1L, "C1", "PRODUCT", "WORKING_CAPITAL",
+                "ACTIVE", "10000000", "0", "0", "0", TODAY.plusDays(5));
         CreditQuotaMapper quotaMapper = mock(CreditQuotaMapper.class);
         when(quotaMapper.selectAll()).thenReturn(List.of(
-                activeIn10, frozenIn5, inactiveIn5, disabledIn5, closedIn5, expiredPast));
+                activeIn10, frozenIn5, inactiveIn5, disabledIn5, closedIn5, expiredPast, child));
 
         TempLimitService tempLimitService = new TempLimitService(
                 quotaMapper, mock(ApprovalActionMapper.class), mock(CreditNodeLockMapper.class));
@@ -227,6 +270,56 @@ class Batch5CorrectnessTest {
         assertEquals(1, items.size());
         assertEquals(1L, items.get(0).getQuotaId());
         assertEquals(new BigDecimal("21000000.00"), items.get(0).getAvailableQuota());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void product3UsesLedgerBalanceInTreeDrilldownGroupMemberAndProduct() {
+        CreditQuota q = quota(3L, null, "C1", "PRODUCT", "TRADE_FINANCE", "ACTIVE",
+                "30000000", "9000000", "1000000", "1000000", TODAY);
+        q.setUsedQuota(new BigDecimal("9000000"));
+        q.setAvailableQuota(new BigDecimal("22000000"));
+        q.setAvailableExposure(new BigDecimal("14000000"));
+        var mapper = mock(CreditQuotaMapper.class);
+        when(mapper.selectAll()).thenReturn(List.of(q));
+        when(mapper.selectById(3L)).thenReturn(q);
+        when(mapper.selectByCustomerId("C1")).thenReturn(List.of(q));
+        var customers = mock(CustomerInfoMapper.class);
+        when(customers.selectAll()).thenReturn(List.of(cust("C1", "CORP"), cust("G1", "GROUP")));
+        var relations = mock(GroupRelationshipMapper.class);
+        var rel = new GroupRelationship();
+        rel.setParentCustomerId("G1");
+        rel.setChildCustomerId("C1");
+        rel.setStatus("ACTIVE");
+        when(relations.selectAll()).thenReturn(List.of(rel));
+        var views = new DataViewService();
+        ReflectionTestUtils.setField(views, "creditQuotaMapper", mapper);
+        ReflectionTestUtils.setField(views, "customerInfoMapper", customers);
+        ReflectionTestUtils.setField(views, "groupRelationshipMapper", relations);
+        ReflectionTestUtils.setField(views, "creditApplicationMapper", mock(CreditApplicationMapper.class));
+        ReflectionTestUtils.setField(views, "quotaUsageDetailMapper", mock(QuotaUsageDetailMapper.class));
+
+        var service = new UnifiedCreditServiceImpl();
+        ReflectionTestUtils.setField(service, "creditQuotaMapper", mapper);
+        var hierarchy = service.getQuotaHierarchy(3L);
+        var controller = new UnifiedCreditController();
+        ReflectionTestUtils.setField(controller, "unifiedCreditService", service);
+        BigDecimal expected = new BigDecimal("21000000.00");
+        assertEquals(expected, controller.getCreditQuota(3L).getBody().getAvailableQuota());
+        assertEquals(expected, hierarchy.getTree().getAvailableQuota());
+        assertEquals(expected, hierarchy.getCurrentQuota().getAvailableQuota());
+        assertEquals(expected, service.getCustomerQuotaHierarchy("C1").get(0).getAvailableQuota());
+        var group = ((List<Map<String, Object>>) views.groups().get("groups")).get(0);
+        var member = ((List<Map<String, Object>>) group.get("members")).get(0);
+        var product = ((List<Map<String, Object>>) member.get("products")).get(0);
+        var layer = ((List<Map<String, Object>>) views.layers().get("quotas")).get(0);
+        var detail = ((List<Map<String, Object>>) views.drilldown("C1").get("quotaTree")).get(0);
+        for (var row : List.of(group, member, product, layer, detail)) {
+            assertEquals(expected, row.get("availableQuota"));
+            assertEquals(new BigDecimal("8000000.00"), row.get("usedQuota"));
+            assertEquals(new BigDecimal("1000000.00"), row.get("frozenQuota"));
+        }
+        assertEquals(new BigDecimal("22000000"), q.getAvailableQuota());
     }
 
     private CreditQuota quota(Long id, Long parentId, String cid, String level, String type,

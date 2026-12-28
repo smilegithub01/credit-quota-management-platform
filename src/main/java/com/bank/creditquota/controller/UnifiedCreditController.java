@@ -304,37 +304,22 @@ public class UnifiedCreditController {
         if (page != null) {
             PageResult<CreditQuota> pageResult = unifiedCreditService.pageQuotas(
                     page, size != null ? size : 10, customerId, quotaType, quotaStatus);
-            if (pageResult != null) {
+            if (pageResult != null && !(pageResult instanceof com.bank.creditquota.dto.QuotaPage)) {
                 pageResult.setList(applyCanonicalBalances(pageResult.getList()));
             }
             return ResponseEntity.ok(pageResult);
         }
-        return ResponseEntity.ok(applyCanonicalBalances(unifiedCreditService.getAllCreditQuotas()));
+        List<CreditQuota> all = unifiedCreditService.getAllCreditQuotas();
+        var scope = CanonicalTotalService.scope(all, java.time.LocalDate.now());
+        return ResponseEntity.ok(all.stream().map(scope::detail).toList());
     }
 
-    /** 只读输出层统一按五词公式回填余额，不修改数据库原始列 */
     private CreditQuota applyCanonicalBalance(CreditQuota quota) {
-        if (quota == null) {
-            return null;
-        }
-        QuotaBalanceCalculator.QuotaBalance bal = QuotaBalanceCalculator.calculate(quota);
-        quota.setNominalOccupied(bal.nominalOccupied());
-        quota.setMitigantDeducted(bal.mitigantDeducted());
-        quota.setExposureOccupied(bal.exposureOccupied());
-        quota.setFrozenQuota(bal.frozenOccupied());
-        quota.setAvailableQuota(bal.available());
-        quota.setAvailableExposure(bal.available());
-        return quota;
+        return QuotaBalanceCalculator.forDisplay(quota, java.time.LocalDate.now());
     }
 
     private List<CreditQuota> applyCanonicalBalances(List<CreditQuota> quotas) {
-        if (quotas == null || quotas.isEmpty()) {
-            return quotas;
-        }
-        for (CreditQuota q : quotas) {
-            applyCanonicalBalance(q);
-        }
-        return quotas;
+        return quotas == null ? null : quotas.stream().map(this::applyCanonicalBalance).toList();
     }
 
     // 额度使用明细接口

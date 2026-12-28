@@ -18,10 +18,12 @@
           <el-icon><Refresh /></el-icon>
           <span>检测状态</span>
         </el-button>
+        <DemoOnlyBadge title="重置会清除演练记录" />
         <el-button
           size="small"
           type="warning"
           plain
+          :disabled="checkingStatus || envState !== 'ready'"
           :loading="resettingSim"
           @click="handleSimReset"
         >
@@ -108,10 +110,11 @@
         </div>
 
         <div class="editor-footer">
+          <DemoOnlyBadge title="提交演练报文" />
           <el-button
             type="primary"
             :loading="dispatching"
-            :disabled="Boolean(jsonError)"
+            :disabled="checkingStatus || envState !== 'ready' || Boolean(jsonError)"
             @click="handleDispatch"
           >
             <el-icon><Promotion /></el-icon>
@@ -465,7 +468,7 @@ export default {
       checkingStatus.value = true
       try {
         const res = await getSimulatorStatus()
-        if (res.ok && !res.disabled) {
+        if (res.ok && res.data?.enabled === true) {
           envState.value = 'ready'
           envMessage.value = res.message || '后端演练台已就绪，可安全发送 SIM_ 隔离演练报文。'
         } else if (res.disabled) {
@@ -574,7 +577,7 @@ export default {
       resettingSim.value = true
       try {
         const res = await resetSimulatorData()
-        if (res.ok && !res.disabled) {
+        if (res.ok && res.data?.enabled === true) {
           lastDispatch.value = null
           history.value = []
           ElMessage.success(res.message || 'SIM_ 隔离演练数据已重置')

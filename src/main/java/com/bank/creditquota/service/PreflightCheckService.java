@@ -3,7 +3,6 @@ package com.bank.creditquota.service;
 import com.bank.creditquota.common.BusinessException;
 import com.bank.creditquota.common.UqmsErrorCode;
 import com.bank.creditquota.dto.PreflightCandidateDTO;
-import com.bank.creditquota.dto.PreflightLayerResultDTO;
 import com.bank.creditquota.dto.PreflightCheckRequestDTO;
 import com.bank.creditquota.dto.PreflightCheckResponseDTO;
 import com.bank.creditquota.dto.PreflightCheckResponseDTO.ActionSuggestion;
@@ -150,55 +149,35 @@ public class PreflightCheckService {
             target = resolveTargetQuota(request, action);
         } catch (BusinessException be) {
             String errCode = extractUqmsCode(be.getMessage(), UqmsErrorCode.B002.getCode());
-            boolean candidateEligibleCode = UqmsErrorCode.B001.getCode().equals(errCode)
-                    || UqmsErrorCode.B003.getCode().equals(errCode);
-            boolean hasCustomerWithoutQuotaId = request.getQuotaId() == null
-                    && request.getCustomerId() != null && !request.getCustomerId().isBlank();
-            if (candidateEligibleCode && hasCustomerWithoutQuotaId) {
-                List<CreditQuota> customerRows = creditQuotaMapper.selectByCustomerId(request.getCustomerId().trim());
+            if (be instanceof QuotaResolver.SelectionRequired selection) {
                 List<PreflightCandidateDTO> candidates = PreflightLayerEvaluator.buildCandidates(
-                        customerRows, normalizedProduct, LocalDate.now());
+                        selection.rows, normalizedProduct, LocalDate.now());
                 if (!candidates.isEmpty()) {
                     resp.setCandidates(candidates);
-                    resp.setVerdict("WARN");
-                    resp.setDecision("WARN");
-                    resp.setSummary("未指定额度ID，已返回 " + candidates.size() + " 条候选额度供选择");
                     addRule(resp, "QUOTA_CANDIDATES", "候选额度选择", "找到 " + candidates.size() + " 条候选",
                             "额度台账 (t_credit_quota)", "待选择", STATUS_WARN, null,
-                            "未传额度ID，请从 candidates 列表中选择目标额度后重新试算");
+                            "请先选择目标额度并重新试算");
                     finalizeVerdict(resp);
+                    resp.setSummary("尚未校验额度，请从 " + candidates.size() + " 条匹配的候选中选择并重检。");
                     return resp;
-                }
-            }
-            if (UqmsErrorCode.B002.getCode().equals(errCode) && hasCustomerWithoutQuotaId && creditQuotaMapper != null) {
-                List<CreditQuota> customerRows = creditQuotaMapper.selectByCustomerId(request.getCustomerId().trim());
-                List<PreflightCandidateDTO> candidates = PreflightLayerEvaluator.buildCandidates(
-                        customerRows, null, LocalDate.now());
-                if (!candidates.isEmpty()) {
-                    resp.setCandidates(candidates);
                 }
             }
             addRule(resp, "QUOTA_EXIST", "目标额度定位", "未命中或数据校验失败", "额度台账 (t_credit_quota)",
                     "阻断", STATUS_BLOCK, errCode, be.getMessage());
-            addSuggestion(resp, "STATUS", "核对客户、产品、数据域或指定 quotaId",
+            if (UqmsErrorCode.B006.getCode().equals(errCode)) {
+                addSuggestion(resp, "STATUS", "核对授信有效期", "额度已过期，请核对续授信批复。", null, null, null, null);
+            } else {
+                addSuggestion(resp, "STATUS", "核对客户、产品、数据域或指定 quotaId",
                     UqmsErrorCode.B003.getCode().equals(errCode)
                             ? "存在多条同级候选或数据域异常，请明确指定 quotaId 或核查祖先链。"
                             : "请检查客户编号、额度ID、数据域与产品类型是否匹配，或在“额度管理”中先行创建对应授信额度。",
-                    null, null, null, null);
+                        null, null, null, null);
+            }
             finalizeVerdict(resp);
             persistSnapshotSafely(request, resp);
             return resp;
         }
         if (target == null) {
-            if (request.getQuotaId() == null && request.getCustomerId() != null
-                    && !request.getCustomerId().isBlank() && creditQuotaMapper != null) {
-                List<CreditQuota> customerRows = creditQuotaMapper.selectByCustomerId(request.getCustomerId().trim());
-                List<PreflightCandidateDTO> candidates = PreflightLayerEvaluator.buildCandidates(
-                        customerRows, null, LocalDate.now());
-                if (!candidates.isEmpty()) {
-                    resp.setCandidates(candidates);
-                }
-            }
             addRule(resp, "QUOTA_EXIST", "目标额度定位", "未找到匹配记录", "额度台账 (t_credit_quota)",
                     "无法试算", STATUS_BLOCK, UqmsErrorCode.B002.getCode(),
                     "未找到该客户/产品对应的授信额度记录");
@@ -231,12 +210,12 @@ public class PreflightCheckService {
         resp.setRevolvingType((target.getRevolvingType() != null && !target.getRevolvingType().isBlank())
                 ? target.getRevolvingType().trim().toUpperCase() : null);
         resp.setCustomerName(resolveCustomerName(target.getCustomerId()));
-        resp.setProductType(target.getQuotaType());
+        resp.setProductType(QuotaResolver.productForDisplay(target, normalizedProduct));
         boolean preAllocated = isPreAllocatedQuota(target);
         resp.setAllocationMode(preAllocated ? "PRE_ALLOCATED" : "SHARED");
 
-        ProductQuotaConfigDTO productCfg = resolveProductConfig(target.getQuotaType());
-        resp.setProductName(productCfg != null ? productCfg.getProductName() : target.getQuotaType());
+        ProductQuotaConfigDTO productCfg = resolveProductConfig(resp.getProductType());
+        resp.setProductName(productCfg != null ? productCfg.getProductName() : resp.getProductType());
 
         // C. 预检单口径：顶层、层级校验、追踪链、候选列表严格共用 QuotaBalanceCalculator 单源结果
         QuotaBalanceCalculator.QuotaBalance targetBalance = QuotaBalanceCalculator.calculate(target, LocalDate.now());
@@ -404,12 +383,12 @@ public class PreflightCheckService {
                         "剩余 ¥" + fmt(projectedTargetAvail),
                         STATUS_PASS, null, "自身可用额度/敞口充足");
             } else if (expectedOk) {
-                BigDecimal projWithExpected = effectiveAvailExposure.subtract(cnyExposure);
+                projectedTargetAvail = effectiveAvailExposure.subtract(cnyExposure);
                 addRule(resp, "SELF_BALANCE", "自身可用额度/敞口（含预计释放）",
                         "实占可用 ¥" + fmt(confirmedAvailExposure) + " + 预计释放 ¥" + fmt(expectedRelease)
                                 + " = ¥" + fmt(effectiveAvailExposure),
                         "≥ 拟占敞口 ¥" + fmt(cnyExposure) + "（口径=WITH_EXPECTED）",
-                        "预计剩余 ¥" + fmt(projWithExpected),
+                        "预计剩余 ¥" + fmt(projectedTargetAvail),
                         STATUS_CONDITIONAL_PASS, null,
                         "仅实占口径缺口 ¥" + fmt(cnyExposure.subtract(confirmedAvailExposure))
                                 + "，计入预计释放 ¥" + fmt(expectedRelease) + " 后有条件通过（CONDITIONAL_PASS）");
@@ -476,7 +455,8 @@ public class PreflightCheckService {
             BigDecimal ancAvail = ancBal.available();
             BigDecimal ancProj = checkAncCap ? ancAvail.subtract(cnyExposure) : ancAvail;
             String ancStatus = STATUS_PASS;
-            String ancNote = checkAncCap ? "共享上限校验通过" : "预分配模式（不重复扣减上级余额）";
+            String ancNote = checkAncCap ? "共享上限校验通过"
+                    : isOccupyLike(action) ? "预分配模式（不重复扣减上级余额）" : "本次动作不扣减上级余额";
 
             if (!"ACTIVE".equals(anc.getQuotaStatus())) {
                 ancStatus = STATUS_BLOCK;
@@ -531,6 +511,9 @@ public class PreflightCheckService {
             node.setAllocationMode(isPreAllocatedQuota(anc) ? "PRE_ALLOCATED" : "SHARED");
             node.setTotalQuota(ancBal.limit());
             node.setUsedQuota(ancBal.exposureOccupied());
+            node.setFrozenQuota(ancBal.frozenOccupied());
+            node.setRevolvingType(anc.getRevolvingType());
+            node.setRequestedExposure(checkAncCap ? cnyExposure : null);
             node.setAvailableQuota(ancAvail);
             node.setProjectedAvailableQuota(ancProj);
             node.setTargetNode(false);
@@ -550,6 +533,9 @@ public class PreflightCheckService {
         targetNode.setAllocationMode(resp.getAllocationMode());
         targetNode.setTotalQuota(total);
         targetNode.setUsedQuota(used);
+        targetNode.setFrozenQuota(frozen);
+        targetNode.setRevolvingType(resp.getRevolvingType());
+        targetNode.setRequestedExposure(isOccupyLike(action) ? cnyExposure : null);
         targetNode.setAvailableQuota(available);
         targetNode.setProjectedAvailableQuota(projectedTargetAvail);
         targetNode.setTargetNode(true);
@@ -588,7 +574,7 @@ public class PreflightCheckService {
                         maxPass, null, null, "一键回填 ¥" + fmt(maxPass));
             }
 
-            BigDecimal needed = amount.subtract(available);
+            BigDecimal needed = cnyExposure.subtract(available);
             if (needed.compareTo(BigDecimal.ZERO) > 0 && target.getParentQuotaId() != null) {
                 findSiblingDonor(target, needed).ifPresent(donor -> addSuggestion(resp, "GROUP_TRANSFER",
                         "可从同级额度 #" + donor.getQuotaId() + " 调剂 ¥" + fmt(needed),
@@ -627,8 +613,12 @@ public class PreflightCheckService {
         }
 
         // P1-5: 逐层校验结果（品种分项 -> 批复 -> 单一 -> 集团）
-        populateLayerEvaluation(target, resp);
+        var layers = PreflightLayerEvaluator.fromTrace(trace);
+        resp.setLayerResults(layers.layers());
+        resp.setBlockedLayer(layers.blockedLayerCode());
+        resp.setBlockedShortfall(layers.blockedShortfall());
         finalizeVerdict(resp);
+        resp.setSummary(resp.getSummary() + " 批复层未校验（模型缺口），请另行核对批复余额。");
         persistSnapshotSafely(request, resp);
         return resp;
     }
@@ -794,18 +784,6 @@ public class PreflightCheckService {
         return BigDecimal.ONE.setScale(6, RoundingMode.HALF_UP);
     }
 
-    private BigDecimal resolveAvailableExposure(CreditQuota target, BigDecimal legacyAvailable) {
-        boolean hasLedgerExposure = target.getAvailableExposure() != null
-                && (target.getExposureLimitAmt() != null
-                || target.getConfirmedExposure() != null
-                || target.getPreOccupiedExposure() != null
-                || target.getExposureOccupied() != null);
-        if (hasLedgerExposure) {
-            return target.getAvailableExposure();
-        }
-        return legacyAvailable;
-    }
-
     private ExposureBasisMode normalizeBasisMode(String raw) {
         if (raw == null || raw.isBlank()) {
             return ExposureBasisMode.CONFIRMED_ONLY;
@@ -830,12 +808,14 @@ public class PreflightCheckService {
         if (siblings == null || siblings.isEmpty()) {
             return java.util.Optional.empty();
         }
+        LocalDate today = LocalDate.now();
         return siblings.stream()
-                .filter(s -> !s.getQuotaId().equals(target.getQuotaId()))
-                .filter(s -> "ACTIVE".equals(s.getQuotaStatus()))
-                .filter(s -> safe(s.getAvailableQuota()).compareTo(needed) >= 0)
-                .sorted((a, b) -> safe(b.getAvailableQuota()).compareTo(safe(a.getAvailableQuota())))
-                .findFirst();
+                .filter(s -> CanonicalTotalService.isCountableActive(s, today))
+                .filter(s -> s.getQuotaId() != null && !s.getQuotaId().equals(target.getQuotaId()))
+                .filter(s -> QuotaResolver.effectiveRealm(s) == QuotaResolver.effectiveRealm(target))
+                .map(s -> QuotaBalanceCalculator.forDisplay(s, today))
+                .filter(s -> s.getAvailableQuota().compareTo(needed) >= 0)
+                .max(java.util.Comparator.comparing(CreditQuota::getAvailableQuota));
     }
 
     private CreditQuota resolveTargetQuota(PreflightCheckRequestDTO request, String action) {
@@ -843,29 +823,13 @@ public class PreflightCheckService {
         DataRealm realm = DataRealm.fromStringOrDefault(request.getRealm());
         String currency = (request.getOrigCurrency() != null && !request.getOrigCurrency().isBlank())
                 ? request.getOrigCurrency() : null;
-        return getQuotaResolver().resolve(
+        return getQuotaResolver().resolvePreflight(
                 opMode, realm, request.getQuotaId(),
                 request.getCustomerId(), normalizeProductType(request.getProductType()), currency);
     }
 
-    private static final java.util.Map<String, String> PRODUCT_ALIAS_MAP = java.util.Map.ofEntries(
-            java.util.Map.entry("流动资金贷款", "WORKING_CAPITAL"),
-            java.util.Map.entry("流贷", "WORKING_CAPITAL"),
-            java.util.Map.entry("综合授信", "CREDIT_LINE"),
-            java.util.Map.entry("贸易融资", "TRADE_FINANCE"),
-            java.util.Map.entry("担保额度", "GUARANTEE_QUOTA"),
-            java.util.Map.entry("固定资产贷款", "FIXED_ASSET_LOAN"),
-            java.util.Map.entry("固贷", "FIXED_ASSET_LOAN"),
-            java.util.Map.entry("银行承兑汇票", "BANK_ACCEPTANCE"),
-            java.util.Map.entry("银票", "BANK_ACCEPTANCE")
-    );
-
     static String normalizeProductType(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return raw;
-        }
-        String trimmed = raw.trim();
-        return PRODUCT_ALIAS_MAP.getOrDefault(trimmed, trimmed);
+        return QuotaResolver.normalizeProductType(raw);
     }
 
     private QuotaResolver getQuotaResolver() {
@@ -891,14 +855,8 @@ public class PreflightCheckService {
         if (message == null) {
             return fallback;
         }
-        if (message.contains(UqmsErrorCode.B003.getCode())) {
-            return UqmsErrorCode.B003.getCode();
-        }
-        if (message.contains(UqmsErrorCode.B002.getCode())) {
-            return UqmsErrorCode.B002.getCode();
-        }
-        if (message.contains(UqmsErrorCode.B001.getCode())) {
-            return UqmsErrorCode.B001.getCode();
+        for (UqmsErrorCode code : UqmsErrorCode.values()) {
+            if (message.startsWith(code.getCode() + ":")) return code.getCode();
         }
         return fallback;
     }
@@ -1025,7 +983,7 @@ public class PreflightCheckService {
         } else {
             resp.setVerdict(STATUS_PASS);
             resp.setDecision(STATUS_PASS);
-            resp.setSummary("预检通过：全部 " + pass + " 项额度余额、产品规则与多层管控校验均已满足。");
+            resp.setSummary("预检通过：已执行的 " + pass + " 项额度余额、产品规则与多层管控校验均已满足。");
         }
     }
 
@@ -1059,35 +1017,5 @@ public class PreflightCheckService {
 
     private String fmt(BigDecimal val) {
         return safe(val).setScale(2, RoundingMode.HALF_UP).toPlainString();
-    }
-
-    private void populateLayerEvaluation(CreditQuota target, PreflightCheckResponseDTO resp) {
-        if (target == null || resp == null) {
-            return;
-        }
-        CreditQuota parent = target.getParentQuotaId() != null ? creditQuotaMapper.selectById(target.getParentQuotaId()) : null;
-        CreditQuota grandParent = (parent != null && parent.getParentQuotaId() != null)
-                ? creditQuotaMapper.selectById(parent.getParentQuotaId()) : null;
-
-        List<CreditQuota> siblings = (target.getParentQuotaId() != null)
-                ? creditQuotaMapper.selectByParentQuotaId(target.getParentQuotaId())
-                : java.util.Collections.emptyList();
-
-        BigDecimal reqExp = resp.getCnyExposureAmount() != null ? resp.getCnyExposureAmount() : safe(resp.getRequestAmount());
-        PreflightLayerEvaluator.EvaluationSummary summary = PreflightLayerEvaluator.evaluate(
-                new PreflightLayerEvaluator.EvaluationContext(
-                        target,
-                        null,
-                        parent,
-                        grandParent,
-                        reqExp,
-                        false,
-                        siblings,
-                        LocalDate.now()));
-        resp.setLayerResults(summary.layers());
-        if (!summary.allPassed()) {
-            resp.setBlockedLayer(summary.blockedLayerName());
-            resp.setBlockedShortfall(summary.blockedShortfall());
-        }
     }
 }

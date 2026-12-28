@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * 统一选额度解析器（Stage A-2）：
@@ -138,57 +137,73 @@ public class QuotaResolver {
                     UqmsErrorCode.B001.getCode() + ": 未指定 quotaId 时 productCode 为必填项");
         }
 
-        String trimmedCustomerId = customerId.trim();
-        String trimmedProduct = productCode.trim();
-        List<CreditQuota> all = creditQuotaMapper.selectByCustomerId(trimmedCustomerId);
-        if (all == null || all.isEmpty()) {
-            throw new BusinessException(UqmsErrorCode.B002.getHttpStatus(),
-                    UqmsErrorCode.B002.getCode() + ": 未找到该客户/产品对应的授信额度记录");
-        }
-
-        // 1. 按 data_realm + 产品编码 + 排除 GROUP 兜底过滤
-        List<CreditQuota> candidates = all.stream()
-                .filter(q -> q != null)
-                .filter(q -> effectiveRealm(q) == realm)
-                .filter(q -> !"GROUP".equalsIgnoreCase(q.getQuotaLevel()))
-                .filter(q -> matchesProduct(q, trimmedProduct))
-                .collect(Collectors.toList());
-
-        // 2. 按币种过滤（请求指定币种时严格匹配；记录币种为空视为 CNY）
-        if (currency != null && !currency.isBlank()) {
-            String targetCurrency = currency.trim().toUpperCase();
-            candidates = candidates.stream()
-                    .filter(q -> targetCurrency.equals(effectiveCurrency(q)))
-                    .collect(Collectors.toList());
-        }
-
-        // 3. 按 opMode 过滤状态：仅 NEW_OCCUPY 限 ACTIVE；RISK_REDUCE / PASSIVE_BOOK / QUERY 允许 FROZEN / EXPIRED
-        if (opMode == QuotaOpMode.NEW_OCCUPY) {
-            candidates = candidates.stream()
-                    .filter(q -> "ACTIVE".equalsIgnoreCase(q.getQuotaStatus()))
-                    .collect(Collectors.toList());
-        }
-
+        List<CreditQuota> candidates = matchingRows(opMode, realm, customerId, productCode, currency);
         if (candidates.isEmpty()) {
-            // 严禁兜底 list.get(0) 或落到 GROUP，也不泄漏其他 quotaId
-            throw new BusinessException(UqmsErrorCode.B002.getHttpStatus(),
-                    UqmsErrorCode.B002.getCode() + ": 未找到该客户/产品对应的授信额度记录");
+            throw noMatch();
         }
-
-        // 4. 若同时存在 PRODUCT 与非 PRODUCT 层级，优先现行有效 PRODUCT 层级
-        List<CreditQuota> productLevel = candidates.stream()
-                .filter(q -> "PRODUCT".equalsIgnoreCase(q.getQuotaLevel()))
-                .collect(Collectors.toList());
-        if (!productLevel.isEmpty()) {
-            candidates = productLevel;
-        }
-
         if (candidates.size() > 1) {
-            throw new BusinessException(UqmsErrorCode.B003.getHttpStatus(),
-                    UqmsErrorCode.B003.getCode() + ": 额度不明确，请指定 quotaId");
+            throw new SelectionRequired(candidates);
         }
-
         return candidates.get(0);
+    }
+
+    private static BusinessException noMatch() {
+        return new BusinessException(UqmsErrorCode.B002.getHttpStatus(),
+                UqmsErrorCode.B002.getCode() + ": 未找到该客户/产品对应的授信额度记录");
+    }
+
+    /** 仅额度不明确时保留原查询的匹配集，其他 B003（越域、祖先异常等）仍为硬阻断。 */
+    static final class SelectionRequired extends BusinessException {
+        final List<CreditQuota> rows;
+
+        SelectionRequired(List<CreditQuota> rows) {
+            super(UqmsErrorCode.B003.getHttpStatus(), UqmsErrorCode.B003.getCode() + ": 额度不明确，请指定 quotaId");
+            this.rows = List.copyOf(rows);
+        }
+    }
+
+    CreditQuota resolvePreflight(QuotaOpMode opMode, DataRealm realm, Long quotaId,
+                                 String customerId, String product, String currency) {
+        assertRealmAllowed(realm);
+        if (quotaId == null && customerId != null && !customerId.isBlank()
+                && (product == null || product.isBlank())) {
+            List<CreditQuota> choices = matchingRows(opMode, realm, customerId, null, currency);
+            if (choices.isEmpty()) throw noMatch();
+            throw new SelectionRequired(choices);
+        }
+        CreditQuota row = resolve(opMode, realm, quotaId, customerId, product, currency);
+        if (quotaId != null && product != null && !product.isBlank() && !matchesProduct(row, product)) {
+            throw noMatch();
+        }
+        return row;
+    }
+
+    private List<CreditQuota> matchingRows(QuotaOpMode mode, DataRealm realm, String customerId,
+                                           String product, String currency) {
+        List<CreditQuota> rows = creditQuotaMapper.selectByCustomerId(customerId.trim());
+        if (rows == null) return List.of();
+        var date = java.time.LocalDate.now();
+        List<CreditQuota> candidates = rows.stream()
+                .filter(q -> q != null && q.getQuotaId() != null && customerId.trim().equals(q.getCustomerId()))
+                .filter(q -> effectiveRealm(q) == realm && !"GROUP".equalsIgnoreCase(q.getQuotaLevel()))
+                .filter(q -> product == null || matchesProduct(q, product))
+                .filter(q -> currency == null || currency.isBlank() || currency.trim().equalsIgnoreCase(effectiveCurrency(q)))
+                .filter(q -> mode != QuotaOpMode.NEW_OCCUPY || "ACTIVE".equalsIgnoreCase(q.getQuotaStatus()))
+                .toList();
+        if (product != null) {
+            List<CreditQuota> products = candidates.stream()
+                    .filter(q -> "PRODUCT".equalsIgnoreCase(q.getQuotaLevel())).toList();
+            if (!products.isEmpty()) candidates = products;
+        }
+        // 先选层级，再排除已过期记录。产品失效不能改用上级额度，也不能误报产品不存在。
+        if (mode == QuotaOpMode.NEW_OCCUPY && !candidates.isEmpty()) {
+            candidates = CanonicalTotalService.filterActive(candidates, date);
+            if (candidates.isEmpty()) {
+                throw new BusinessException(UqmsErrorCode.B006.getHttpStatus(),
+                        UqmsErrorCode.B006.getCode() + ": 匹配的额度已过期");
+            }
+        }
+        return candidates;
     }
 
     /**
@@ -242,9 +257,39 @@ public class QuotaResolver {
         return DataRealm.STORY;
     }
 
-    private boolean matchesProduct(CreditQuota q, String targetProduct) {
-        return (q.getProductCode() != null && targetProduct.equalsIgnoreCase(q.getProductCode().trim()))
-                || (q.getQuotaType() != null && targetProduct.equalsIgnoreCase(q.getQuotaType().trim()));
+    private static final java.util.Map<String, String> PRODUCT_ALIAS_MAP = java.util.Map.ofEntries(
+            java.util.Map.entry("流动资金贷款", "WORKING_CAPITAL"),
+            java.util.Map.entry("流贷", "WORKING_CAPITAL"),
+            java.util.Map.entry("流动资金", "WORKING_CAPITAL"),
+            java.util.Map.entry("流动资金贷款额度", "WORKING_CAPITAL"),
+            java.util.Map.entry("综合授信", "CREDIT_LINE"),
+            java.util.Map.entry("贸易融资", "TRADE_FINANCE"),
+            java.util.Map.entry("担保额度", "GUARANTEE_QUOTA"),
+            java.util.Map.entry("固定资产贷款", "FIXED_ASSET_LOAN"),
+            java.util.Map.entry("固贷", "FIXED_ASSET_LOAN"),
+            java.util.Map.entry("银行承兑汇票", "BANK_ACCEPTANCE"),
+            java.util.Map.entry("银票", "BANK_ACCEPTANCE")
+    );
+
+    static String normalizeProductType(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return raw;
+        }
+        String trimmed = raw.trim();
+        return PRODUCT_ALIAS_MAP.getOrDefault(trimmed, trimmed.toUpperCase(java.util.Locale.ROOT));
+    }
+
+    static boolean matchesProduct(CreditQuota q, String product) {
+        String code = normalizeProductType(product);
+        return code != null && !code.isBlank()
+                && (code.equals(normalizeProductType(q.getProductCode()))
+                || code.equals(normalizeProductType(q.getQuotaType())));
+    }
+
+    static String productForDisplay(CreditQuota q, String requested) {
+        if (requested != null && !requested.isBlank()) return normalizeProductType(requested);
+        return normalizeProductType(q.getProductCode() == null || q.getProductCode().isBlank()
+                ? q.getQuotaType() : q.getProductCode());
     }
 
     private String effectiveCurrency(CreditQuota q) {

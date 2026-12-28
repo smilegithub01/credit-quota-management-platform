@@ -20,6 +20,7 @@
     </el-form>
     <template #footer>
       <el-button @click="emit('update:modelValue', false)">{{ $t('message.common.cancel') }}</el-button>
+      <DemoOnlyBadge title="确认将修改演示账本数据" />
       <el-button type="primary" :loading="operating" @click="submit">{{ $t('message.common.confirm') }}</el-button>
     </template>
   </el-dialog>

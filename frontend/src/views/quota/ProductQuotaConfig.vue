@@ -6,6 +6,7 @@
         <p class="page-head__desc">配置全行授信产品目录、循环属性、适用层级、默认期限与单笔用信上限规则，实时生效于额度占用与预占校验</p>
       </div>
       <div class="page-head__actions">
+        <DemoOnlyBadge title="产品配置修改会影响演示账本校验" />
         <el-button type="primary" @click="handleCreate">
           <el-icon><Plus /></el-icon>新增产品配置
         </el-button>
@@ -169,6 +170,7 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
+        <DemoOnlyBadge title="保存会更改产品配置" />
         <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>

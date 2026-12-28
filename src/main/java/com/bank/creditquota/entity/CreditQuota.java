@@ -80,4 +80,10 @@ public class CreditQuota {
 
     // Stage A-2: 数据域隔离（STORY / SIM；V003 回填前为空时由 QuotaResolver 按 DEMO_ 前缀兜底推断）
     private String dataRealm;
+
+    // 只读台账标记，保留原始单笔金额供下钻，不写入数据库。
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    private Boolean includedInTotal;
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    private String exclusionReason;
 }
