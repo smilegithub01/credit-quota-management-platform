@@ -134,6 +134,7 @@ class AiInsightServiceTest {
     @Test
     void customerScopedFacts_shouldFilterByCustomerIdReadOnly() {
         CreditQuota q1 = new CreditQuota();
+        q1.setQuotaStatus("ACTIVE");
         q1.setTotalQuota(new BigDecimal("200000.00"));
         q1.setUsedQuota(new BigDecimal("50000.00"));
 

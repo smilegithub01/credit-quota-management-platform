@@ -3,6 +3,7 @@ package com.bank.creditquota.service;
 import com.bank.creditquota.config.LlmProperties;
 import com.bank.creditquota.dto.AiExplainRequestDTO;
 import com.bank.creditquota.dto.AiExplainResponseDTO;
+import com.bank.creditquota.dto.AiFactDTO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -20,16 +22,24 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class AiExplainServiceTest {
 
     private HttpServer server;
     private int port;
     private ObjectMapper objectMapper;
+    private AiFactsBuilder factsBuilder;
 
     @BeforeEach
     void setUp() throws IOException {
         objectMapper = new ObjectMapper();
+        factsBuilder = mock(AiFactsBuilder.class);
+        when(factsBuilder.build(any(), any(), any())).thenReturn(List.of(
+                AiFactDTO.builder().id("available_quota").label("可用额度").unit("元")
+                        .displayValue("¥500,000.00").rawValue(new BigDecimal("500000")).build()));
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         port = server.getAddress().getPort();
         server.start();
@@ -90,15 +100,16 @@ class AiExplainServiceTest {
 
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
         props.setTimeoutSeconds(1);
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier());
 
         AiExplainResponseDTO resp = service.explain("u-timeout", samplePreflightRequest());
 
         assertEquals(AiExplainService.SOURCE_TEMPLATE, resp.getSource());
         assertEquals("TIMEOUT", resp.getFallbackReason());
         assertFalse(resp.isSideEffect());
-        assertTrue(resp.getExplanation().contains("PRODUCT_SINGLE_RATIO"));
-        assertTrue(resp.getExplanation().contains("BLOCK"));
+        assertFalse(resp.getExplanation().contains("PRODUCT_SINGLE_RATIO"));
+        assertFalse(resp.getExplanation().contains("BLOCK"));
+        assertTrue(resp.getExplanation().contains("请以预检原文为准"));
     }
 
     @Test
@@ -114,7 +125,7 @@ class AiExplainServiceTest {
 
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
         props.setTimeoutSeconds(5);
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier());
 
         AiExplainResponseDTO resp = service.explain("u-429", samplePreflightRequest());
 
@@ -139,14 +150,14 @@ class AiExplainServiceTest {
 
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
         props.setTimeoutSeconds(5);
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier());
 
         AiExplainResponseDTO resp = service.explain("u-empty", samplePreflightRequest());
 
         assertEquals(AiExplainService.SOURCE_TEMPLATE, resp.getSource());
         assertEquals("EMPTY_RESPONSE", resp.getFallbackReason());
         assertFalse(resp.isSideEffect());
-        assertTrue(resp.getExplanation().contains("500000"));
+        assertTrue(resp.getExplanation().contains("可用额度 ¥500,000.00"));
     }
 
     @Test
@@ -167,7 +178,7 @@ class AiExplainServiceTest {
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
         props.setTimeoutSeconds(5);
         props.setMaxOutputChars(100);
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier());
 
         AiExplainResponseDTO resp = service.explain("u-long", samplePreflightRequest());
 
@@ -184,7 +195,7 @@ class AiExplainServiceTest {
     void emptyApiKey_shouldFallbackWithoutCallingRemote() {
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
         props.setApiKey("");
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier());
 
         AiExplainResponseDTO resp = service.explain("u-nokey", samplePreflightRequest());
 
@@ -209,7 +220,7 @@ class AiExplainServiceTest {
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
         props.setTimeoutSeconds(5);
         props.setDailyLimitPerUser(1);
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier());
 
         AiExplainResponseDTO first = service.explain("u-limit", samplePreflightRequest());
         AiExplainResponseDTO second = service.explain("u-limit", samplePreflightRequest());
@@ -235,7 +246,7 @@ class AiExplainServiceTest {
 
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/nvidia/v1");
         props.setTimeoutSeconds(5);
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier());
 
         AiExplainResponseDTO resp = service.explain("u-nvidia", samplePreflightRequest());
 
@@ -261,16 +272,14 @@ class AiExplainServiceTest {
 
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
         props.setTimeoutSeconds(15);
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier());
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier());
 
         AiExplainResponseDTO resp = service.explain("u-mismatch", samplePreflightRequest());
 
         assertEquals(2, calls.get());
         assertEquals(AiExplainService.SOURCE_TEMPLATE, resp.getSource());
         assertEquals(AiExplainService.DEGRADE_NUMBER_MISMATCH, resp.getFallbackReason());
-        assertNotNull(resp.getUnverifiedNumbers());
-        assertFalse(resp.getUnverifiedNumbers().isEmpty());
-        assertTrue(resp.getUnverifiedNumbers().stream().anyMatch(s -> s.contains("5.0")));
+        assertNull(resp.getUnverifiedNumbers(), "拦截明细不得回显给客户端");
         assertFalse(resp.isSideEffect());
     }
 
@@ -284,7 +293,7 @@ class AiExplainServiceTest {
             if (n == 2) {
                 secondRequestBody.set(reqBody);
             }
-            String content = (n == 1) ? "最大可通过金额为 5.0 亿元。" : "最大可通过金额为 500000。";
+            String content = (n == 1) ? "最大可通过金额为 5.0 亿元。" : "可用额度为 ¥500,000.00。";
             String json = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"" + content + "\"}}]}";
             byte[] body = json.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -296,7 +305,7 @@ class AiExplainServiceTest {
 
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
         props.setTimeoutSeconds(15);
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier());
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier());
 
         AiExplainResponseDTO resp = service.explain("u-retry-ok", samplePreflightRequest());
 
@@ -326,15 +335,14 @@ class AiExplainServiceTest {
 
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
         props.setTimeoutSeconds(15);
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier(), nowMs::get);
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier(), nowMs::get);
 
         AiExplainResponseDTO resp = service.explain("u-budget-skip", samplePreflightRequest());
 
         assertEquals(1, calls.get());
         assertEquals(AiExplainService.SOURCE_TEMPLATE, resp.getSource());
         assertEquals(AiExplainService.DEGRADE_NUMBER_MISMATCH, resp.getFallbackReason());
-        assertNotNull(resp.getUnverifiedNumbers());
-        assertFalse(resp.getUnverifiedNumbers().isEmpty());
+        assertNull(resp.getUnverifiedNumbers(), "拦截明细不得回显给客户端");
     }
 
     @Test
@@ -351,10 +359,10 @@ class AiExplainServiceTest {
 
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
         props.setTimeoutSeconds(1); // skip retry to assert direct degrade
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier());
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier());
 
         AiExplainRequestDTO req = new AiExplainRequestDTO();
-        req.setQuestion("CUST9999 的可用额度是多少？");
+        req.setQuestion("当前的可用额度是多少？");
         req.setIntent("summary");
         req.setContextData(Map.of(
                 "totalQuota", "1708600000.00",
@@ -373,7 +381,7 @@ class AiExplainServiceTest {
         assertEquals(AiExplainService.BADGE_FACT_DEGRADED, resp.getBadge());
         assertFalse(resp.getExplanation().contains("CUST9999"));
         assertFalse(resp.getExplanation().contains("13.83"));
-        assertTrue(resp.getUnverifiedNumbers().contains("entity:CUST9999"));
+        assertNull(resp.getUnverifiedNumbers());
     }
 
     @Test
@@ -390,20 +398,15 @@ class AiExplainServiceTest {
 
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
         props.setTimeoutSeconds(1);
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier());
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier());
 
         AiExplainRequestDTO req = new AiExplainRequestDTO();
         req.setQuestion("当前存量预警有哪些类型？");
         req.setIntent("summary");
-        req.setContextData(Map.of(
-                "totalQuota", "1708600000.00",
-                "usedQuota", "500000000.00",
-                "usageRate", "29.26%",
-                "customerCount", 12,
-                "pendingApprovals", 1,
-                "unhandledWarnings", 7,
-                "warningTypeCounts", new java.util.LinkedHashMap<>(java.util.List.of(Map.entry("FINANCIAL", 5), Map.entry("CONCENTRATION", 1), Map.entry("PLEDGE", 1)).stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a, java.util.LinkedHashMap::new)))
-        ));
+        req.setContextData(Map.of("warningTypeCounts", Map.of("OVERDUE", 7)));
+        when(factsBuilder.build(any(), any(), any())).thenReturn(List.of(
+                AiFactDTO.builder().id("warning_type_dist").label("存量预警类型分布")
+                        .displayValue("财务 5 / 集中 1 / 质押 1").unit("条").build()));
 
         AiExplainResponseDTO resp = service.explain("u-alert-type", req);
 
@@ -428,23 +431,19 @@ class AiExplainServiceTest {
 
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
         props.setTimeoutSeconds(1);
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier());
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier());
 
         AiExplainRequestDTO req = new AiExplainRequestDTO();
         req.setQuestion("解释预检保证金敞口");
         req.setIntent("preflight");
-        req.setContextData(Map.of(
-                "verdict", "PASS",
-                "passCount", 5,
-                "warnCount", 0,
-                "blockCount", 0,
-                "allocationMode", "SHARED",
-                "maxPassingAmount", "¥29,000,000.00",
-                "availableExposure", "¥29,000,000.00",
-                "nominalAmount", "¥50,000,000.00",
-                "mitigantDeducted", "¥21,000,000.00",
-                "exposureOccupied", "¥29,000,000.00"
-        ));
+        req.setContextData(Map.of("customerId", "CUST0001", "availableExposure", "1400万"));
+        when(factsBuilder.build("explain", "CUST0001", null)).thenReturn(List.of(
+                AiFactDTO.builder().id("available_quota").label("可用额度").unit("元")
+                        .displayValue("¥29,000,000.00").rawValue(new BigDecimal("29000000")).build(),
+                AiFactDTO.builder().id("nominal_occupied").label("名义金额").unit("元")
+                        .displayValue("¥50,000,000.00").rawValue(new BigDecimal("50000000")).build(),
+                AiFactDTO.builder().id("mitigant_deducted").label("低风险缓释").unit("元")
+                        .displayValue("¥21,000,000.00").rawValue(new BigDecimal("21000000")).build()));
 
         AiExplainResponseDTO resp = service.explain("u-margin", req);
 
@@ -452,7 +451,7 @@ class AiExplainServiceTest {
         assertEquals(AiExplainService.DEGRADE_NUMBER_MISMATCH, resp.getFallbackReason());
         assertEquals(AiExplainService.BADGE_FACT_DEGRADED, resp.getBadge());
         assertTrue(resp.getExplanation().contains("¥29,000,000.00"));
-        assertTrue(resp.getExplanation().contains("名义 ¥50,000,000.00 − 低风险缓释 ¥21,000,000.00 = 敞口 ¥29,000,000.00"));
+        assertTrue(resp.getExplanation().contains("名义金额 ¥50,000,000.00；低风险缓释 ¥21,000,000.00"));
         assertFalse(resp.getExplanation().contains("1400"));
     }
 
@@ -470,16 +469,17 @@ class AiExplainServiceTest {
 
         LlmProperties props = baseProps("http://127.0.0.1:" + port + "/v1");
         props.setTimeoutSeconds(5);
-        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, new AiNumberVerifier());
+        AiExplainService service = new AiExplainService(props, new AiDailyQuotaLimiter(null), objectMapper, factsBuilder, null, new AiNumberVerifier());
 
         AiExplainRequestDTO req = new AiExplainRequestDTO();
         req.setQuestion("解释预检结果");
         req.setIntent("preflight");
-        req.setContextData(Map.of(
-                "customerId", "CUST0001",
-                "verdict", "PASS",
-                "availableExposure", "¥29,000,000.00"
-        ));
+        req.setContextData(Map.of("customerId", "CUST0001", "availableExposure", "1400万"));
+        when(factsBuilder.build("explain", "CUST0001", null)).thenReturn(List.of(
+                AiFactDTO.builder().id("available_exposure").label("可用敞口").unit("元")
+                        .source("customerId=CUST0001").displayValue("¥29,000,000.00")
+                        .rawValue(new BigDecimal("29000000")).build(),
+                AiFactDTO.builder().id("latest_precheck_decision").label("最新预检结论").displayValue("PASS").build()));
 
         AiExplainResponseDTO resp = service.explain("u-clean", req);
 

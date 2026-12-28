@@ -78,7 +78,7 @@ class AiChatStreamServiceTest {
     void emptyApiKey_shouldFollowRealEventSequenceAndFallbackWithoutDelta() throws IOException {
         LlmProperties props = baseProps("");
         AiDailyQuotaLimiter limiter = new AiDailyQuotaLimiter(null);
-        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper);
+        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper, factsBuilder, null, numberVerifier);
         AiChatStreamService streamService = new AiChatStreamService(
                 props, limiter, factsBuilder, numberVerifier, explainService, objectMapper);
 
@@ -126,7 +126,7 @@ class AiChatStreamServiceTest {
 
         LlmProperties props = baseProps("test-placeholder-key");
         AiDailyQuotaLimiter limiter = new AiDailyQuotaLimiter(null);
-        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper);
+        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper, factsBuilder, null, numberVerifier);
         AiChatStreamService streamService = new AiChatStreamService(
                 props, limiter, factsBuilder, numberVerifier, explainService, objectMapper);
 
@@ -156,10 +156,10 @@ class AiChatStreamServiceTest {
     }
 
     @Test
-    void buildStreamPayload_shouldIncludeContextData() {
+    void buildStreamPayload_shouldExcludeUntrustedContextData() {
         LlmProperties props = baseProps("test-placeholder-key");
         AiDailyQuotaLimiter limiter = new AiDailyQuotaLimiter(null);
-        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper);
+        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper, factsBuilder, null, numberVerifier);
         AiChatStreamService streamService = new AiChatStreamService(
                 props, limiter, factsBuilder, numberVerifier, explainService, objectMapper);
 
@@ -171,15 +171,16 @@ class AiChatStreamServiceTest {
                 "maxPassingAmount", 250000
         ));
 
-        Map<String, Object> payload = streamService.buildStreamPayload(req, "preflight", List.of());
+        Map<String, Object> payload = streamService.buildStreamPayload(req, "preflight", factsBuilder.build("chat", null, null));
         @SuppressWarnings("unchecked")
         List<Map<String, String>> messages = (List<Map<String, String>>) payload.get("messages");
         String userPrompt = messages.get(1).get("content");
 
-        assertTrue(userPrompt.contains("给定结构化数据（仅可引用其中字段与数值）"));
-        assertTrue(userPrompt.contains("\"verdict\":\"BLOCK\""));
-        assertTrue(userPrompt.contains("\"allocationMode\":\"PRE_ALLOCATED\""));
-        assertTrue(userPrompt.contains("250000"));
+        assertTrue(userPrompt.contains("服务端事实包"));
+        assertTrue(userPrompt.contains("¥400,000.00"));
+        assertFalse(userPrompt.contains("BLOCK"));
+        assertFalse(userPrompt.contains("PRE_ALLOCATED"));
+        assertFalse(userPrompt.contains("250000"));
     }
 
     @Test
@@ -198,7 +199,7 @@ class AiChatStreamServiceTest {
 
         LlmProperties props = baseProps("test-placeholder-key");
         AiDailyQuotaLimiter limiter = new AiDailyQuotaLimiter(null);
-        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper);
+        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper, factsBuilder, null, numberVerifier);
         AiChatStreamService streamService = new AiChatStreamService(
                 props, limiter, factsBuilder, numberVerifier, explainService, objectMapper);
 
@@ -244,7 +245,7 @@ class AiChatStreamServiceTest {
 
         LlmProperties props = baseProps("test-placeholder-key");
         AiDailyQuotaLimiter limiter = new AiDailyQuotaLimiter(null);
-        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper);
+        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper, factsBuilder, null, numberVerifier);
         AiChatStreamService streamService = new AiChatStreamService(
                 props, limiter, factsBuilder, numberVerifier, explainService, objectMapper);
 
@@ -288,12 +289,12 @@ class AiChatStreamServiceTest {
 
         LlmProperties props = baseProps("test-placeholder-key");
         AiDailyQuotaLimiter limiter = new AiDailyQuotaLimiter(null);
-        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper);
+        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper, factsBuilder, null, numberVerifier);
         AiChatStreamService streamService = new AiChatStreamService(
                 props, limiter, factsBuilder, numberVerifier, explainService, objectMapper);
 
         AiExplainRequestDTO req = new AiExplainRequestDTO();
-        req.setQuestion("CUST9999 的可用额度是多少？");
+        req.setQuestion("当前的可用额度是多少？");
 
         List<RecordedEvent> events = new ArrayList<>();
         streamService.streamTo("u-block-entity", req, (name, payload) -> events.add(new RecordedEvent(name, payload)));
@@ -338,7 +339,7 @@ class AiChatStreamServiceTest {
 
         LlmProperties props = baseProps("test-placeholder-key");
         AiDailyQuotaLimiter limiter = new AiDailyQuotaLimiter(null);
-        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper);
+        AiExplainService explainService = new AiExplainService(props, limiter, objectMapper, factsBuilder, null, numberVerifier);
         AiChatStreamService streamService = new AiChatStreamService(
                 props, limiter, factsBuilder, numberVerifier, explainService, objectMapper);
 

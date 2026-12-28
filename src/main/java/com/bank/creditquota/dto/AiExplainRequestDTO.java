@@ -23,6 +23,10 @@ public class AiExplainRequestDTO {
     /** 当前角色视角（可选）：handler / approver / risk / admin */
     private String roleView;
 
-    /** 前端透传的结构化业务上下文（只读快照，仅用于接地解读） */
+    /** 可选客户编号，与页面上下文和问题中出现的编号必须一致。 */
+    @Size(max = 64)
+    private String customerId;
+
+    /** 仅用于定位客户和检索页面规则，业务数值一律由服务端读取。 */
     private Map<String, Object> contextData;
 }

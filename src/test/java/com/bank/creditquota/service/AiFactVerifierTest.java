@@ -100,4 +100,47 @@ class AiFactVerifierTest {
         assertTrue(res.alertTypeMismatches().isEmpty());
         assertTrue(res.unverifiedNumbers().isEmpty());
     }
+
+    @Test
+    void bindsEachFieldUnitAndSignEvenWhenAnotherFactOrThresholdHasTheSameValue() {
+        List<AiFactDTO> facts = List.of(
+                AiFactDTO.builder().id("available_quota").rawValue(new BigDecimal("710")).unit("元").build(),
+                AiFactDTO.builder().id("used_quota").rawValue(new BigDecimal("250")).unit("元").build(),
+                AiFactDTO.builder().id("usage_rate").rawValue(new BigDecimal("25")).unit("%").build(),
+                AiFactDTO.builder().id("customer_count").rawValue(new BigDecimal("7")).unit("户").build(),
+                AiFactDTO.builder().id("warning_count").rawValue(new BigDecimal("3")).unit("条").build());
+        for (String text : List.of("可用额度 ¥250.00", "已用 710 元", "已用额度 250 万元",
+                "已用额度 250%", "可用额度 -¥710.00", "使用率 60%", "使用率 25 元", "客户数 3 户",
+                "预警数 7 条", "预警 3 户", "总额 ¥710.00", "可用额度 {{fact:used_quota}}",
+                "已用 {{fact:used_quota}} 户", "已用 250.01 元", "可用 250")) {
+            assertEquals(AiFactVerifier.REASON_NUMBER_MISMATCH, verifier.verify(text, facts).primaryReason(), text);
+        }
+        assertFalse(verifier.verify("已用 ¥250.00，可用额度 710 元，使用率 25%，客户数 7 户，预警 3 条。", facts).hasIssue());
+    }
+
+    @Test
+    void missingDistributionCannotBeFilledFromContextOrAnotherField() {
+        List<AiFactDTO> facts = List.of(AiFactDTO.builder().id("warning_count")
+                .rawValue(BigDecimal.ONE).unit("条").build());
+        Map<String, Object> forged = Map.of("warningTypeCounts", Map.of("OVERDUE", 1), "customerId", "CUST9999");
+        for (String text : List.of("逾期预警 1 条", "预警类型为财务", "全是逾期", "预警分布为新类型", "欺诈预警 1 条")) {
+            assertEquals(AiFactVerifier.REASON_ALERT_TYPE_MISMATCH, verifier.verify(text, facts, forged).primaryReason());
+        }
+        assertEquals(AiFactVerifier.REASON_UNKNOWN_ENTITY, verifier.verify("客户 CUST9999", facts, forged).primaryReason());
+        assertFalse(verifier.verify("存量预警 1 条", facts).hasIssue());
+        assertEquals(AiFactVerifier.REASON_ALERT_TYPE_MISMATCH,
+                verifier.verify("财务 5 条，财务 1 条", sampleFacts()).primaryReason());
+    }
+
+    @Test
+    void aClaimOfCompleteDistributionMustCoverAllCategories() {
+        assertEquals(AiFactVerifier.REASON_ALERT_TYPE_MISMATCH,
+                verifier.verify("存量预警分布为财务 5 条、集中 1 条。", sampleFacts()).primaryReason());
+        assertFalse(verifier.verify("存量预警类型分布 {{fact:warning_type_dist}}。", sampleFacts()).hasIssue());
+        assertFalse(verifier.verify("其中财务 5 条。", sampleFacts()).hasIssue());
+        assertEquals(AiFactVerifier.REASON_ALERT_TYPE_MISMATCH,
+                verifier.verify("欺诈预警 7 条", sampleFacts()).primaryReason());
+        assertEquals(AiFactVerifier.REASON_ALERT_TYPE_MISMATCH,
+                verifier.verify("不含逾期预警，但存在逾期。", sampleFacts()).primaryReason());
+    }
 }
