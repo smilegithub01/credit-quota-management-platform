@@ -1,203 +1,167 @@
 <div align="center">
 
-# 银行信贷额度管控平台
+# 银行信贷额度管控平台 · UQMS
 
-**Credit Quota Management Platform (UQMS)**
+**Credit Quota Management Platform**
 
-授信批复要素的权威承接方与额度占用的实时管控中枢 —— 单源账本口径 · 业务前预检 · 集团额度闭环 · AI 事实硬闸门
+面向信贷经办、审批与运营团队，统一管理集团、客户和产品额度，在放款前核验可用敞口与限制条件。
 
 [![CI](https://github.com/smilegithub01/credit-quota-management-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/smilegithub01/credit-quota-management-platform/actions/workflows/ci.yml)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.4-brightgreen.svg)](https://spring.io/projects/spring-boot)
-[![Java](https://img.shields.io/badge/JDK-17-orange.svg)](https://openjdk.org/projects/jdk/17/)
-[![Vue](https://img.shields.io/badge/Vue-3.2-42b883.svg)](https://vuejs.org/)
-[![MySQL](https://img.shields.io/badge/MySQL-8.0-blue.svg)](https://www.mysql.com/)
-[![Redis](https://img.shields.io/badge/Redis-7.0-red.svg)](https://redis.io/)
+[![Java 17](https://img.shields.io/badge/Java-17-315679.svg)](https://openjdk.org/projects/jdk/17/)
+[![Spring Boot 4.1.4](https://img.shields.io/badge/Spring%20Boot-4.1.4-447934.svg)](pom.xml)
+[![Vue 3](https://img.shields.io/badge/Vue-3-18775B.svg)](frontend/package.json)
+[![MySQL 8.0](https://img.shields.io/badge/MySQL-8.0-315679.svg)](src/main/resources/db/)
+[![Redis 7](https://img.shields.io/badge/Redis-7-A5342A.svg)](docker-compose.yml)
 
-[在线演示](https://uqms.jenkov.dpdns.org/) · [快速开始](#本地启动与测试) · [系统架构](#架构与部署拓扑) · [环境变量](#环境变量速查) · [API 概览](#api-模块概览) · [核心文档](#核心文档索引)
+[在线演示](https://uqms.jenkov.dpdns.org/) · [本地启动](STARTUP_GUIDE.md) · [预检示例](#一笔授信的两次预检) · [系统架构](#架构与部署拓扑) · [API 概览](#api-模块概览) · [文档索引](#核心文档索引)
 
 </div>
 
-## 核心定位与特性
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.jpg">
+  <img src="docs/screenshots/dashboard.jpg" alt="UQMS 工作台，展示全行授信总额、已用与可用额度、客户额度构成和待办复核" width="100%">
+</picture>
 
-平台围绕银行授信额度的**分、用、控、查、核**构建统一账本与风控闭环，并明确区分核心能力与可选演练模块：
+<p align="center">
+  工作台实机截图 · 本地样例数据 · <a href="docs/screenshots/dashboard.jpg">浅色账本</a> · <a href="docs/screenshots/dashboard-dark.jpg">AI 指挥舱</a>
+</p>
 
-### 核心账本与风控能力
+## 一笔授信的两次预检
 
-- **单源口径引擎**：额度总额与余额统一由 `CanonicalTotalService` 与 `QuotaBalanceCalculator` 计算（`占用 = 名义金额 − 低风险缓释`，`可用 = max(0, 限额 − 占用 − 冻结占用)`）；仅统计 `ACTIVE` 且未过期的顶层额度，禁止前端二次加总，缺失或未验证数据诚实展示 `—` 或「数据缺失」。
-- **业务前预检四层试算（Dry-run）**：只读无副作用预检（`/api/v1/quotas/preflight-check`），覆盖要素校验、层级追踪、规则判定（`PASS / WARN / BLOCK`）与处置建议，不加锁、不写库；前端已拆分为 `PreflightCheck.vue` 与独立输入/结果/AI 面板组件。
-- **集团额度与审批闭环**：支持集团关系管理、多级审批动作（`ApprovalActionController`）、额度生命周期控制（启用/停用/冻结/解冻/回收等）以及外币重估（`FxRevalController`）。
-- **融合信贷中心与对账运维**：提供融合中心视图（`/api/v1/fusion`）、对账差异处置（`/api/v1/recon`）、核心系统与入站 HMAC 验签集成（`/api/v1/core`、`/api/v1/inbound`）及运维健康指标（`/api/v1/ops`）。
-- **AI 只读协驾与事实硬闸门**：协驾严格保持 `sideEffect=false` 与 `15s` 超时，所有输出必须经过 `AiFactVerifier` 与 `AiNumberVerifier` 硬闸门校验，拦截 `UNKNOWN_ENTITY` / `ALERT_TYPE_MISMATCH` / `NUMBER_MISMATCH` 并降级为确定性规则模板。
-- **双主题设计系统**：基于 `design-tokens.css` / `theme.css` 支持默认浅色主题与深色「AI 指挥舱」主题。
+客户准备提款，经办人需要确认**还能用多少额度，哪一层限制了本次提款**。以样例客户恒远科技（`CUST0002`）的综合授信 `#2` 为例，限额 1.2 亿元，已占用 4,500 万元，当前可用 7,500 万元。保持客户、产品和 12 个月期限相同，只改变申请金额。
 
-### 演练与可选模块
-
-- **演练台与演示造数**：所有演示写入口统一使用 `DemoOnlyBadge` 标注；后端 `app.demo-write.enabled` 与 `app.simulator.enabled` 默认均为 `false`（Fail-Closed）。
-- **贷后历史模块**：`uqms.legacy-modules.enabled` 默认 `false`（关闭时 `/api/v1/postloan/**` 等旧模块入口统一返回 HTTP 404）；前端导航默认为收敛账本模式（`ledger`）。
-
-## 界面预览
-
-| 工作台总览 | AI 协驾解读 |
+| 申请 100 万元 · `PASS` | 申请 8,000 万元 · `BLOCK` |
 | :---: | :---: |
-| ![工作台总览](docs/screenshots/dashboard.jpg) | ![AI 协驾解读](docs/screenshots/ai-copilot.jpg) |
+| [![通过项与拟投放后的额度构成](docs/screenshots/preflight-pass-detail.jpg)](docs/screenshots/preflight.jpg) | [![品种分项阻断及 500 万元缺口](docs/screenshots/preflight-block-detail.jpg)](docs/screenshots/preflight-block.jpg) |
+| 6 项校验通过，预计剩余 7,400 万元 | 品种分项额度不足，缺口 500 万元 |
 
-| ⌘K 指令栏 | 业务前预检试算 |
-| :---: | :---: |
-| ![指令栏](docs/screenshots/command-palette.jpg) | ![业务前预检试算](docs/screenshots/preflight.jpg) |
+两次试算都不会预占、冻结或扣减额度。服务会尝试保存预检快照，供后续导出核对单。实际判定取决于试算时的余额、有效期和规则。[复现这组试算](STARTUP_GUIDE.md#4-验证一笔业务) · [查看预检服务](src/main/java/com/bank/creditquota/service/PreflightCheckService.java)
 
-> 在线演示环境仅使用脱敏演示数据，不承载真实银行业务数据。
+## 业务入口
+
+| 工作任务 | 页面 | 核查重点 |
+| --- | --- | --- |
+| 核实客户可用额度 | 额度台账 `/quota`、[多维查询视图](docs/screenshots/quota-hierarchy.jpg) `/query` | 按客户查额度树，按单笔额度追溯上级管控链，核对共享上限、预分配和用信流水 |
+| 放款前试算 | [业务前预检](docs/screenshots/preflight.jpg) `/preflight` | 核对产品、批复、单户和集团各层限制，查看通过、提示、附条件通过或阻断原因 |
+| 管理额度变化 | 生命周期 `/lifecycle`、运维复核 `/approval` | 跟踪到期额度、临时限额和批复切换。运维操作由不同人员发起和复核 |
+| 处理对账差异 | 对账差错中心 `/recon` | 按批次核对核心系统与本地账本的差异，提交处置并跟踪复核状态 |
+| 解读当前数据 | [快速指令](docs/screenshots/command-palette.jpg) `Ctrl/⌘ + K`、[智能协驾](docs/screenshots/ai-copilot.jpg) | 查看工作台摘要、预检依据与审查意见草稿。协驾只读，正式操作仍需业务授权 |
+
+### 额度口径
+
+[CanonicalTotalService](src/main/java/com/bank/creditquota/service/CanonicalTotalService.java) 先筛选 `ACTIVE` 且未过期的额度，再按父子关系去重。父节点已在有效集合中时，子节点不重复计入汇总。冻结、停用或过期的额度对汇总贡献为零。
+
+[QuotaBalanceCalculator](src/main/java/com/bank/creditquota/service/QuotaBalanceCalculator.java) 逐笔计算有效额度余额，再汇总结果。
+
+```text
+敞口占用 = 名义金额 − 低风险缓释
+可用额度 = max(0, 限额 − 敞口占用 − 冻结占用)
+```
+
+核对工作台数字时，查看 `GET /api/v1/dashboard/summary` 返回的 `filterBasis`。其中 `includedRowCount`、`excludedRowCount` 和 `excludedByReason` 说明哪些记录参与了汇总。前端直接使用后端结果，缺失或未核验的数据应显示 `—` 或「数据缺失」。详见[数据一致性规范](docs/uqms-data-consistency-spec.md)。
+
+## 本地启动与测试
+
+**首次运行请从[本地启动指南](STARTUP_GUIDE.md)开始。** 准备 JDK 17、Maven、Node.js ≥ 22.11.0、MySQL 8.0 和 Redis 7。按指南初始化本地库、执行 V001–V011，并通过环境变量配置数据库凭证、JWT 密钥和首次登录密码。
+
+> 原始 `schema.sql` 包含为旧库准备的重复加列语句，直接导入新库会报 `ERROR 1060`。仓库的 Docker Compose 也只挂载了这份基线。请使用[空库导入步骤](STARTUP_GUIDE.md#1-初始化本地数据库)，已有数据库请走[存量库升级流程](docs/stage-a-flyway-baseline.md#存量库升级)。
+
+配置就绪后，在两个终端分别启动服务。
+
+```bash
+# 终端 A · 仓库根目录
+mvn spring-boot:run
+```
+
+```bash
+# 终端 B · 仓库根目录
+cd frontend
+npm ci --no-audit --no-fund
+npm run serve -- --port 8081
+```
+
+访问 [工作台登录页](http://localhost:8081/#/login) 和 [后端健康检查](http://localhost:8080/actuator/health)。未配置 `UQMS_ADMIN_INIT_PASSWORD` 且库中没有 `admin` 时，启动程序会跳过创建管理员。
+
+<details>
+<summary>运行单元测试与前端构建</summary>
+
+```bash
+# 从仓库根目录执行，前端已安装依赖
+mvn -B test
+cd frontend
+node tests/quotaCalc.test.mjs
+npm run build
+VUE_APP_NAV_SCOPE=ledger npm run build
+VUE_APP_NAV_SCOPE=all npm run build
+```
+
+默认构建与显式 `ledger` 构建使用相同的导航范围。`all` 可用于核对扩展菜单。岗位视角、账号权限与后端开关仍然生效，详见[前端开发指南](frontend/README.md)。
+
+</details>
 
 ## 架构与部署拓扑
 
 ```mermaid
 flowchart LR
-    FE["Frontend<br/>Cloudflare Pages<br/>Vue 3.2 + Element Plus 2.3"] -->|/api/v1| BE["Backend<br/>Railway<br/>Spring Boot 4.1.4 / JDK 17"]
-    BE --> MYSQL[("MySQL 8.0<br/>账本 / 迁移 V001–V011")]
-    BE --> REDIS[("Redis 7.0<br/>缓存 / Redisson 4.8.0 锁")]
-    BE --> LLM["OpenAI-compatible LLM<br/>只读协驾 + 事实硬闸门"]
+    UI["Vue 3 工作台"] -->|HTTPS /api/v1| API["Spring Boot 4.1.4"]
+    EXT["授信及核心系统"] -->|入站 HMAC 验签| API
+    API -->|MyBatis| DB[("MySQL 8.0<br/>额度、流水、快照")]
+    API -->|Redisson| CACHE[("Redis 7<br/>缓存与分布式锁")]
+    API --> AI["只读协驾服务"]
+    AI -. 可选调用 .-> MODEL["兼容 OpenAI API 的模型"]
 ```
 
-| 层 | 技术与版本 |
-| --- | --- |
-| 后端 | JDK 17 · Spring Boot `4.1.4` · MyBatis `4.1.0` · Redisson `4.8.0` · Flyway（默认关闭） |
-| 前端 | Vue `3.2` · Element Plus `2.3` · Vue CLI `5` · Vue Router `4` · Vuex `4` · ECharts `5.4` · Axios `1.3` |
-| 数据 | MySQL `8.0` · Redis `7.0` |
-| 质量与 CI | Maven · Node.js（`quotaCalc.test.mjs`）· GitHub Actions |
-
-## 项目结构
-
-```text
-credit-quota-management-platform/
-├── src/main/java/com/bank/creditquota/
-│   ├── controller/            # REST 控制器（/api/v1，含 19 个 v1 + 1 个历史 /api/quota）
-│   ├── service/               # 账本单源口径、预检、AI 硬闸门、生命周期、对账等服务
-│   ├── mapper/                # MyBatis 数据访问层
-│   ├── entity/ · dto/         # 领域实体与传输对象
-│   └── common/                # 统一响应与异常处理
-├── src/main/resources/
-│   ├── application.properties # 开关默认值与环境变量绑定
-│   ├── mapper/                # MyBatis XML
-│   └── db/
-│       ├── schema.sql         # 基线建表脚本
-│       ├── migrations/        # 增量迁移 V001–V011
-│       └── rollbacks/         # 对应回滚脚本（V001、V003–V011）
-├── src/test/                  # JUnit 5 + Mockito 单元测试
-├── frontend/
-│   ├── vue.config.js          # Vue CLI 5 构建与 /api 开发代理
-│   ├── package.json           # 前端依赖与脚本
-│   ├── tests/
-│   │   └── quotaCalc.test.mjs # 额度口径纯函数单测
-│   └── src/
-│       ├── api/               # 接口封装
-│       ├── components/        # 含 DemoOnlyBadge、AiCopilotDrawer 等组件
-│       ├── styles/            # design-tokens.css、theme.css、variables.scss
-│       ├── utils/             # navScope.js、request.js、quotaCalc.js 等
-│       └── views/             # 业务页面（含拆分后的 preflight/）
-├── docs/                      # 一致性规范、迁移基线、验收矩阵与运维文档
-├── docker-compose.yml         # 本地 MySQL + Redis + 后端编排
-└── AGENTS.md                  # 贡献者与 AI 编程助手工程规范
-```
-
-## 本地启动与测试
-
-### 前置条件
-
-JDK 17、Maven 3.9+、Node.js（建议 20 LTS）、MySQL 8.0、Redis 7.0。
-
-### 1. 后端
-
-```bash
-# 运行单元测试
-mvn -B test
-
-# 启动后端（默认端口 8080，可通过环境变量覆盖数据库/Redis/开关）
-mvn spring-boot:run
-```
-
-数据库默认遵循「先库后码」：`spring.sql.init.mode=never`、`spring.flyway.enabled=false`。新库需先执行 `src/main/resources/db/schema.sql`，再按顺序执行 `src/main/resources/db/migrations/V001`–`V011`（详见 [Flyway 迁移基线说明](docs/stage-a-flyway-baseline.md)）。**严禁直接运行已废弃的 `migration_to_optimized_schema.sql`。**
-
-### 2. 前端
-
-```bash
-cd frontend
-npm install
-
-# 本地开发服务器（默认代理 /api -> http://localhost:8080）
-npm run serve
-
-# 口径单测与双模式构建验证
-node tests/quotaCalc.test.mjs
-npm run build
-VUE_APP_NAV_SCOPE=ledger npm run build
-```
-
-> **导航范围默认值提示**：当前 `frontend/src/utils/navScope.js` 中，未设置 `VUE_APP_NAV_SCOPE` 时**默认即为 `'ledger'`**（收敛账本导航，隐藏 `/postloan` 与 `/risk`）；如需展示全量菜单，请显式设置 `VUE_APP_NAV_SCOPE=all`。更多说明见 [frontend/README.md](frontend/README.md)。
-
-### 3. Docker Compose（本地快速体验）
-
-```bash
-docker compose up -d
-```
-
-> **注意**：当前 `docker-compose.yml` 仅挂载了 `src/main/resources/db/schema.sql` 作为 MySQL 初始化脚本，**不包含 `V001`–`V011` 增量迁移**。如需完整表结构与种子数据，请在容器启动后按需补跑 `src/main/resources/db/migrations/` 下的对应 SQL。
+- **前端**使用 Vue CLI 5、Element Plus、Vue Router、Vuex 和 ECharts。开发代理见 [vue.config.js](frontend/vue.config.js)，静态站点发布见 [Pages 工作流](.github/workflows/deploy.yml)。
+- **后端**使用 JDK 17、MyBatis 4.1.0 和 Redisson 4.8.0。镜像构建见 [Dockerfile](Dockerfile) 和 [镜像发布工作流](.github/workflows/docker-publish.yml)。
+- **数据库**按[迁移说明](docs/stage-a-flyway-baseline.md)先升级再部署。保持 `spring.sql.init.mode=never`、`spring.flyway.enabled=false`。严禁运行 `migration_to_optimized_schema.sql`。
+- **协驾**保持 `sideEffect=false`，模型调用超时为 15 秒。`AiFactVerifier` 和 `AiNumberVerifier` 校验实体、预警类型和数字，校验失败时回退到确定性规则模板。
 
 ## 环境变量速查
 
-| 环境变量 | 适用端 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `APP_AUTH_SECRET` | 后端 | 开发占位值 | JWT 签名密钥，**生产环境必须覆盖** |
-| `APP_DEMO_WRITE_ENABLED` | 后端 | `false` | 是否允许 `/api/v1/demo` 一键造数写操作（Fail-Closed） |
-| `APP_SIMULATOR_ENABLED` | 后端 | `false` | 演练台受控代签代理开关（Fail-Closed） |
-| `UQMS_LEGACY_MODULES_ENABLED` | 后端 | `false` | 旧模块开关；`false` 时 `/api/v1/postloan/**` 返回 404 |
-| `INBOUND_HMAC_ENABLED` | 后端 | `true` | 入站接口 HMAC 验签开关（未配置客户端密钥时拒绝请求） |
-| `LLM_BASE_URL` | 后端 | `https://integrate.api.nvidia.com/v1` | OpenAI 兼容 LLM 服务地址 |
-| `LLM_MODEL` | 后端 | `qwen/qwen4-35b-a3b` | AI 协驾模型名称 |
-| `LLM_API_KEY` | 后端 | 空 | 模型 API Key（仅经环境变量注入，严禁写入仓库） |
-| `VUE_APP_API_URL` | 前端 | `/api/v1` | Axios `baseURL`（编译期变量，生产指向后端域名 `/api/v1`） |
-| `VUE_APP_NAV_SCOPE` | 前端 | `ledger` | 导航作用域：`ledger` 收敛账本视图，`all` 展示全量菜单 |
+后端在启动时读取[应用配置](src/main/resources/application.properties)，前端在编译时读取 `VUE_APP_*`。前端变量会进入浏览器产物，严禁存放密钥。
 
-其他常用数据库与 Redis 变量（`SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD`、`SPRING_DATA_REDIS_HOST`、`SPRING_DATA_REDIS_PORT`、`LLM_TIMEOUT_SECONDS` 等）详见 `src/main/resources/application.properties`。
+| 变量 | 默认值或来源 | 用途 |
+| --- | --- | --- |
+| `PORT` | `8080` | 后端 HTTP 端口 |
+| `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD` | 本地 `credit_quota_db` | 数据库连接与应用账号 |
+| `SPRING_DATA_REDIS_HOST`、`SPRING_DATA_REDIS_PORT` | `localhost`、`6379` | Redis 连接 |
+| `APP_AUTH_SECRET` | 开发占位值 | JWT 签名密钥，部署时通过环境变量注入独立密钥 |
+| `UQMS_ADMIN_INIT_PASSWORD` | 空 | 仅用于首次创建 `admin` |
+| `INBOUND_HMAC_ENABLED` | `true` | 入站验签，缺少对应来源系统密钥时拒绝请求 |
+| `APP_DEMO_WRITE_ENABLED`、`APP_SIMULATOR_ENABLED` | 均为 `false` | 分别控制演示造数与重置、演练台代签代理 |
+| `UQMS_LEGACY_MODULES_ENABLED` | `false` | 关闭时 `/api/v1/postloan/**` 返回 HTTP 404 |
+| `LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY` | 地址与模型见配置，密钥默认空 | 可选模型服务，凭证仅存于后端 |
+| `VUE_APP_API_URL` | `/api/v1` | 前端 API 基址，跨域部署需包含后端域名和版本前缀 |
+| `VUE_APP_NAV_SCOPE`、`VUE_APP_SIM_ENABLED` | `ledger`、`true` | 前端导航范围和演练台入口，独立于后端写权限 |
 
 ## API 模块概览
 
-统一前缀为 `/api/v1`，统一响应格式为 `ApiResponse<T>`（历史路径 `/api/quota` 仅作兼容保留）：
+新接口统一使用 `/api/v1`。登录后通过 `Authorization: Bearer <token>` 访问受保护的业务接口。`/inbound/**` 由独立的 HMAC 过滤器验签。历史路径 `/api/quota` 仅保留兼容。
 
-| 前缀 | 控制器 | 说明 |
+| 模块 | 路径（省略 `/api/v1`） | 主要用途 |
 | --- | --- | --- |
-| `/api/v1` | `UnifiedCreditController`、`PreflightCheckController` | 客户与集团关系、业务前预检、出站预检、快照导出 |
-| `/api/v1/auth` | `AuthController` | 登录认证 |
-| `/api/v1/dashboard` | `DashboardController` | 工作台指标 |
-| `/api/v1/quotas` | `QuotaLifecycleController`、`FxRevalController` | 额度生命周期管理与外币重估 |
-| `/api/v1/groups` | `GroupManagementController` | 集团额度管理 |
-| `/api/v1/product-quotas` | `ProductQuotaConfigController` | 产品额度配置 |
-| `/api/v1/views` | `DataViewController` | 多维只读查询视图 |
-| `/api/v1/approval-actions` | `ApprovalActionController` | 审批动作与版本切换 |
-| `/api/v1/fusion` | `FusionCreditCenterController` | 融合信贷中心 |
-| `/api/v1/recon` | `ReconBreakController` | 对账差异处理 |
-| `/api/v1/ai` | `AiExplainController` | AI 只读解读与规则草稿 |
-| `/api/v1/core` | `CoreIntegrationController` | 核心系统集成 |
-| `/api/v1/inbound` | `InboundIntegrationController` | 入站集成（HMAC 验签） |
-| `/api/v1/ops` | `OpsHealthController` | 备份健康检查、指标与数据版本 |
-| `/api/v1/system` | `SystemController` | 用户、角色与系统配置 |
-| `/api/v1/demo` | `DemoController` | 演示接口（写操作默认关闭） |
-| `/api/v1/postloan` | `PostLoanController` | 贷后旧模块（默认关闭返回 404） |
+| 身份与系统 | `/auth`、`/system` | 登录、当前用户、角色与系统配置 |
+| 工作台与视图 | `/dashboard`、`/views` | 汇总、集团视图、客户下钻和用信流水 |
+| 客户与额度 | `/customers`、`/groups`、`/quotas`、`/product-quotas` | 集团关系、额度层级、占用与释放、生命周期及外币重估 |
+| 业务前预检 | `/quotas/preflight-check`、`/outbound/precheck`、`/preflight/{snapshotNo}/export` | 试算与 HTML、CSV、JSON 核对单导出 |
+| 风控与复核 | `/fusion`、`/approval-actions`、`/recon` | 预警、规则、双人复核与对账处置 |
+| 协驾与集成 | `/ai`、`/core`、`/inbound` | 只读解读、核心预占与确认、外部业务同步 |
+| 运维与可选功能 | `/ops`、`/demo`、`/postloan` | 健康指标、数据版本、演练与历史贷后模块 |
+
+标准响应为 `ApiResponse<T>`（`code`、`message`、`data`）。部分已有查询直接返回对象或数组，快照导出返回文件，协驾流式对话使用 SSE。接入时请核对[控制器](src/main/java/com/bank/creditquota/controller/)与[可运行的联调示例](STARTUP_GUIDE.md#可选的接口联调)。
 
 ## 核心文档索引
 
-- [AGENTS.md](AGENTS.md) — 贡献者与 AI 编程助手工程规范
-- [frontend/README.md](frontend/README.md) — 前端开发、测试与双模式构建指南
-- [docs/uqms-data-consistency-spec.md](docs/uqms-data-consistency-spec.md) — 数据一致性与单源口径规范
-- [docs/stage-a-flyway-baseline.md](docs/stage-a-flyway-baseline.md) — Flyway 迁移基线与「先库后码」说明
-- [docs/batch1-acceptance-matrix.md](docs/batch1-acceptance-matrix.md) — Batch 1 验收矩阵
-- [docs/stage-b1-approval-action.md](docs/stage-b1-approval-action.md) — 审批动作说明
-- [docs/stage-b2-migrations.md](docs/stage-b2-migrations.md) — Stage B2 迁移说明
-- [docs/stage-c-rollout.md](docs/stage-c-rollout.md) — 灰度与上线方案
-- [docs/部署运维方案.md](docs/部署运维方案.md) — 部署与运维方案
-- [docs/数据模型与迁移设计.md](docs/数据模型与迁移设计.md) — 数据模型与迁移设计
-- [docs/测试策略与验收方案.md](docs/测试策略与验收方案.md) — 测试策略与验收方案
-- [docs/额度管控与报表视图系统方案.md](docs/额度管控与报表视图系统方案.md) — 额度管控与报表视图系统方案
+| 读者 | 推荐阅读 |
+| --- | --- |
+| 首次使用 | [启动与验证](STARTUP_GUIDE.md) · [数据一致性规范](docs/uqms-data-consistency-spec.md) |
+| 开发与评审 | [工程规范](AGENTS.md) · [前端开发](frontend/README.md) · [Batch 1 验收矩阵](docs/batch1-acceptance-matrix.md) |
+| 数据库与发布 | [迁移基线](docs/stage-a-flyway-baseline.md) · [审批动作](docs/stage-b1-approval-action.md) · [临时额度与批复版本](docs/stage-b2-migrations.md) · [对账上线](docs/stage-c-rollout.md) |
+| 设计参考 | [NEXUS 交互原型](docs/prototype/uqms-ai-prototype.html) · [界面重构原型](docs/prototype/uqms-ui-redesign.html)（下载后在浏览器打开） |
+| 历史方案 | [系统设计](docs/额度管控与报表视图系统方案.md) · [数据模型](docs/数据模型与迁移设计.md) · [测试策略](docs/测试策略与验收方案.md) · [部署运维](docs/部署运维方案.md) |
 
 ## 安全与许可证
 
-- **安全声明**：JWT、HMAC 与 LLM 凭证严禁提交至仓库，均通过环境变量注入；安全与运维开关默认遵循 Fail-Closed 原则。
-- **许可证**：本仓库暂未声明开源许可证，默认保留全部权利；如需使用请先与作者联系。
+演示环境仅使用样例数据。JWT、HMAC、数据库及模型凭证均通过环境变量注入，禁止提交至仓库。演示写入默认关闭，造数和重置还需要显式确认。
+
+本仓库暂未声明开源许可证，默认保留全部权利。如需使用请先与作者联系。
