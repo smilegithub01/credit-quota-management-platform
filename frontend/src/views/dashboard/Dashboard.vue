@@ -22,12 +22,20 @@
     </div>
 
     <!-- 待办行动区：此刻该处理什么 -->
-    <div class="action-strip">
-      <div class="action-card" role="button" tabindex="0" @click="$router.push('/approval')" @keydown.enter="$router.push('/approval')" @keydown.space.prevent="$router.push('/approval')">
+    <div class="action-strip" :class="{ 'action-strip--ledger': isLedgerScope }">
+      <div class="action-card">
+        <div class="action-card__icon action-card__icon--blue"><el-icon><User /></el-icon></div>
+        <div class="action-card__body">
+          <span class="action-card__label">客户总数</span>
+          <span class="action-card__value tabular">{{ summary.customerCount ?? '—' }}</span>
+        </div>
+        <span class="kpi__delta tabular" :class="customerDelta.cls" :title="customerDelta.title">{{ customerDelta.text }}</span>
+      </div>
+      <div class="action-card" role="button" tabindex="0" @click="$router.push(pendingApprovalRoute)" @keydown.enter="$router.push(pendingApprovalRoute)" @keydown.space.prevent="$router.push(pendingApprovalRoute)">
         <div class="action-card__icon action-card__icon--amber"><el-icon><DocumentChecked /></el-icon></div>
         <div class="action-card__body">
-          <span class="action-card__label">待我审批</span>
-          <span class="action-card__value tabular">{{ summary.pendingApprovals ?? 0 }}<small>件</small></span>
+          <span class="action-card__label">运维复核 · 进行中流程</span>
+          <span class="action-card__value tabular">{{ summary.pendingApprovals ?? '—' }}<small>件</small></span>
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
@@ -35,7 +43,7 @@
         <div class="action-card__icon action-card__icon--red"><el-icon><Bell /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">未处理预警</span>
-          <span class="action-card__value tabular">{{ unifiedWarningCount }}<small>件</small></span>
+          <span class="action-card__value tabular">{{ unifiedWarningCount ?? '—' }}<small>件</small></span>
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
@@ -43,7 +51,7 @@
         <div class="action-card__icon action-card__icon--blue"><el-icon><Monitor /></el-icon></div>
         <div class="action-card__body">
           <span class="action-card__label">监控中指标</span>
-          <span class="action-card__value tabular">{{ summary.monitoringIndexes ?? 0 }}<small>项</small></span>
+          <span class="action-card__value tabular">{{ risk?.total ?? '—' }}<small>项</small></span>
         </div>
         <el-icon class="action-card__arrow"><Right /></el-icon>
       </div>
@@ -82,14 +90,12 @@
             <span class="kpi__icon" :class="'tint-' + stat.cls"><el-icon><component :is="stat.icon" /></el-icon></span>
           </div>
           <div class="kpi__value tabular">{{ stat.value }}</div>
-          <div class="kpi__meta">
-            <span class="kpi__hint tabular" :title="stat.hintTitle || stat.hint">{{ stat.hint }}</span>
-            <span class="kpi__delta tabular" :class="stat.deltaCls" :title="stat.deltaTitle">{{ stat.delta }}</span>
-          </div>
-          <div v-if="stat.caliberDetail" class="kpi__caliber tabular" :title="stat.hintTitle || stat.caliberDetail">{{ stat.caliberDetail }}</div>
+          <span class="kpi__delta tabular" :class="stat.delta.cls" :title="stat.delta.title">{{ stat.delta.text }}</span>
+          <div class="kpi__hint tabular" :title="stat.hintTitle">{{ stat.hint }}</div>
+          <div v-if="stat.caliberDetail" class="kpi__caliber tabular">{{ stat.caliberDetail }}</div>
           <div class="kpi__foot">
-            <span class="snapshot-pill" :class="stat.verified ? 'snapshot-pill--ok' : 'snapshot-pill--live'">
-              {{ stat.snapshotLabel }}
+            <span class="snapshot-pill" :class="summary.snapshotVerified ? 'snapshot-pill--ok' : 'snapshot-pill--live'">
+              {{ stat.value === '—' ? '数据缺失' : summary.snapshotVerified ? '快照已核验' : '实时快照' }}
             </span>
           </div>
         </div>
@@ -155,33 +161,30 @@
         <div class="panel chart-panel">
           <div class="panel__head">
             <h3 class="panel__title">我的待办</h3>
-            <el-link type="primary" :underline="false" @click="$router.push(todoTab === 'review' ? '/approval' : '/alerts')">
+            <el-link type="primary" :underline="false" @click="$router.push(todoTab === 'review' ? pendingApprovalRoute : '/alerts')">
               查看全部 <el-icon><Right /></el-icon>
             </el-link>
           </div>
           <div class="panel__body todo-body">
             <el-tabs v-model="todoTab" class="todo-tabs">
-              <el-tab-pane :label="`运维复核 (${summary.pendingApprovals ?? 0})`" name="review">
-                <div class="todo-item" role="button" tabindex="0" @click="$router.push('/approval')" @keydown.enter="$router.push('/approval')" @keydown.space.prevent="$router.push('/approval')">
+              <el-tab-pane :label="`运维复核 (${summary.pendingApprovals ?? '—'})`" name="review">
+                <div v-if="!summary.pendingApprovals" class="todo-empty">
+                  {{ summary.pendingApprovals === 0 ? '暂无进行中流程' : '待办数据缺失' }}
+                </div>
+                <div v-else class="todo-item" role="button" tabindex="0" @click="$router.push(pendingApprovalRoute)" @keydown.enter="$router.push(pendingApprovalRoute)" @keydown.space.prevent="$router.push(pendingApprovalRoute)">
                   <div>
-                    <div class="todo-title">待复核运维工单</div>
-                    <div class="todo-desc">调剂 / 解冻 / 差错调账 / 白名单 / 补录</div>
+                    <div class="todo-title">进行中流程</div>
+                    <div class="todo-desc">全部业务类型 · 共 {{ summary.pendingApprovals }} 件</div>
                   </div>
                   <el-button size="small" type="primary" plain>去处理</el-button>
                 </div>
-                <div class="todo-item" @click="$router.push('/recon')">
-                  <div>
-                    <div class="todo-title">日终对账差错池</div>
-                    <div class="todo-desc">核对核心回执并提交复核调账</div>
-                  </div>
-                  <el-button size="small" plain>查看</el-button>
-                </div>
+                <el-link v-if="canViewRecon" type="primary" @click="$router.push('/recon')">查看日终对账差错池</el-link>
               </el-tab-pane>
-              <el-tab-pane :label="`风险预警 (${unifiedWarningCount})`" name="alert">
+              <el-tab-pane :label="`风险预警 (${unifiedWarningCount ?? '—'})`" name="alert">
                 <div class="todo-caliber">
-                  {{ warningCaliberNote }} · 预占超时 {{ unifiedHoldTimeoutCount }} 条
+                  {{ warningCaliberNote }} · 预占超时 {{ unifiedHoldTimeoutCount ?? '—' }} 条
                 </div>
-                <div v-if="activeWarningPreview.length === 0" class="todo-empty">当前存量未结预警为 0</div>
+                <div v-if="!activeWarningPreview.length" class="todo-empty">{{ unifiedWarningCount === 0 ? '暂无未结预警' : '预警明细暂不可用' }}</div>
                 <div v-for="item in activeWarningPreview" :key="item.key" class="todo-item" role="button" tabindex="0" @click="$router.push('/alerts')" @keydown.enter="$router.push('/alerts')" @keydown.space.prevent="$router.push('/alerts')">
                   <div>
                     <div class="todo-title">{{ item.title }}</div>
@@ -200,19 +203,35 @@
 
     <!-- 趋势 + 风险分布 -->
     <el-row :gutter="16" class="chart-row">
-      <el-col :xs="24" :lg="16">
-        <div class="panel chart-panel">
+      <el-col :xs="24" :lg="12">
+        <div class="panel chart-panel chart-panel--paired">
           <div class="panel__head">
             <h3 class="panel__title">额度占用趋势</h3>
             <el-tag size="small" type="info" effect="plain">近 7 天</el-tag>
           </div>
-          <div class="panel__body"><div id="quota-trend-chart" class="chart"></div></div>
+          <div class="panel__body trend-empty">
+            <strong>暂无历史快照</strong>
+            <span>近 7 天缺少每日占用余额快照。单日新增占用金额无法反映当日余额，当前已用额度请查看上方卡片。</span>
+          </div>
         </div>
       </el-col>
-      <el-col :xs="24" :lg="8">
-        <div class="panel chart-panel">
+      <el-col :xs="24" :lg="12">
+        <div class="panel chart-panel chart-panel--paired">
           <div class="panel__head"><h3 class="panel__title">风险分布</h3></div>
-          <div class="panel__body"><div id="risk-distribution-chart" class="chart"></div></div>
+          <div v-if="risk" class="panel__body risk-distribution tabular">
+            <div class="risk-ring" :style="{ background: risk.background }">
+              <div class="risk-ring__center"><strong>{{ risk.total }}</strong>监控指标总数</div>
+            </div>
+            <ul class="risk-legend">
+              <li v-for="item in risk.items" :key="item.name">
+                <i :style="{ background: item.color }" aria-hidden="true" />
+                <span>{{ item.name }}</span>
+                <strong>{{ item.count }}</strong>
+                <span>{{ item.percent }}</span>
+              </li>
+            </ul>
+          </div>
+          <div v-else class="panel__body chart-message">{{ distributionMessage }}</div>
         </div>
       </el-col>
     </el-row>
@@ -222,7 +241,14 @@
       <el-col :xs="24" :lg="10">
         <div class="panel chart-panel">
           <div class="panel__head"><h3 class="panel__title">客户类型结构</h3></div>
-          <div class="panel__body"><div id="customer-type-chart" class="chart"></div></div>
+          <div v-if="customerTypes.length" class="panel__body customer-types tabular">
+            <template v-for="item in customerTypes" :key="item.name">
+              <span>{{ item.name }}</span>
+              <div class="customer-track" aria-hidden="true"><div :style="{ width: item.width }" /></div>
+              <strong>{{ item.count }}</strong>
+            </template>
+          </div>
+          <div v-else class="panel__body chart-message">{{ distributionMessage }}</div>
         </div>
       </el-col>
       <el-col :xs="24" :lg="14">
@@ -251,11 +277,10 @@
 </template>
 
 <script>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
-import * as echarts from 'echarts'
 import {
-  getDashboardSummary, getQuotaTrend, getRiskDistribution, getCustomerTypeDistribution
+  getDashboardSummary, getRiskDistribution, getCustomerTypeDistribution
 } from '@/api/dashboard'
 import { getPostLoanSummary } from '@/api/postloan'
 import { getQuotaList } from '@/api/quota'
@@ -267,33 +292,9 @@ import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
 import { contributionLabel, filterBasisText, moneyText } from '@/utils/ledgerView'
 import FilterBasisNote from '@/components/FilterBasisNote.vue'
 import { isLedgerScope } from '@/utils/navScope'
-
-const CUSTOMER_TYPE_LABELS = {
-  ENTERPRISE: '企业', INDIVIDUAL: '个人', FINANCIAL: '金融机构',
-  GOVERNMENT: '政府机构', UNKNOWN: '其他'
-}
-const RISK_LEVEL_LABELS = { LOW: '低风险', MEDIUM: '中风险', HIGH: '高风险', CRITICAL: '危急风险' }
-
-function readCssVar(name, fallback) {
-  if (typeof window === 'undefined' || !document.documentElement) return fallback
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return v || fallback
-}
-
-function getThemeChartPalette() {
-  return {
-    text: readCssVar('--text', '#0B1221'),
-    muted: readCssVar('--muted', '#5A6577'),
-    border: readCssVar('--border', '#E5E8EE'),
-    surface: readCssVar('--surface', '#FFFFFF'),
-    exposure: readCssVar('--exposure-solid', '#1D4ED8'),
-    mitigation: readCssVar('--mitigation-solid', '#0F766E'),
-    warn: readCssVar('--warn', '#D97706'),
-    danger: readCssVar('--danger', '#DC2626'),
-    ai: readCssVar('--ai', '#5B4CE6'),
-    track: readCssVar('--track', '#E9EDF2')
-  }
-}
+import { isMenuAllowedForRole } from '@/utils/roleView'
+import { pendingApprovalRoute } from '../approval/approvalView'
+import { customerTypeBars, dashboardDate, defaultTodoTab, riskDistribution } from './dashboardView'
 
 function isDemoOrSimRow(row) {
   if (!row) return false
@@ -373,46 +374,50 @@ export default {
     const summary = ref({})
     const warningSummary = ref(null)
     const postloan = ref({})
-    const monitoringIndexCount = ref(0)
-    const stats = ref([
-      { value: '-', label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '有效顶层额度合计', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '占用 = 名义 − 低风险缓释', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '可用 = max(0, 限额 − 占用 − 冻结占用)', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false }
-    ])
+    const risk = ref(null)
+    const customerTypes = ref([])
+    const distributionMessage = ref('加载中…')
+    const customerDelta = computed(() => formatDelta(summary.value.customerCountDelta, false))
+    const stats = computed(() => {
+      const data = summary.value
+      const basis = data.filterBasis
+      const ratio = data.usageRate == null ? '—' : Number(data.usageRate).toFixed(1) + '%'
+      return [
+        {
+          key: 'totalQuota', label: '授信总额', icon: 'Coin', cls: 'green',
+          hint: '有效顶层额度合计',
+          caliberDetail: filterBasisText(basis) ? `纳入 ${basis.includedRowCount} / ${basis.totalRowCount} 行` : '数据缺失'
+        },
+        {
+          key: 'usedQuota', label: '已用额度', icon: 'Histogram', cls: 'amber',
+          hint: '名义金额 − 低风险缓释', caliberDetail: '使用率 ' + ratio
+        },
+        { key: 'frozenQuota', label: '冻结占用', icon: 'Lock', cls: 'red', hint: '已冻结、暂不可用的额度' },
+        { key: 'availableQuota', label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: 'max(0, 限额 − 已用 − 冻结占用)' }
+      ].map(stat => ({
+        ...stat,
+        value: moneyText(data[stat.key]),
+        hintTitle: 'GET /api/v1/dashboard/summary · ' + stat.key,
+        delta: formatDelta(data[stat.key + 'Delta'])
+      }))
+    })
     const recentLogs = ref([])
-    const todoTab = ref('review')
     const overviewQuotas = ref([])
     const warningCaliberNote = computed(() => (
       (summary.value && summary.value.warningCaliber) ||
       (warningSummary.value && warningSummary.value.caliberNote) ||
       "存量预警 = warning_status IN ('UNHANDLED', 'HANDLING')"
     ))
-    const unifiedWarningCount = computed(() => {
-      const fromSummary = summary.value && summary.value.unhandledWarnings
-      if (fromSummary !== undefined && fromSummary !== null && Number.isFinite(Number(fromSummary))) {
-        return Number(fromSummary)
-      }
-      const fromWs = warningSummary.value && warningSummary.value.activeCount
-      if (fromWs !== undefined && fromWs !== null && Number.isFinite(Number(fromWs))) {
-        return Number(fromWs)
-      }
-      return 0
-    })
-    const unifiedHoldTimeoutCount = computed(() => {
-      const fromSummary = summary.value && summary.value.holdTimeoutCount
-      if (fromSummary !== undefined && fromSummary !== null && Number.isFinite(Number(fromSummary))) {
-        return Number(fromSummary)
-      }
-      const fromWs = warningSummary.value && warningSummary.value.holdTimeoutCount
-      if (fromWs !== undefined && fromWs !== null && Number.isFinite(Number(fromWs))) {
-        return Number(fromWs)
-      }
-      return 0
+    const unifiedWarningCount = computed(() => summary.value.unhandledWarnings ?? warningSummary.value?.activeCount ?? null)
+    const unifiedHoldTimeoutCount = computed(() => summary.value.holdTimeoutCount ?? warningSummary.value?.holdTimeoutCount ?? null)
+    const selectedTodoTab = ref(null)
+    const todoTab = computed({
+      get: () => selectedTodoTab.value ?? defaultTodoTab(summary.value.pendingApprovals, unifiedWarningCount.value),
+      set: tab => { selectedTodoTab.value = tab }
     })
     const activeWarningPreview = computed(() => {
       const list = warningSummary.value && warningSummary.value.activeWarnings
-      if (!Array.isArray(list) || !list.length) return []
+      if (!unifiedWarningCount.value || !Array.isArray(list)) return []
       return list.slice(0, 3).map((w, idx) => ({
         key: w.warningId || w.id || `w-${idx}`,
         title: `${w.customerName || w.customerId || '—'}${w.quotaId ? ` (#${w.quotaId})` : ''}`,
@@ -426,72 +431,13 @@ export default {
       return `${range.value[0]}_${range.value[1]}`
     })
 
-    const today = computed(() => new Date().toLocaleDateString('zh-CN', {
-      year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'
-    }))
+    const today = dashboardDate(new Date())
     const hour = new Date().getHours()
     const greeting = computed(() => hour < 6 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好')
     const username = computed(() => store.state.user?.realName || store.state.user?.username || '专员')
     const isAdmin = computed(() => store.getters.isAdmin)
 
-    let quotaTrendChart = null, riskDistributionChart = null, customerTypeChart = null
-    let themeObserver = null
-
-    const applyChartTheme = () => {
-      const p = getThemeChartPalette()
-      const lineColors = [p.exposure, p.mitigation, p.warn, p.ai, p.danger]
-      quotaTrendChart?.setOption({
-        color: lineColors,
-        tooltip: { backgroundColor: p.surface, borderColor: p.border, textStyle: { color: p.text } },
-        xAxis: { axisLine: { lineStyle: { color: p.border } }, axisLabel: { color: p.muted } },
-        yAxis: { splitLine: { lineStyle: { color: p.border, type: 'dashed', opacity: 0.7 } }, axisLabel: { color: p.muted } }
-      })
-      riskDistributionChart?.setOption({
-        color: [p.mitigation, p.warn, p.danger, p.ai],
-        tooltip: { backgroundColor: p.surface, borderColor: p.border, textStyle: { color: p.text } },
-        legend: { textStyle: { color: p.muted } },
-        series: [{ itemStyle: { borderColor: p.surface, borderWidth: 2 } }]
-      })
-      customerTypeChart?.setOption({
-        color: [p.exposure, p.mitigation, p.warn, p.ai],
-        tooltip: { backgroundColor: p.surface, borderColor: p.border, textStyle: { color: p.text } },
-        xAxis: { splitLine: { lineStyle: { color: p.border, type: 'dashed', opacity: 0.7 } }, axisLabel: { color: p.muted } },
-        yAxis: { axisLabel: { color: p.muted } },
-        series: [{ label: { color: p.muted } }]
-      })
-    }
-
-    const initCharts = () => {
-      const p = getThemeChartPalette()
-      quotaTrendChart = echarts.init(document.getElementById('quota-trend-chart'))
-      quotaTrendChart.setOption({
-        color: [p.exposure, p.mitigation, p.warn, p.ai],
-        tooltip: { trigger: 'axis', valueFormatter: (v) => formatMoney(v), backgroundColor: p.surface, borderColor: p.border, textStyle: { color: p.text } },
-        grid: { left: '3%', right: '4%', bottom: '3%', top: '8%', containLabel: true },
-        xAxis: { type: 'category', boundaryGap: false, data: [], axisLine: { lineStyle: { color: p.border } }, axisLabel: { color: p.muted }, axisTick: { show: false } },
-        yAxis: { type: 'value', min: 0, splitLine: { lineStyle: { color: p.border, type: 'dashed', opacity: 0.7 } }, axisLabel: { color: p.muted, formatter: (v) => formatMoney(v) } },
-        series: [{ name: '额度占用', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6,
-          lineStyle: { width: 2.5 }, areaStyle: { opacity: 0.12 }, data: [] }]
-      })
-      riskDistributionChart = echarts.init(document.getElementById('risk-distribution-chart'))
-      riskDistributionChart.setOption({
-        color: [p.mitigation, p.warn, p.danger, p.ai],
-        tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)', backgroundColor: p.surface, borderColor: p.border, textStyle: { color: p.text } },
-        legend: { orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 9, itemHeight: 9, textStyle: { fontSize: 11, color: p.muted } },
-        series: [{ name: '风险等级', type: 'pie', radius: ['42%', '62%'], center: ['50%', '44%'],
-          itemStyle: { borderColor: p.surface, borderWidth: 2 }, label: { show: false }, data: [] }]
-      })
-      customerTypeChart = echarts.init(document.getElementById('customer-type-chart'))
-      customerTypeChart.setOption({
-        color: [p.exposure, p.mitigation, p.warn, p.ai],
-        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: p.surface, borderColor: p.border, textStyle: { color: p.text } },
-        grid: { left: '3%', right: '10%', bottom: '3%', top: '6%', containLabel: true },
-        xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: p.border, type: 'dashed', opacity: 0.7 } }, axisLabel: { color: p.muted } },
-        yAxis: { type: 'category', data: [], axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: p.muted } },
-        series: [{ name: '客户数量', type: 'bar', barWidth: 14, itemStyle: { borderRadius: [0, 3, 3, 0] },
-          label: { show: true, position: 'right', color: p.muted }, data: [] }]
-      })
-    }
+    const canViewRecon = computed(() => isMenuAllowedForRole('/recon', isAdmin.value))
 
     const loadSummary = async () => {
       const [summaryRes, warnRes, quotaListRes] = await Promise.allSettled([
@@ -499,62 +445,17 @@ export default {
         getRiskWarningSummary(),
         getQuotaList({ page: 1, size: 5 })
       ])
-      const data = summaryRes.status === 'fulfilled' ? (summaryRes.value.data || {}) : {}
-      summary.value = data
-      warningSummary.value = (warnRes.status === 'fulfilled' && warnRes.value && warnRes.value.data) ? warnRes.value.data : null
-      const totalQ = data.totalQuota ?? null
-      const usedQ = data.usedQuota ?? null
-      const availQ = data.availableQuota ?? null
-      const ratioPct = data.usageRate == null ? '—' : Number(data.usageRate).toFixed(1) + '%'
-      const verified = data.snapshotVerified === true
-      const snapLabel = verified ? '快照已核验' : '实时快照'
-
-      const totalCaliberDetail = filterBasisText(data.filterBasis) ? `纳入 ${data.filterBasis.includedRowCount} / ${data.filterBasis.totalRowCount} 行` : '数据缺失'
-      const totalHintTitle = '来源：GET /api/v1/dashboard/summary（严格以服务端返回总额为准，前端不二次加总）'
+      summary.value = summaryRes.status === 'fulfilled' ? (summaryRes.value.data || {}) : {}
+      warningSummary.value = warnRes.status === 'fulfilled' ? warnRes.value.data : null
       if (quotaListRes.status === 'fulfilled') {
-        const rows = (quotaListRes.value && quotaListRes.value.data && quotaListRes.value.data.list) || []
-        if (rows.length > 0) {
-          overviewQuotas.value = rows
-        }
+        overviewQuotas.value = quotaListRes.value.data?.list || []
       }
-
-      const dCust = formatDelta(data.customerCountDelta, false)
-      const dTotal = formatDelta(data.totalQuotaDelta, true)
-      const dUsed = formatDelta(data.usedQuotaDelta, true)
-      const dAvail = formatDelta(data.availableQuotaDelta, true)
-
-      stats.value = [
-        { value: String(data.customerCount ?? '—'), label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', hintTitle: '来源：GET /api/v1/dashboard/summary', delta: dCust.text, deltaCls: dCust.cls, deltaTitle: dCust.title, snapshotLabel: snapLabel, verified },
-        { value: moneyText(totalQ), label: '授信总额', icon: 'Coin', cls: 'green', hint: '有效顶层额度合计', hintTitle: totalHintTitle, caliberDetail: totalCaliberDetail, delta: dTotal.text, deltaCls: dTotal.cls, deltaTitle: dTotal.title, snapshotLabel: snapLabel, verified },
-        { value: moneyText(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '使用率 ' + ratioPct + '（占用 = 名义 − 低风险缓释）', hintTitle: '来源：GET /api/v1/dashboard/summary；五词口径：占用 = 名义 − 低风险缓释', delta: dUsed.text, deltaCls: dUsed.cls, deltaTitle: dUsed.title, snapshotLabel: snapLabel, verified },
-        { value: moneyText(availQ), label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: 'max(0, 限额 − 占用 − 冻结占用)', hintTitle: '来源：GET /api/v1/dashboard/summary availableQuota（缺失时诚实显示 —）；五词口径：可用 = max(0, 限额 − 占用 − 冻结占用)', delta: dAvail.text, deltaCls: dAvail.cls, deltaTitle: dAvail.title, snapshotLabel: snapLabel, verified }
-      ]
     }
-    const loadQuotaTrend = async () => {
-      const response = await getQuotaTrend()
-      const list = Array.isArray(response.data) ? response.data : []
-      quotaTrendChart?.setOption({
-        xAxis: { data: list.map(item => String(item.date || '').substring(5)) },
-        series: [{ data: list.map(item => Number(item.amount || 0)) }]
-      })
-    }
-    const loadRiskDistribution = async () => {
-      const response = await getRiskDistribution()
-      const data = response.data || {}
-      const pieData = Object.keys(RISK_LEVEL_LABELS).map(level => ({
-        name: RISK_LEVEL_LABELS[level], value: Number(data[level] || 0)
-      }))
-      riskDistributionChart?.setOption({ series: [{ data: pieData }] })
-      monitoringIndexCount.value = pieData.reduce((sum, item) => sum + item.value, 0)
-    }
-    const loadCustomerTypes = async () => {
-      const response = await getCustomerTypeDistribution()
-      const data = response.data || {}
-      const entries = Object.entries(data)
-      customerTypeChart?.setOption({
-        yAxis: { data: entries.map(([type]) => CUSTOMER_TYPE_LABELS[type] || type) },
-        series: [{ data: entries.map(([, count]) => Number(count || 0)) }]
-      })
+    const loadDistributions = async () => {
+      const [riskRes, typeRes] = await Promise.allSettled([getRiskDistribution(), getCustomerTypeDistribution()])
+      if (riskRes.status === 'fulfilled') risk.value = riskDistribution(riskRes.value.data)
+      if (typeRes.status === 'fulfilled') customerTypes.value = customerTypeBars(typeRes.value.data)
+      distributionMessage.value = '暂无分布数据'
     }
     const loadRecentLogs = async () => {
       if (!isAdmin.value) return
@@ -570,28 +471,18 @@ export default {
         postloan.value = response.data || {}
       } catch (error) { /* 贷后汇总非关键，失败静默 */ }
     }
-    const loadAll = async () => {
-      await Promise.allSettled([loadSummary(), loadQuotaTrend(), loadRiskDistribution(), loadCustomerTypes(), loadRecentLogs(), loadPostLoan()])
-      summary.value = { ...summary.value, monitoringIndexes: monitoringIndexCount.value }
-    }
-    const resizeCharts = () => {
-      quotaTrendChart?.resize(); riskDistributionChart?.resize(); customerTypeChart?.resize()
-    }
     onMounted(() => {
-      initCharts()
-      loadAll()
-      window.addEventListener('resize', resizeCharts)
-      if (typeof MutationObserver !== 'undefined' && document.documentElement) {
-        themeObserver = new MutationObserver(() => applyChartTheme())
-        themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-      }
+      loadSummary()
+      loadDistributions()
+      loadRecentLogs()
+      loadPostLoan()
     })
-    onUnmounted(() => {
-      window.removeEventListener('resize', resizeCharts)
-      themeObserver?.disconnect()
-      quotaTrendChart?.dispose(); riskDistributionChart?.dispose(); customerTypeChart?.dispose()
-    })
-    return { contributionLabel, stats, summary, postloan, recentLogs, todoTab, overviewQuotas, warningCaliberNote, unifiedWarningCount, unifiedHoldTimeoutCount, activeWarningPreview, range, insightFilterHash, today, greeting, username, isAdmin, isLedgerScope, formatDateTime, formatLogLabel }
+    return {
+      contributionLabel, stats, summary, customerDelta, risk, customerTypes, distributionMessage,
+      pendingApprovalRoute, canViewRecon, postloan, recentLogs, todoTab, overviewQuotas, warningCaliberNote,
+      unifiedWarningCount, unifiedHoldTimeoutCount, activeWarningPreview, range, insightFilterHash,
+      today, greeting, username, isAdmin, isLedgerScope, formatDateTime, formatLogLabel
+    }
   }
 }
 </script>

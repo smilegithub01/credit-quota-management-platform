@@ -143,7 +143,9 @@ try {
   await note.getByText(/共 2 行，纳入 1，排除 1/).waitFor()
   const basisText = await note.locator('.fbn-text').innerText()
   for (const part of ['停用 1', '冻结 0', '过期 0', '子项去重 0']) assert.ok(basisText.includes(part))
-  assert.deepEqual((await page.locator('.kpi__value').allTextContents()).slice(1), ['¥30,000,000.00', '¥8,000,000.00', '¥21,000,000.00'])
+  // UQMS-14 客户数移至概览行，四个金额均须与汇总接口一致。
+  assert.deepEqual(await page.locator('.kpi__value').allTextContents(),
+    ['¥30,000,000.00', '¥8,000,000.00', '¥1,000,000.00', '¥21,000,000.00'])
   const kpiSelectors = ['.kpi__value', '.kpi__label', '.dashboard-filter-basis .fbn-text', '.theme-switch__btn.is-active']
   await checkTheme(true, kpiSelectors)
   await checkTheme(false, kpiSelectors)

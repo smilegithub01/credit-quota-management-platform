@@ -36,10 +36,13 @@
       </div>
       <div class="page-head__actions">
         <el-button @click="$router.push('/preflight')">规则试算</el-button>
-        <span v-if="isAdmin" style="display:inline-flex;align-items:center;gap:6px">
-          <el-button type="primary" @click="$router.push('/quota/product-config')">配置产品规则</el-button>
+        <span v-if="canConfigureProducts" style="display:inline-flex;align-items:center;gap:6px">
+          <el-button type="primary" @click="$router.push(productConfigPath)">配置产品规则</el-button>
           <DemoOnlyBadge label="仅用于演示" title="产品规则在线变更演示入口，生产须经审批与版本发布" />
         </span>
+        <el-button v-else-if="isAdmin" type="primary" title="切换至管理员视角可配置产品规则" @click="activeTab = 'products'">
+          查看产品规则（只读）
+        </el-button>
       </div>
     </div>
 
@@ -166,6 +169,7 @@
 <script>
 import { ref, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
+import { isMenuAllowedForRole } from '@/utils/roleView'
 import { getActiveProductQuotas } from '@/api/productQuota'
 import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
 import { getFusionRules } from '@/api/fusion'
@@ -225,6 +229,8 @@ export default {
     const controlRules = ref([])
     const ruleSource = ref('loading')
     const isAdmin = computed(() => store.getters.isAdmin)
+    const productConfigPath = '/quota/product-config'
+    const canConfigureProducts = computed(() => isAdmin.value && isMenuAllowedForRole(productConfigPath, isAdmin.value))
 
     const levelTag = (level) => {
       const normalized = normalizeControlLevel(level)
@@ -297,6 +303,8 @@ export default {
       controlRules,
       ruleSource,
       isAdmin,
+      productConfigPath,
+      canConfigureProducts,
       loadRules,
       levelTag,
       modeLabel,

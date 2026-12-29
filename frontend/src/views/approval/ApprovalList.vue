@@ -56,14 +56,14 @@
         <el-table-column prop="businessType" label="业务类型" width="130">
           <template #default="{ row }">{{ getBusinessTypeLabel(row.businessType) }}</template>
         </el-table-column>
-        <el-table-column prop="businessId" label="业务ID" width="150" show-overflow-tooltip />
-        <el-table-column prop="currentNode" label="当前节点" width="120" />
-        <el-table-column prop="currentAssignee" label="当前处理人" width="120" />
         <el-table-column prop="processStatus" label="状态" width="100">
           <template #default="{ row }">
             <el-tag :type="getStatusTagType(row.processStatus)">{{ getStatusLabel(row.processStatus) }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column prop="currentNode" label="当前节点" width="120" />
+        <el-table-column prop="currentAssignee" label="当前处理人" width="120" />
+        <el-table-column prop="businessId" label="业务ID" width="150" show-overflow-tooltip />
         <el-table-column label="发起时间" width="160">
           <template #default="{ row }">{{ formatDateTime(row.startTime) }}</template>
         </el-table-column>
@@ -146,7 +146,7 @@
     <!-- 流程详情 -->
     <el-dialog v-model="detailDialogVisible" title="审批流程详情" width="72%" destroy-on-close>
       <div v-if="currentProcess" class="process-detail-content">
-        <el-steps :active="getCurrentStep()" finish-status="success" align-center>
+        <el-steps v-if="!currentProcess.terminal" :active="getCurrentStep()" finish-status="success" align-center>
           <el-step
             v-for="node in currentNodes"
             :key="node.nodeId"
@@ -171,7 +171,7 @@
           </el-descriptions-item>
           <el-descriptions-item label="发起人">{{ currentProcess.createdBy || '-' }}</el-descriptions-item>
           <el-descriptions-item label="发起时间">{{ formatDateTime(currentProcess.startTime) }}</el-descriptions-item>
-          <el-descriptions-item label="结束时间">{{ formatDateTime(currentProcess.endTime) }}</el-descriptions-item>
+          <el-descriptions-item label="结束时间">{{ currentProcess.endTime ? formatDateTime(currentProcess.endTime) : '—' }}</el-descriptions-item>
         </el-descriptions>
 
         <el-divider>节点明细</el-divider>
@@ -203,6 +203,8 @@
 
 <script>
 import { ref, reactive, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+import { approvalView, RUNNING } from './approvalView'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getApprovalProcessList,
@@ -224,9 +226,10 @@ export default {
   name: 'ApprovalList',
   components: { DemoOnlyBadge },
   setup() {
+    const route = useRoute()
     const searchForm = reactive({
       businessType: '',
-      status: ''
+      status: route.query.status === RUNNING ? RUNNING : ''
     })
 
     const processList = ref([])
@@ -260,8 +263,9 @@ export default {
     ]
 
     const statusOptions = [
-      { value: 'RUNNING', label: '进行中' },
+      { value: RUNNING, label: '进行中' },
       { value: 'COMPLETED', label: '已完成' },
+      { value: 'REJECTED', label: '已驳回' },
       { value: 'TERMINATED', label: '已终止' }
     ]
 
@@ -288,7 +292,7 @@ export default {
         if (searchForm.businessType) params.businessType = searchForm.businessType
         if (searchForm.status) params.status = searchForm.status
         const response = await getApprovalProcessList(params)
-        processList.value = (response.data && response.data.list) || []
+        processList.value = (response.data?.list || []).map(approvalView)
         pagination.total = (response.data && response.data.total) || 0
       } catch (error) {
         // 错误提示由 request 拦截器统一处理
@@ -321,7 +325,7 @@ export default {
       }
     }
 
-    const canApprove = (row) => row.processStatus === 'RUNNING'
+    const canApprove = (row) => row.processStatus === RUNNING
 
     const openOpinionDialog = (row, title) => {
       opinionTarget.value = row

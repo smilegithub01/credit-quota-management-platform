@@ -18,7 +18,7 @@
             class="ib-warning-pill tabular"
             :title="warningCaliber || '存量未结预警与工作台、预警中心同源'"
           >
-            存量预警 {{ warningCount }} · 预占超时 {{ holdTimeoutCount }}
+            存量预警 {{ warningCount }} · 预占超时 {{ holdTimeoutCount ?? '—' }}
           </span>
           <SourceBadge
             :source-meta="sourceMeta"
@@ -75,11 +75,9 @@
                   />
                 </dd>
               </div>
-              <div class="ib-stage">
+              <div v-if="item.impactText" class="ib-stage">
                 <dt>量化影响</dt>
-                <dd class="tabular">
-                  {{ item.impact || item.quantifiedImpact || '未返回量化值' }}
-                </dd>
+                <dd class="tabular">{{ item.impactText }}</dd>
               </div>
             </dl>
 
@@ -157,7 +155,12 @@ export default {
     const collapsed = ref(localStorage.getItem(STORAGE_KEY) === '1')
     let activeReqSeq = 0
 
-    const visibleItems = computed(() => items.value.slice(0, 3))
+    const visibleItems = computed(() => items.value.slice(0, 3).map(item => ({
+      ...item,
+      impactText: [item.impact, item.quantifiedImpact]
+        .map(value => String(value ?? '').trim())
+        .find(value => !['', '—', '-', '未返回量化值'].includes(value))
+    })))
     const snapshotAt = computed(() => (sourceMeta.value && sourceMeta.value.snapshotAt) || '')
     const propsHasCustomer = computed(() => Boolean(props.customerId))
 
@@ -489,7 +492,7 @@ export default {
 
 .ib-stage {
   display: grid;
-  grid-template-columns: 52px 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 6px;
   font-size: 12px;
   line-height: 1.45;
@@ -506,7 +509,13 @@ export default {
   margin: 0;
   color: var(--text, var(--ld-ink-900, #0b1221));
   min-width: 0;
-  word-break: break-word;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.ib-stage :deep(.rich-ai-text) {
+  word-break: normal;
+  text-wrap: balance;
 }
 
 .ib-card-actions {
