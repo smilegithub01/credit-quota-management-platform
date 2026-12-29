@@ -22,12 +22,12 @@
       </div>
       <div class="kpi-card">
         <span class="kpi-card__label">超限 / 高使用率（台账扫描）</span>
-        <span class="kpi-card__value tabular danger-text">{{ usageAlerts.length }}<small>条</small></span>
+        <span class="kpi-card__value tabular danger-text">{{ loading && !quotas.length ? '—' : usageAlerts.length }}<small v-if="!(loading && !quotas.length)">条</small></span>
         <span class="kpi-card__sub">占用率 ≥ 85% 或超限</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-card__label">临近到期（30天扫描）</span>
-        <span class="kpi-card__value tabular warn-text">{{ expiryAlerts.length }}<small>条</small></span>
+        <span class="kpi-card__value tabular warn-text">{{ loading && !expiring.length ? '—' : expiryAlerts.length }}<small v-if="!(loading && !expiring.length)">条</small></span>
         <span class="kpi-card__sub">到期自动停止新增用信</span>
       </div>
       <div class="kpi-card">
@@ -51,7 +51,8 @@
         <span v-if="statusCountsSummary" class="tabular">{{ statusCountsSummary }}</span>
       </div>
 
-      <el-table :data="currentList" v-loading="loading" :empty-text="emptyText" size="small">
+      <el-table :data="currentList" v-loading="loading" size="small">
+        <template #empty>{{ loading ? '' : emptyText }}</template>
         <el-table-column label="级别" width="90">
           <template #default="{ row }">
             <el-tag size="small" :type="row.level === 'HIGH' ? 'danger' : 'warning'" effect="plain">
@@ -64,24 +65,44 @@
         </el-table-column>
         <el-table-column label="客户 / 额度" min-width="200">
           <template #default="{ row }">
-            <div class="cell-primary">{{ row.customerName || row.customerId }}</div>
-            <div class="mono-cell cell-sub">#{{ row.quotaId }}</div>
+            <div class="cell-primary">{{ row.customerName || row.customerId || '—' }}</div>
+            <div class="mono-cell cell-sub">{{ row.quotaId ? '#' + row.quotaId : (row.customerId || '—') }}</div>
           </template>
         </el-table-column>
         <el-table-column label="触发指标" min-width="220">
           <template #default="{ row }"><span class="tabular">{{ row.detail }}</span></template>
         </el-table-column>
-        <el-table-column label="处置建议" min-width="180">
+        <el-table-column label="处置建议" min-width="220" show-overflow-tooltip>
           <template #default="{ row }">{{ row.suggestion }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="130" align="right">
+        <el-table-column label="操作" width="220" align="right">
           <template #default="{ row }">
+            <el-button v-if="row.category === 'active' && row.warningStatus === 'UNHANDLED'"
+              link type="primary" size="small" :loading="actingId === row.warningId" @click="claim(row)">认领</el-button>
+            <el-button v-else-if="row.category === 'active' && row.warningStatus === 'HANDLING'"
+              link type="primary" size="small" @click="openHandle(row)">处理</el-button>
             <el-button link type="primary" size="small" @click="$router.push('/lifecycle')">生命周期</el-button>
             <el-button link type="primary" size="small" @click="$router.push('/quota')">台账</el-button>
           </template>
         </el-table-column>
       </el-table>
     </div>
+
+    <el-dialog v-model="handleVisible" title="处理预警" width="480px" destroy-on-close>
+      <el-form label-width="84px">
+        <el-form-item label="客户">
+          <span>{{ handleTarget?.customerName || handleTarget?.customerId || '—' }}</span>
+        </el-form-item>
+        <el-form-item label="处理结果" required>
+          <el-input v-model="handleResult" type="textarea" :rows="4" maxlength="500" show-word-limit
+            placeholder="填写核查结论与处置结果" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="handleVisible = false">取消</el-button>
+        <el-button type="primary" :loading="actingId !== null" :disabled="!handleResult.trim()" @click="submitHandle">提交处理</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -89,7 +110,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { getQuotaList } from '@/api/quota'
 import { getExpiringQuotas } from '@/api/lifecycle'
-import { getRiskWarningSummary } from '@/api/risk'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getRiskWarningSummary, handleRiskWarning } from '@/api/risk'
 
 function isDemoRow(row) {
   if (!row) return false
@@ -107,7 +129,11 @@ export default {
   setup() {
     const activeTab = ref('active')
     const showDemoData = ref(true)
-    const loading = ref(false)
+    const loading = ref(true)
+    const actingId = ref(null)
+    const handleVisible = ref(false)
+    const handleTarget = ref(null)
+    const handleResult = ref('')
     const quotas = ref([])
     const expiring = ref([])
     const warningSummary = ref(null)
@@ -245,11 +271,14 @@ export default {
       if (!Array.isArray(list)) return []
       return list.map((w, idx) => ({
         id: w.warningId || w.id || `active-${idx}`,
+        warningId: w.warningId || w.id || null,
+        warningStatus: w.warningStatus || 'UNHANDLED',
+        handler: w.handler || '',
         category: 'active',
         categoryLabel: w.warningType || w.warningCategory || '存量预警',
         level: ['HIGH', 'CRITICAL'].includes(String(w.riskLevel || w.warningLevel || '').toUpperCase()) ? 'HIGH' : 'MEDIUM',
-        quotaId: w.quotaId || '—',
-        customerId: w.customerId || '—',
+        quotaId: w.quotaId || null,
+        customerId: w.customerId || null,
         customerName: w.customerName || w.customerId || '—',
         detail: w.warningMessage || w.description || w.warningTitle || `状态：${w.warningStatus || 'UNHANDLED'}`,
         suggestion: w.warningStatus === 'HANDLING' ? '跟进处置并回写结果' : '前往风险预警核查并认领处置'
@@ -293,6 +322,45 @@ export default {
       return '当前分类暂无触发的额度预警'
     })
 
+    const claim = async (row) => {
+      try {
+        await ElMessageBox.confirm(`认领该预警后将由你负责跟进处置，确认认领？`, '认领预警', { type: 'warning' })
+      } catch { return }
+      actingId.value = row.warningId
+      try {
+        await handleRiskWarning(row.warningId, { warningStatus: 'HANDLING' }, 'UNHANDLED')
+        ElMessage.success('已认领')
+        await loadAll()
+      } catch {
+        await loadAll()
+      } finally {
+        actingId.value = null
+      }
+    }
+
+    const openHandle = (row) => {
+      handleTarget.value = row
+      handleResult.value = ''
+      handleVisible.value = true
+    }
+
+    const submitHandle = async () => {
+      const row = handleTarget.value
+      if (!row || !handleResult.value.trim()) return
+      actingId.value = row.warningId
+      try {
+        await handleRiskWarning(row.warningId,
+          { warningStatus: 'HANDLED', handleResult: handleResult.value.trim() }, 'HANDLING')
+        ElMessage.success('预警已处理')
+        handleVisible.value = false
+        await loadAll()
+      } catch {
+        await loadAll()
+      } finally {
+        actingId.value = null
+      }
+    }
+
     onMounted(loadAll)
 
     return {
@@ -306,12 +374,21 @@ export default {
       warningTotalDisplay,
       statusCountsSummary,
       holdTimeoutCount,
+      quotas,
+      expiring,
       usageAlerts,
       expiryAlerts,
       lockAlerts,
       holdTimeoutAlerts,
       currentList,
       emptyText,
+      actingId,
+      handleVisible,
+      handleTarget,
+      handleResult,
+      claim,
+      openHandle,
+      submitHandle,
       loadAll
     }
   }

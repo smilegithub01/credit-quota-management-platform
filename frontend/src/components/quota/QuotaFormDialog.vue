@@ -42,7 +42,25 @@
                 :value="grp.customerId"
               />
             </el-select>
-            <el-input v-else v-model="form.customerId" :disabled="mode !== 'create'" placeholder="客户编号" />
+            <el-select
+              v-else-if="mode === 'create'"
+              v-model="form.customerId"
+              filterable remote clearable
+              placeholder="输入客户编号或名称"
+              :remote-method="searchCustomers"
+              :loading="searching"
+              :no-data-text="searchFailed ? '客户查询失败，请重试' : '未找到客户'"
+              style="width: 100%"
+              @visible-change="open => open && searchCustomers('')"
+            >
+              <el-option
+                v-for="customer in customers"
+                :key="customer.customerId"
+                :label="customer.customerName ? `${customer.customerName} (${customer.customerId})` : customer.customerId"
+                :value="customer.customerId"
+              />
+            </el-select>
+            <el-input v-else :model-value="form.customerId" disabled />
           </el-form-item>
         </el-col>
         <el-col :span="12">
@@ -56,7 +74,7 @@
       <el-row :gutter="20">
         <el-col :span="12">
           <el-form-item :label="$t('message.quota.totalQuota')" prop="totalQuota">
-            <el-input-number v-model="form.totalQuota" :min="0" :precision="2" :controls="false" style="width: 100%" />
+            <el-input v-model="form.totalQuota" inputmode="decimal" placeholder="请输入大于 0 的金额" />
           </el-form-item>
         </el-col>
         <el-col :span="12">
@@ -114,7 +132,8 @@
 </template>
 
 <script>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { getCustomerList } from '@/api/customer'
 
 export default {
   name: 'QuotaFormDialog',
@@ -130,9 +149,37 @@ export default {
     saving: { type: Boolean, default: false }
   },
   emits: ['update:visible', 'save'],
-  setup() {
+  setup(props) {
     const formRef = ref(null)
-    return { formRef }
+    const customers = ref([])
+    const searching = ref(false)
+    const searchFailed = ref(false)
+    let searchId = 0
+    const searchCustomers = async query => {
+      const id = ++searchId
+      searching.value = true
+      searchFailed.value = false
+      try {
+        const { data } = await getCustomerList({ keyword: query.trim(), page: 1, size: 30 })
+        if (id === searchId) customers.value = (data?.list || []).filter(row => row.customerId)
+      } catch {
+        if (id !== searchId) return
+        customers.value = []
+        searchFailed.value = true
+      } finally {
+        if (id === searchId) searching.value = false
+      }
+    }
+    watch(() => props.visible, () => {
+      ++searchId
+      customers.value = []
+      searching.value = false
+      searchFailed.value = false
+    })
+    watch(() => props.form.quotaLevel === 'GROUP', () => {
+      if (props.visible && props.mode === 'create') props.form.customerId = ''
+    })
+    return { formRef, customers, searching, searchFailed, searchCustomers }
   },
   methods: {
     validate() {

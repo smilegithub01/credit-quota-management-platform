@@ -72,7 +72,7 @@
           <template #default="{ row }">{{ formatMoney(row.appraisedValue) }}</template>
         </el-table-column>
         <el-table-column label="抵押率" width="90" align="right">
-          <template #default="{ row }">{{ row.mortgageRate ?? '-' }}%</template>
+          <template #default="{ row }">{{ row.mortgageRate == null ? '—' : row.mortgageRate + '%' }}</template>
         </el-table-column>
         <el-table-column label="可担保额度" width="130" align="right">
           <template #default="{ row }">{{ formatMoney(row.availableGuaranteeAmount) }}</template>
@@ -429,11 +429,11 @@ export default {
     }
 
     const collateralTypeLabel = (value) =>
-      (collateralTypeOptions.find(item => item.value === value) || {}).label || value || '-'
+      (collateralTypeOptions.find(item => item.value === value) || {}).label || value || '—'
     const statusLabel = (value) =>
-      (statusOptions.find(item => item.value === value) || {}).label || value || '-'
+      (statusOptions.find(item => item.value === value) || {}).label || value || '—'
     const registerStatusLabel = (value) =>
-      (registerStatusOptions.find(item => item.value === value) || {}).label || value || '-'
+      (registerStatusOptions.find(item => item.value === value) || {}).label || value || '—'
     const statusTagType = (value) => ({ VALID: 'success', EXPIRED: 'danger', RELEASED: 'info' }[value] || 'info')
     const registerTagType = (value) => ({ REGISTERED: 'success', RELEASED: 'warning', UNREGISTERED: 'info' }[value] || 'info')
     const coverageClass = (value) => (Number(value) >= 100 ? 'text-success' : Number(value) >= 70 ? '' : 'text-danger')

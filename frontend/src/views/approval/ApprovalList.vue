@@ -88,7 +88,7 @@
         </el-table-column>
       </el-table>
 
-      <div class="pagination-area">
+      <div v-show="!loading" class="pagination-area">
         <el-pagination
           v-model:current-page="pagination.currentPage"
           v-model:page-size="pagination.pageSize"
@@ -146,9 +146,10 @@
     </el-dialog>
 
     <!-- 流程详情 -->
-    <el-dialog v-model="detailDialogVisible" title="审批流程详情" width="72%" destroy-on-close>
+    <el-dialog v-model="detailDialogVisible" title="审批流程详情" width="72%" destroy-on-close
+      modal-class="approval-detail-overlay" :transition="{ css: false }">
       <div v-if="currentProcess" class="process-detail-content">
-        <el-steps v-if="!currentProcess.terminal" :active="getCurrentStep()" finish-status="success" align-center>
+        <el-steps v-if="!currentProcess.terminal && currentNodes.length" :active="getCurrentStep()" finish-status="success" align-center>
           <el-step
             v-for="node in currentNodes"
             :key="node.nodeId"
@@ -161,24 +162,25 @@
 
         <el-descriptions :column="2" border>
           <el-descriptions-item label="流程编号">{{ currentProcess.processId }}</el-descriptions-item>
-          <el-descriptions-item label="流程名称">{{ currentProcess.processName || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="流程名称">{{ currentProcess.processName || '—' }}</el-descriptions-item>
           <el-descriptions-item label="业务类型">{{ getBusinessTypeLabel(currentProcess.businessType) }}</el-descriptions-item>
-          <el-descriptions-item label="业务ID">{{ currentProcess.businessId || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="当前节点">{{ currentProcess.currentNode || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="当前处理人">{{ currentProcess.currentAssignee || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="业务ID">{{ currentProcess.businessId || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="当前节点">{{ currentProcess.currentNode || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="当前处理人">{{ currentProcess.currentAssignee || '—' }}</el-descriptions-item>
           <el-descriptions-item label="流程状态">
             <el-tag :type="getStatusTagType(currentProcess.processStatus)">
               {{ getStatusLabel(currentProcess.processStatus) }}
             </el-tag>
           </el-descriptions-item>
-          <el-descriptions-item label="发起人">{{ currentProcess.createdBy || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="发起人">{{ currentProcess.createdBy || '—' }}</el-descriptions-item>
           <el-descriptions-item label="发起时间">{{ formatDateTime(currentProcess.startTime) }}</el-descriptions-item>
           <el-descriptions-item label="结束时间">{{ currentProcess.endTime ? formatDateTime(currentProcess.endTime) : '—' }}</el-descriptions-item>
         </el-descriptions>
 
         <el-divider>节点明细</el-divider>
 
-        <el-table :data="currentNodes" style="width: 100%" stripe empty-text="暂无节点">
+        <el-table :data="currentNodes" v-loading="nodesLoading" style="width: 100%" stripe>
+          <template #empty>{{ nodesLoading ? '' : nodesError || '暂无节点' }}</template>
           <el-table-column prop="nodeName" label="节点名称" width="150" />
           <el-table-column prop="assigneeType" label="处理角色" width="120" />
           <el-table-column prop="assigneeName" label="处理人" width="120" />
@@ -235,7 +237,7 @@ export default {
     })
 
     const processList = ref([])
-    const loading = ref(false)
+    const loading = ref(true)
     const submitting = ref(false)
 
     const pagination = reactive({
@@ -246,6 +248,8 @@ export default {
 
     const currentProcess = ref(null)
     const currentNodes = ref([])
+    const nodesLoading = ref(false)
+    const nodesError = ref('')
     const detailDialogVisible = ref(false)
 
     const startDialogVisible = ref(false)
@@ -315,15 +319,23 @@ export default {
       getProcessListData()
     }
 
+    let nodesRequest = 0
     const handleView = async (row) => {
+      const request = ++nodesRequest
+      nodesLoading.value = true
+      nodesError.value = ''
       currentProcess.value = row
       currentNodes.value = []
       detailDialogVisible.value = true
       try {
         const response = await getApprovalNodeList(row.processId)
-        currentNodes.value = Array.isArray(response.data) ? response.data : []
+        if (request !== nodesRequest) return
+        if (Array.isArray(response.data)) currentNodes.value = response.data
+        else nodesError.value = '未返回节点数据'
       } catch (error) {
-        currentNodes.value = []
+        if (request === nodesRequest) nodesError.value = '节点加载失败，请重新打开详情'
+      } finally {
+        if (request === nodesRequest) nodesLoading.value = false
       }
     }
 
@@ -419,12 +431,12 @@ export default {
 
     const getNodeDescription = (node) => {
       if (node.endTime) return formatDateTime(node.endTime)
-      return node.assigneeName || node.assigneeType || '-'
+      return node.assigneeName || node.assigneeType || '—'
     }
 
     const getBusinessTypeLabel = (type) => {
       const option = businessTypeOptions.find(item => item.value === type)
-      return option ? option.label : (type || '-')
+      return option ? option.label : (type || '—')
     }
 
     const getStatusTagType = (status) => {
@@ -438,7 +450,7 @@ export default {
 
     const getStatusLabel = (status) => {
       const option = statusOptions.find(item => item.value === status)
-      return option ? option.label : (status || '-')
+      return option ? option.label : (status || '—')
     }
 
     const getNodeStatusTagType = (status) => {
@@ -453,14 +465,14 @@ export default {
 
     const getNodeStatusLabel = (status) => {
       const option = nodeStatusOptions.find(item => item.value === status)
-      return option ? option.label : (status || '-')
+      return option ? option.label : (status || '—')
     }
 
     const getNodeResultLabel = (result) => {
       switch (result) {
         case 'APPROVED': return '通过'
         case 'REJECTED': return '驳回'
-        default: return result || '-'
+        default: return result || '—'
       }
     }
 
@@ -476,6 +488,8 @@ export default {
       pagination,
       currentProcess,
       currentNodes,
+      nodesLoading,
+      nodesError,
       detailDialogVisible,
       startDialogVisible,
       startFormRef,
@@ -511,6 +525,12 @@ export default {
   }
 }
 </script>
+
+<style>
+.el-overlay.approval-detail-overlay {
+  background: var(--dialog-backdrop);
+}
+</style>
 
 <style lang="scss" scoped>
 .approval-list-container {

@@ -63,21 +63,21 @@
         <el-table-column type="expand" width="44">
           <template #default="{ row }">
             <el-descriptions :column="2" size="small">
-              <el-descriptions-item :label="$t('message.customer.legalRepresentative')">{{ row.legalRepresentative }}</el-descriptions-item>
+              <el-descriptions-item :label="$t('message.customer.legalRepresentative')">{{ displayText(row.legalRepresentative) }}</el-descriptions-item>
               <el-descriptions-item :label="$t('message.common.createTime')">{{ formatDateTime(row.createdTime) }}</el-descriptions-item>
             </el-descriptions>
           </template>
         </el-table-column>
         <el-table-column label="客户名称 / 编号" min-width="170">
           <template #default="{ row }">
-            {{ row.customerName }}
-            <span class="cell-secondary">{{ row.customerId }}</span>
+            {{ displayText(row.customerName) }}
+            <span class="cell-secondary">{{ displayText(row.customerId) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="类型 / 等级" width="106">
           <template #default="{ row }">
             {{ getCustomerTypeLabel(row.customerType) }}
-            <span class="cell-secondary">{{ row.customerLevel }}</span>
+            <span class="cell-secondary">{{ displayText(row.customerLevel) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="所属集团 / 角色" min-width="134">
@@ -92,15 +92,17 @@
           <template #default="{ row }">
             <el-tooltip
               v-if="!hasCapital(row.registeredCapital)"
-              content="原值为 0 或未采集，数据缺失"
+              content="注册资本未采集或原值为 0"
               placement="top"
             >
-              <span class="data-missing">数据缺失</span>
+              <span class="data-missing">—</span>
             </el-tooltip>
             <span v-else class="tabular">¥{{ formatCurrency(row.registeredCapital) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="phone" :label="$t('message.customer.phone')" width="118" />
+        <el-table-column prop="phone" :label="$t('message.customer.phone')" width="118">
+          <template #default="{ row }">{{ displayText(row.phone) }}</template>
+        </el-table-column>
         <el-table-column prop="status" :label="$t('message.customer.status')" width="88">
           <template #default="{ row }">
             <el-tag :type="getStatusTagType(row.status)">{{ getStatusLabel(row.status) }}</el-tag>
@@ -115,7 +117,7 @@
         </el-table-column>
       </el-table>
 
-      <div class="pagination-area">
+      <div v-show="!loading" class="pagination-area">
         <el-pagination
           v-model:current-page="pagination.currentPage"
           v-model:page-size="pagination.pageSize"
@@ -129,7 +131,26 @@
     </div>
 
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="720px" destroy-on-close>
-      <el-form ref="customerFormRef" :model="customerForm" :rules="customerRules" label-width="110px">
+      <el-descriptions v-if="isViewMode" :column="2" border>
+        <el-descriptions-item label="客户编号">{{ displayText(customerForm.customerId) }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('message.customer.customerName')">{{ displayText(customerForm.customerName) }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('message.customer.customerType')">{{ getCustomerTypeLabel(customerForm.customerType) }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('message.customer.customerLevel')">{{ displayText(customerForm.customerLevel) }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('message.customer.businessLicense')">{{ displayText(customerForm.businessLicenseNo) }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('message.customer.registeredCapital')">
+          <span v-if="hasCapital(customerForm.registeredCapital)">¥{{ formatCurrency(customerForm.registeredCapital) }}</span>
+          <span v-else class="data-missing" title="注册资本未采集或原值为 0">—</span>
+        </el-descriptions-item>
+        <el-descriptions-item :label="$t('message.customer.registeredDate')">{{ formatDate(customerForm.registeredDate) }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('message.customer.legalRepresentative')">{{ displayText(customerForm.legalRepresentative) }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('message.customer.industryType')">{{ displayText(customerForm.industryType) }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('message.customer.phone')">{{ displayText(customerForm.phone) }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('message.customer.status')">{{ getStatusLabel(customerForm.status) }}</el-descriptions-item>
+        <el-descriptions-item label="所在省市">{{ displayText(customerForm.province) }}</el-descriptions-item>
+        <el-descriptions-item v-if="showParentGroup" label="所属集团">{{ getParentGroupName(customerForm.customerId) }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('message.customer.address')">{{ displayText(customerForm.address) }}</el-descriptions-item>
+      </el-descriptions>
+      <el-form v-else ref="customerFormRef" :model="customerForm" :rules="customerRules" label-width="110px">
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item label="客户编号" prop="customerId">
@@ -138,34 +159,33 @@
           </el-col>
           <el-col :span="12">
             <el-form-item :label="$t('message.customer.customerName')" prop="customerName">
-              <el-input v-model="customerForm.customerName" :disabled="isViewMode" />
+              <el-input v-model="customerForm.customerName" />
             </el-form-item>
           </el-col>
         </el-row>
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item :label="$t('message.customer.customerType')" prop="customerType">
-              <el-select v-model="customerForm.customerType" :disabled="isViewMode" style="width: 100%">
+              <el-select v-model="customerForm.customerType" style="width: 100%">
                 <el-option v-for="item in customerTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item :label="$t('message.customer.customerLevel')" prop="customerLevel">
-              <el-input v-model="customerForm.customerLevel" :disabled="isViewMode" />
+              <el-input v-model="customerForm.customerLevel" />
             </el-form-item>
           </el-col>
         </el-row>
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item :label="$t('message.customer.businessLicense')" prop="businessLicenseNo">
-              <el-input v-model="customerForm.businessLicenseNo" :disabled="isViewMode" />
+              <el-input v-model="customerForm.businessLicenseNo" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item :label="$t('message.customer.registeredCapital')" prop="registeredCapital">
-              <span v-if="isViewMode && !hasCapital(customerForm.registeredCapital)" class="data-missing">数据缺失</span>
-              <el-input-number v-else v-model="customerForm.registeredCapital" :disabled="isViewMode" :min="0" :precision="2" :controls="false" style="width: 100%" />
+              <el-input-number v-model="customerForm.registeredCapital" :min="0" :precision="2" :controls="false" style="width: 100%" />
             </el-form-item>
           </el-col>
         </el-row>
@@ -176,50 +196,48 @@
                 v-model="customerForm.registeredDate"
                 type="date"
                 value-format="YYYY-MM-DDTHH:mm:ss"
-                :disabled="isViewMode"
                 style="width: 100%"
               />
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item :label="$t('message.customer.legalRepresentative')" prop="legalRepresentative">
-              <el-input v-model="customerForm.legalRepresentative" :disabled="isViewMode" />
+              <el-input v-model="customerForm.legalRepresentative" />
             </el-form-item>
           </el-col>
         </el-row>
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item :label="$t('message.customer.industryType')" prop="industryType">
-              <el-input v-model="customerForm.industryType" :disabled="isViewMode" />
+              <el-input v-model="customerForm.industryType" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item :label="$t('message.customer.phone')" prop="phone">
-              <el-input v-model="customerForm.phone" :disabled="isViewMode" />
+              <el-input v-model="customerForm.phone" />
             </el-form-item>
           </el-col>
         </el-row>
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item :label="$t('message.customer.status')" prop="status">
-              <el-select v-model="customerForm.status" :disabled="isViewMode" style="width: 100%">
+              <el-select v-model="customerForm.status" style="width: 100%">
                 <el-option v-for="item in customerStatusOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="所在省市">
-              <el-input v-model="customerForm.province" :disabled="isViewMode" placeholder="省 / 市" />
+              <el-input v-model="customerForm.province" placeholder="省 / 市" />
             </el-form-item>
           </el-col>
         </el-row>
         <el-form-item
-          v-if="customerForm.customerType === 'ENTERPRISE' || customerForm.customerType === 'FINANCIAL' || customerForm.customerType === 'GOVERNMENT'"
+          v-if="showParentGroup"
           label="所属集团"
         >
           <el-select
             v-model="selectedParentGroupId"
-            :disabled="isViewMode"
             clearable
             filterable
             placeholder="留空则为独立客户"
@@ -234,7 +252,7 @@
           </el-select>
         </el-form-item>
         <el-form-item :label="$t('message.customer.address')" prop="address">
-          <el-input v-model="customerForm.address" :disabled="isViewMode" />
+          <el-input v-model="customerForm.address" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -251,7 +269,8 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import { getCustomerList, createCustomer, updateCustomer, deleteCustomer, getGroupOptions, getCustomerGroupRoles, bindCustomerParentGroup } from '@/api/customer'
-import { exportCsv, formatDateTime } from '@/utils/export'
+import { requiredText } from '@/utils/formValidation'
+import { displayText, exportCsv, formatDate, formatDateTime } from '@/utils/export'
 import { clearCustomerNameCache } from '@/api/risk'
 
 const emptyForm = () => ({
@@ -287,7 +306,7 @@ export default {
     })
 
     const customerList = ref([])
-    const loading = ref(false)
+    const loading = ref(true)
     const saving = ref(false)
 
     const pagination = reactive({
@@ -319,6 +338,7 @@ export default {
     const selectedParentGroupId = ref('')
 
     const isViewMode = computed(() => dialogMode.value === 'view')
+    const showParentGroup = computed(() => ['ENTERPRISE', 'FINANCIAL', 'GOVERNMENT'].includes(customerForm.value.customerType))
     const dialogTitle = computed(() => {
       if (dialogMode.value === 'create') return t('message.customer.createCustomer')
       if (dialogMode.value === 'edit') return t('message.customer.editCustomer')
@@ -326,8 +346,8 @@ export default {
     })
 
     const customerRules = {
-      customerId: [{ required: true, message: '请输入客户编号', trigger: 'blur' }],
-      customerName: [{ required: true, message: '请输入客户名称', trigger: 'blur' }],
+      customerId: [requiredText('请输入客户编号')],
+      customerName: [requiredText('请输入客户名称')],
       customerType: [{ required: true, message: '请选择客户类型', trigger: 'change' }],
       status: [{ required: true, message: '请选择客户状态', trigger: 'change' }]
     }
@@ -381,7 +401,7 @@ export default {
 
     const getGroupRoleLabel = (cid) => {
       const info = customerRoleMap.value[cid]
-      return (info && info.groupRoleLabel) || '独立'
+      return displayText(info?.groupRoleLabel)
     }
 
     const getGroupRoleTagType = (cid) => {
@@ -393,8 +413,8 @@ export default {
 
     const getParentGroupName = (cid) => {
       const info = customerRoleMap.value[cid]
-      if (!info || !info.parentGroupId) return '-'
-      return info.parentGroupName || info.parentGroupId
+      if (!info || !info.parentGroupId) return '—'
+      return displayText(info.parentGroupName || info.parentGroupId)
     }
 
     const handleCreate = () => {
@@ -407,8 +427,7 @@ export default {
 
     const handleView = (row) => {
       dialogMode.value = 'view'
-      customerForm.value = { ...emptyForm(), ...row, registeredDate: row.registeredDate || '' }
-      selectedParentGroupId.value = customerRoleMap.value[row.customerId]?.parentGroupId || ''
+      customerForm.value = { ...row }
       dialogVisible.value = true
     }
 
@@ -479,7 +498,7 @@ export default {
           { label: '客户名称', prop: 'customerName' },
           { label: '客户类型', formatter: row => getCustomerTypeLabel(row.customerType) },
           { label: '客户等级', prop: 'customerLevel' },
-          { label: '注册资本', formatter: row => (!hasCapital(row.registeredCapital) ? '数据缺失' : formatCurrency(row.registeredCapital)) },
+          { label: '注册资本', formatter: row => (!hasCapital(row.registeredCapital) ? '—' : formatCurrency(row.registeredCapital)) },
           { label: '法定代表人', prop: 'legalRepresentative' },
           { label: '联系电话', prop: 'phone' },
           { label: '状态', formatter: row => getStatusLabel(row.status) },
@@ -503,7 +522,7 @@ export default {
 
     const getCustomerTypeLabel = (type) => {
       const option = customerTypeOptions.find(item => item.value === type)
-      return option ? option.label : (type || '-')
+      return option ? option.label : displayText(type)
     }
 
     const getStatusTagType = (status) => {
@@ -517,7 +536,7 @@ export default {
 
     const getStatusLabel = (status) => {
       const option = customerStatusOptions.find(item => item.value === status)
-      return option ? option.label : (status || '-')
+      return option ? option.label : displayText(status)
     }
 
     const formatCurrency = (value) => {
@@ -532,6 +551,9 @@ export default {
     return {
       searchForm,
       hasCapital,
+      displayText,
+      showParentGroup,
+      formatDate,
       customerList,
       loading,
       saving,
@@ -600,7 +622,6 @@ export default {
     color: var(--muted, #5A6577);
     font-size: 12px;
     font-style: normal;
-    border-bottom: 1px dashed var(--muted, #5A6577);
     cursor: help;
   }
 </style>

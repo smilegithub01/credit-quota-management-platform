@@ -254,7 +254,7 @@
           </el-table-column>
           <el-table-column prop="collector" label="催收人" width="100" />
           <el-table-column prop="contactPerson" label="联系人" width="100">
-            <template #default="{ row }">{{ row.contactPerson || '-' }}</template>
+            <template #default="{ row }">{{ row.contactPerson || '—' }}</template>
           </el-table-column>
           <el-table-column label="结果" width="100">
             <template #default="{ row }">
@@ -265,7 +265,7 @@
             <template #default="{ row }">{{ formatDate(row.promiseDate) }}</template>
           </el-table-column>
           <el-table-column prop="note" label="催收纪要" min-width="160" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.note || '-' }}</template>
+            <template #default="{ row }">{{ row.note || '—' }}</template>
           </el-table-column>
         </el-table>
       </div>
@@ -511,12 +511,12 @@ export default {
       return ''
     }
     const collectionStatusLabel = (value) =>
-      (collectionStatusOptions.find(item => item.value === value) || {}).label || value || '-'
+      (collectionStatusOptions.find(item => item.value === value) || {}).label || value || '—'
     const collectionTagType = (value) => ({
       PENDING: 'danger', CONTACTED: 'warning', PROMISED: 'warning', LEGAL: 'danger', RECOVERED: 'success'
     }[value] || 'info')
-    const methodLabel = (value) => (methodOptions.find(item => item.value === value) || {}).label || value || '-'
-    const resultLabel = (value) => (resultOptions.find(item => item.value === value) || {}).label || value || '-'
+    const methodLabel = (value) => (methodOptions.find(item => item.value === value) || {}).label || value || '—'
+    const resultLabel = (value) => (resultOptions.find(item => item.value === value) || {}).label || value || '—'
     const resultTagType = (value) => ({
       PROMISE: 'warning', PARTIAL: 'warning', FULL: 'success', REFUSED: 'danger', NO_ANSWER: 'info'
     }[value] || 'info')

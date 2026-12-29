@@ -184,7 +184,7 @@
         </el-table-column>
       </el-table>
 
-      <div class="pagination-area">
+      <div v-show="!loading" class="pagination-area">
         <el-pagination
           v-model:current-page="pagination.currentPage"
           v-model:page-size="pagination.pageSize"
@@ -271,6 +271,7 @@ import { amountText, contributionLabel, pageFooter } from '@/utils/ledgerView'
 import QuotaSubtotals from '@/components/quota/QuotaSubtotals.vue'
 import FilterBasisNote from '@/components/FilterBasisNote.vue'
 import { canMutateQuota } from '@/utils/roleView'
+import { totalQuotaError } from '@/utils/formValidation'
 import { emptyQuotaForm, OPERATION_META, FX_DIMENSION_LABELS, LOCK_BUCKET_META } from '@/views/quota/quotaMeta'
 import QuotaOperationDialog from '@/components/quota/QuotaOperationDialog.vue'
 
@@ -290,7 +291,7 @@ export default {
     const otherPagesSummary = ref(null)
     const outsideFilterSummary = ref(null)
     const appliedFilter = ref('—')
-    const loading = ref(false)
+    const loading = ref(true)
     const saving = ref(false)
     const recalculatingFx = ref(false)
 
@@ -351,9 +352,16 @@ export default {
     }
 
     const quotaRules = {
-      customerId: [{ required: true, message: '请输入客户编号', trigger: 'blur' }],
+      customerId: [{ required: true, message: '请选择客户或集团', trigger: 'change' }],
       quotaType: [{ required: true, message: '请选择额度类型', trigger: 'change' }],
-      totalQuota: [{ required: true, message: '请输入总额度', trigger: 'blur' }],
+      totalQuota: [{
+        required: true,
+        trigger: ['blur', 'change'],
+        validator: (_, value, callback) => {
+          const error = totalQuotaError(value)
+          callback(error ? new Error(error) : undefined)
+        }
+      }],
       quotaStatus: [{ required: true, message: '请选择额度状态', trigger: 'change' }]
     }
 
@@ -444,7 +452,7 @@ export default {
       if (!valid) return
       saving.value = true
       try {
-        const payload = { ...quotaForm.value }
+        const payload = { ...quotaForm.value, totalQuota: Number(quotaForm.value.totalQuota) }
         if (payload.quotaLevel === 'GROUP' || payload.parentQuotaId) {
           await validateGroupQuota({
             customerId: payload.customerId,
@@ -554,12 +562,12 @@ export default {
 
     const getQuotaTypeLabel = (type) => {
       const option = quotaTypeOptions.value.find(item => item.value === type)
-      return option ? option.label : (type || '-')
+      return option ? option.label : (type || '—')
     }
 
     const getQuotaLevelLabel = (level) => {
       const option = quotaLevelOptions.find(item => item.value === level)
-      return option ? option.label : (level || '-')
+      return option ? option.label : (level || '—')
     }
 
     const getStatusTagType = (status) => {
@@ -574,7 +582,7 @@ export default {
 
     const getStatusLabel = (status) => {
       const option = quotaStatusOptions.find(item => item.value === status)
-      return option ? option.label : (status || '-')
+      return option ? option.label : (status || '—')
     }
 
     const handleFxRecalculate = async (dimension) => {

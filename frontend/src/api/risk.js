@@ -131,10 +131,11 @@ export function getRiskWarningSummary(params) {
 }
 
 // 处理风险预警：{ handler, handleResult, warningStatus }
-export function handleRiskWarning(warningId, data) {
+export function handleRiskWarning(warningId, data, expectedStatus) {
   return request({
     url: `/risk-warnings/${warningId}/handle`,
     method: 'put',
+    params: { expectedStatus },
     data
   })
 }

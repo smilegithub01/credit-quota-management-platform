@@ -125,7 +125,7 @@ export default {
 
     const formattedTime = computed(() => {
       const raw = meta.value.snapshotAt
-      if (!raw) return '-'
+      if (!raw) return '—'
       const dt = new Date(raw)
       if (Number.isNaN(dt.getTime())) return String(raw)
       return dt.toLocaleString('zh-CN', {

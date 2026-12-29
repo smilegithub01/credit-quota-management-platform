@@ -83,19 +83,19 @@
         <el-descriptions :column="2" border>
           <el-descriptions-item label="预警编号">{{ currentRisk.warningId }}</el-descriptions-item>
           <el-descriptions-item label="客户">{{ currentRisk.customerName }} ({{ currentRisk.customerId }})</el-descriptions-item>
-          <el-descriptions-item label="预警类型">{{ currentRisk.warningType || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="预警类型">{{ currentRisk.warningType || '—' }}</el-descriptions-item>
           <el-descriptions-item label="风险等级">
             <el-tag :type="getRiskLevelTagType(currentRisk.riskLevel)">{{ getRiskLevelLabel(currentRisk.riskLevel) }}</el-tag>
           </el-descriptions-item>
-          <el-descriptions-item label="预警标题" :span="2">{{ currentRisk.warningTitle || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="预警内容" :span="2">{{ currentRisk.warningContent || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="预警标题" :span="2">{{ currentRisk.warningTitle || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="预警内容" :span="2">{{ currentRisk.warningContent || '—' }}</el-descriptions-item>
           <el-descriptions-item label="预警日期">{{ formatDateTime(currentRisk.warningDate) }}</el-descriptions-item>
           <el-descriptions-item label="状态">
             <el-tag :type="getStatusTagType(currentRisk.warningStatus)">{{ getStatusLabel(currentRisk.warningStatus) }}</el-tag>
           </el-descriptions-item>
-          <el-descriptions-item label="处理人">{{ currentRisk.handler || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="处理人">{{ currentRisk.handler || '—' }}</el-descriptions-item>
           <el-descriptions-item label="处理时间">{{ formatDateTime(currentRisk.handleTime) }}</el-descriptions-item>
-          <el-descriptions-item label="处理结果" :span="2">{{ currentRisk.handleResult || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="处理结果" :span="2">{{ currentRisk.handleResult || '—' }}</el-descriptions-item>
         </el-descriptions>
       </div>
       <template #footer>
@@ -223,7 +223,7 @@ export default {
 
     const getRiskLevelLabel = (level) => {
       const option = riskLevelOptions.find(item => item.value === level)
-      return option ? option.label : (level || '-')
+      return option ? option.label : (level || '—')
     }
 
     const getStatusTagType = (status) => {
@@ -237,7 +237,7 @@ export default {
 
     const getStatusLabel = (status) => {
       const option = statusOptions.find(item => item.value === status)
-      return option ? option.label : (status || '-')
+      return option ? option.label : (status || '—')
     }
 
     onMounted(() => {

@@ -41,9 +41,15 @@ export function exportCsv(filename, columns, rows) {
   return true
 }
 
+// 仅用于展示。不要将占位符写回编辑表单或接口。
+export function displayText(value) {
+  const text = String(value ?? '').trim()
+  return !text || text === '-' ? '—' : text
+}
+
 // 格式化金额（千分位，默认两位小数）
 export function formatMoney(value, digits = 2) {
-  if (value === null || value === undefined || value === '') return '-'
+  if (displayText(value) === '—') return '—'
   const num = Number(value)
   if (Number.isNaN(num)) return String(value)
   return num.toLocaleString('zh-CN', {
@@ -54,14 +60,14 @@ export function formatMoney(value, digits = 2) {
 
 // 格式化日期（取日期部分）
 export function formatDate(value) {
-  if (!value) return '-'
+  if (displayText(value) === '—') return '—'
   const text = Array.isArray(value) ? value.slice(0, 3).join('-') : String(value)
   return text.substring(0, 10)
 }
 
 // 格式化日期时间，兼容 ISO 字符串与数组
 export function formatDateTime(value) {
-  if (!value) return '-'
+  if (displayText(value) === '—') return '—'
   if (Array.isArray(value)) {
     const [y, m, d, h = 0, mi = 0] = value
     return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')} ${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`

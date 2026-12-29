@@ -77,7 +77,7 @@
             <el-tag v-if="row.reviewConclusion" size="small" :type="conclusionTagType(row.reviewConclusion)" effect="light">
               {{ conclusionLabel(row.reviewConclusion) }}
             </el-tag>
-            <span v-else>-</span>
+            <span v-else>—</span>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="100">
@@ -226,9 +226,9 @@
         <el-descriptions-item label="核定额度">{{ formatMoney(detailTarget.approvedQuota) }}</el-descriptions-item>
         <el-descriptions-item label="年审结论">{{ conclusionLabel(detailTarget.reviewConclusion) }}</el-descriptions-item>
         <el-descriptions-item label="年审日期">{{ formatDate(detailTarget.reviewDate) }}</el-descriptions-item>
-        <el-descriptions-item label="审批人">{{ detailTarget.reviewer || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="年审依据" :span="2">{{ detailTarget.basis || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="审批意见" :span="2">{{ detailTarget.approveOpinion || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="审批人">{{ detailTarget.reviewer || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="年审依据" :span="2">{{ detailTarget.basis || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="审批意见" :span="2">{{ detailTarget.approveOpinion || '—' }}</el-descriptions-item>
       </el-descriptions>
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
@@ -487,9 +487,9 @@ export default {
       if (!ok) ElMessage.warning('当前筛选结果为空，暂无可导出数据')
     }
 
-    const statusLabel = (value) => (statusOptions.find(item => item.value === value) || {}).label || value || '-'
+    const statusLabel = (value) => (statusOptions.find(item => item.value === value) || {}).label || value || '—'
     const statusTagType = (value) => ({ DRAFT: 'info', SUBMITTED: 'warning', APPROVED: 'success', REJECTED: 'danger' }[value] || 'info')
-    const conclusionLabel = (value) => (conclusionOptions.find(item => item.value === value) || {}).label || value || '-'
+    const conclusionLabel = (value) => (conclusionOptions.find(item => item.value === value) || {}).label || value || '—'
     const conclusionTagType = (value) => ({ MAINTAIN: 'info', INCREASE: 'success', DECREASE: 'warning', EXIT: 'danger' }[value] || 'info')
 
     onMounted(async () => {

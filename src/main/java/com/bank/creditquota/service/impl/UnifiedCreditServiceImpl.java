@@ -1985,6 +1985,19 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     }
   }
 
+  @Override
+  @Transactional
+  public RiskWarning transitionRiskWarning(Long warningId, String expectedStatus, String target,
+                                           String operator, String result) {
+    int changed = riskWarningMapper.updateHandling(warningId, expectedStatus, target, operator, result);
+    if (changed == 0) return null;
+    RiskWarning updated = riskWarningMapper.selectById(warningId);
+    if (updated == null || !target.equals(updated.getWarningStatus()) || !operator.equals(updated.getHandler())) {
+      throw new IllegalStateException("预警状态回读不一致");
+    }
+    return updated;
+  }
+
   // 审批流程
   @Override
   public ApprovalProcess createApprovalProcess(ApprovalProcess approvalProcess) {

@@ -58,7 +58,7 @@
       </el-table-column>
     </el-table>
 
-    <div class="pagination-area">
+    <div v-show="!usageLoading" class="pagination-area">
       <el-pagination
         v-model:current-page="usagePage.pageNum"
         v-model:page-size="usagePage.pageSize"

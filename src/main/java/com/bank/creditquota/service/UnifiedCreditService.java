@@ -267,6 +267,9 @@ public interface UnifiedCreditService {
      */
     RiskWarning handleRiskWarning(Long warningId, RiskWarning riskWarning);
 
+    RiskWarning transitionRiskWarning(Long warningId, String expectedStatus, String target,
+                                      String operator, String result);
+
     // 审批流程
     /**
      * 创建审批流程

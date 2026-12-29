@@ -43,7 +43,8 @@ public class WriteAuditAdvice extends RequestBodyAdviceAdapter implements Respon
             "applicationId", "processId", "businessSystem", "businessType", "businessRefNo", "referenceId",
             "productType", "productCode", "currency", "realm", "amount", "totalQuota", "frozenQuota",
             "transactionAmount", "nominalAmount", "exposureAmount", "marginAmount", "adjustAmount",
-            "reservationNo", "breakId", "warningId", "status", "enabled", "userId", "roleId", "roleIds",
+            "reservationNo", "breakId", "warningId", "expectedStatus", "warningStatus",
+            "status", "enabled", "userId", "roleId", "roleIds",
             "roleCode", "paramId", "operation", "type", "decision", "success", "code", "id");
     private static final Set<String> CONTAINERS = Set.of("body", "query", "payload", "data", "items",
             "quotas", "nodes", "details", "members", "commands");

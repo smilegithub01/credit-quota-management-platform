@@ -69,7 +69,7 @@
             </div>
           </div>
 
-          <el-table class="responsive-table" :data="controlRules" v-loading="rulesLoading" :empty-text="ruleSource === 'loading' ? '正在加载实时策略库…' : '暂无实时策略数据，请点击上方重试'" size="small" style="width: 100%">
+          <el-table class="responsive-table" :data="controlRules" v-loading="rulesLoading" element-loading-text="正在加载实时策略库…" empty-text="暂无实时策略数据，请点击上方重试" size="small" style="width: 100%">
             <el-table-column type="expand" width="44">
               <template #default="{ row }">
                 <div class="rule-description"><strong>检查项与口径</strong> {{ row.desc }}</div>
@@ -229,7 +229,7 @@ export default {
   setup() {
     const store = useStore()
     const activeTab = ref('matrix')
-    const loading = ref(false)
+    const loading = ref(true)
     const rulesLoading = ref(true)
     const productRules = ref([])
     const controlRules = ref([])
