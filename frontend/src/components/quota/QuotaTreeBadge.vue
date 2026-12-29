@@ -23,12 +23,12 @@ const tone = computed(() => {
 
 const text = computed(() => {
   if (props.kind === 'level') {
-    return ({ GROUP: '集团', CUSTOMER: '客户', PRODUCT: '产品' })[props.label] || props.label || '-'
+    return ({ GROUP: '集团', CUSTOMER: '客户', PRODUCT: '产品' })[props.label] || props.label || '—'
   }
   if (props.kind === 'allocation') {
     return props.allocation === 'PRE_ALLOCATED' ? '预分配' : '共享上限'
   }
-  return props.status || '-'
+  return props.status || '—'
 })
 </script>
 

@@ -95,7 +95,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="classifier" label="分类人" width="100">
-          <template #default="{ row }">{{ row.classifier || '-' }}</template>
+          <template #default="{ row }">{{ row.classifier || '—' }}</template>
         </el-table-column>
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
@@ -358,7 +358,7 @@ export default {
       if (!ok) ElMessage.warning('当前筛选结果为空，暂无可导出数据')
     }
 
-    const levelLabel = (value) => (fiveLevelOptions.find(item => item.value === value) || {}).label || value || '-'
+    const levelLabel = (value) => (fiveLevelOptions.find(item => item.value === value) || {}).label || value || '—'
     const levelTagType = (value) => ({
       NORMAL: 'success', WATCH: 'warning', SUBSTANDARD: 'danger', DOUBTFUL: 'danger', LOSS: 'danger'
     }[value] || 'info')

@@ -33,8 +33,7 @@ export const filterBasisText = basis => {
   return [
     basis.asOfDate,
     basis.canonicalNote,
-    `共 ${totalRowCount} 行，纳入 ${includedRowCount}，排除 ${excludedRowCount}（${breakdown}）`,
-    basis.formulaVersion
+    `共 ${totalRowCount} 行，纳入 ${includedRowCount}，排除 ${excludedRowCount}（${breakdown}）`
   ]
     .filter(Boolean)
     .join(' · ')

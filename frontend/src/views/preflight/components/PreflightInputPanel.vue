@@ -99,7 +99,7 @@
       </el-form-item>
 
       <div class="form-row-split">
-        <el-form-item label="授信期限">
+        <el-form-item label="授信期限（月）">
           <el-input-number
             v-model="form.termMonths"
             :min="1"
@@ -146,7 +146,7 @@
           </button>
         </div>
         <div class="field-caption">
-          {{ form.exposureBasis === 'CONFIRMED_ONLY' ? 'CONFIRMED_ONLY：仅计入已确认实缴保证金' : 'WITH_EXPECTED：计入含预计/在途缓释金额' }}
+          {{ form.exposureBasis === 'CONFIRMED_ONLY' ? '仅实缴：仅计入已确认实缴保证金' : '含预计缓释：计入含预计/在途缓释金额' }}
         </div>
       </el-form-item>
 
@@ -269,7 +269,8 @@ export default {
 
 .field-caption {
   margin-top: 4px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  text-wrap: balance;
   font-size: 11.5px;
   color: var(--muted, #5A6577);
   line-height: 1.3;

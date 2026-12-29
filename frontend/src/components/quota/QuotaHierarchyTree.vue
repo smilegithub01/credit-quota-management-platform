@@ -42,9 +42,9 @@ const fmt = (val) => Number(val || 0).toLocaleString('zh-CN', {
 const displayName = (node) => {
   if (props.showCustomer) {
     const who = node.customerName || node.customerId || ''
-    return who ? `${who} · ${node.quotaType || ''}` : (node.quotaType || '-')
+    return who ? `${who} · ${node.quotaType || ''}` : (node.quotaType || '—')
   }
-  return node.quotaType || node.customerName || node.customerId || '-'
+  return node.quotaType || node.customerName || node.customerId || '—'
 }
 </script>
 

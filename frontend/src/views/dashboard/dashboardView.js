@@ -20,6 +20,7 @@ const customerLabels = {
   INDIVIDUAL: '个人',
   FINANCIAL: '金融机构',
   GOVERNMENT: '政府机构',
+  GROUP: '集团',
   UNKNOWN: '其他'
 }
 

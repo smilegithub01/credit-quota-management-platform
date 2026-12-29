@@ -33,7 +33,7 @@
               <el-icon><Coin /></el-icon><template #title><span>额度台账</span><span v-if="isRouteRecommended('/quota')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
             </el-menu-item>
             <el-menu-item v-if="isMenuAllowed('/lifecycle')" index="/lifecycle">
-              <el-icon><Refresh /></el-icon><template #title><span>生命周期</span></template>
+              <el-icon><Refresh /></el-icon><template #title><span>额度生命周期</span></template>
             </el-menu-item>
             <el-menu-item v-if="isMenuAllowed('/query')" index="/query">
               <el-icon><DataAnalysis /></el-icon><template #title><span>多维查询视图</span><span v-if="isRouteRecommended('/query')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template>
@@ -149,7 +149,7 @@
             <div class="menu-section"><span>额度管理</span></div>
             <el-menu-item v-if="isMenuAllowed('/dashboard')" index="/dashboard"><el-icon><Odometer /></el-icon><template #title>工作台</template></el-menu-item>
             <el-menu-item v-if="isMenuAllowed('/quota')" index="/quota"><el-icon><Coin /></el-icon><template #title><span>额度台账</span><span v-if="isRouteRecommended('/quota')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
-            <el-menu-item v-if="isMenuAllowed('/lifecycle')" index="/lifecycle"><el-icon><Refresh /></el-icon><template #title>生命周期</template></el-menu-item>
+            <el-menu-item v-if="isMenuAllowed('/lifecycle')" index="/lifecycle"><el-icon><Refresh /></el-icon><template #title>额度生命周期</template></el-menu-item>
             <el-menu-item v-if="isMenuAllowed('/query')" index="/query"><el-icon><DataAnalysis /></el-icon><template #title><span>多维查询视图</span><span v-if="isRouteRecommended('/query')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
             <el-menu-item v-if="isMenuAllowed('/preflight')" index="/preflight"><el-icon><Aim /></el-icon><template #title><span>业务前预检试算</span><span v-if="isRouteRecommended('/preflight')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
             <el-menu-item v-if="isMenuAllowed('/customer')" index="/customer"><el-icon><User /></el-icon><template #title><span>客户管理</span><span v-if="isRouteRecommended('/customer')" class="role-focus-tag">{{ currentRoleConfig.badgeText }}</span></template></el-menu-item>
@@ -352,7 +352,7 @@ import { applyTheme, currentTheme } from '@/utils/theme'
 
 const TITLES = {
   '/dashboard': '工作台',
-  '/preflight': '事前试算与规则预检',
+  '/preflight': '业务前预检试算',
   '/quota': '额度台账',
   '/lifecycle': '额度生命周期',
   '/quota/product-config': '产品额度配置',

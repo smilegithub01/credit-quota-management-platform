@@ -21,8 +21,8 @@
         <div class="toolbar-row">
           <el-input
             v-model="hierarchyQuery.customerId"
-            placeholder="输入客户编号查询额度树（如 CUST0001）"
-            style="width: 280px"
+            placeholder="客户编号（如 CUST0001）"
+            style="width: 310px; max-width: 100%"
             clearable
             @keyup.enter="queryCustomerTree"
           />
@@ -92,7 +92,7 @@
 
         <div class="section-head">
           <h4 class="section-title">集团与成员对全账本的贡献</h4>
-          <el-radio-group v-model="groupFilterType" size="small">
+          <el-radio-group v-if="!groupsLoading && !groupsError" v-model="groupFilterType" size="small">
             <el-radio-button label="ALL">全部 ({{ groupsData.length }})</el-radio-button>
             <el-radio-button label="GROUP">仅集团 ({{ groupOnlyCount }})</el-radio-button>
             <el-radio-button label="SINGLE">独立客户 ({{ singleOnlyCount }})</el-radio-button>
@@ -116,9 +116,9 @@
           row-key="groupId"
           v-loading="groupsLoading"
           stripe
-          empty-text="暂无集团或客户额度数据"
           @row-click="onGroupRowClick"
         >
+          <template #empty>{{ groupsLoading || groupsError ? '' : '暂无集团或客户额度数据' }}</template>
           <el-table-column type="expand">
             <template #default="{ row }">
               <div v-if="row.members && row.members.length" class="member-expand-box">
@@ -167,10 +167,10 @@
                     </template>
                   </el-table-column>
                   <el-table-column prop="relationshipType" label="关系类型" width="110">
-                    <template #default="{ row: m }">{{ m.relationshipType || '-' }}</template>
+                    <template #default="{ row: m }">{{ m.relationshipType || '—' }}</template>
                   </el-table-column>
                   <el-table-column label="持股比例" width="95" align="right">
-                    <template #default="{ row: m }">{{ m.controlRatio != null ? m.controlRatio + '%' : '-' }}</template>
+                    <template #default="{ row: m }">{{ m.controlRatio != null ? m.controlRatio + '%' : '—' }}</template>
                   </el-table-column>
                   <el-table-column label="总额度" width="130" align="right">
                     <template #default="{ row: m }"><span class="num">¥{{ fmt(m.totalQuota) }}</span></template>
@@ -303,7 +303,7 @@
           <el-table-column prop="customerName" label="客户名称" min-width="170" show-overflow-tooltip />
           <el-table-column prop="customerType" label="客户类型" width="110" />
           <el-table-column prop="customerLevel" label="客户等级" width="100">
-            <template #default="{ row }">{{ row.customerLevel || '-' }}</template>
+            <template #default="{ row }">{{ row.customerLevel || '—' }}</template>
           </el-table-column>
           <el-table-column prop="quotaCount" label="额度数" width="80" align="center" />
           <el-table-column v-for="col in amountColumns" :key="col.key" :prop="col.key" :label="col.label" width="160" align="right">
@@ -357,7 +357,7 @@ const layerSubTab = ref('quotas')
 const groupsTableRef = ref(null)
 const groupsData = ref([])
 const groupTotals = ref(null)
-const groupsLoading = ref(false)
+const groupsLoading = ref(true)
 const groupsError = ref('')
 const groupFilterType = ref('ALL')
 
@@ -378,8 +378,8 @@ const usageTabRef = ref(null)
 const drillTarget = reactive({ visible: false, customerId: '', fromGroup: null, nonce: 0 })
 
 const fmt = amountText
-const fmtRate = (val) => val == null ? '-' : `${Number(val).toFixed(2)}%`
-const levelLabel = (lv) => ({ GROUP: '集团', CUSTOMER: '客户', PRODUCT: '产品' }[lv] || lv || '-')
+const fmtRate = (val) => val == null ? '—' : `${Number(val).toFixed(2)}%`
+const levelLabel = (lv) => ({ GROUP: '集团', CUSTOMER: '客户', PRODUCT: '产品' }[lv] || lv || '—')
 
 const groupOnlyCount = computed(() => groupsData.value.filter(g => g.groupType === 'GROUP').length)
 const singleOnlyCount = computed(() => groupsData.value.filter(g => g.groupType !== 'GROUP').length)
@@ -426,19 +426,23 @@ const onGroupRowClick = (row) => {
   }
 }
 
+let groupsRequest = 0
 const loadGroups = async () => {
+  const request = ++groupsRequest
   groupsLoading.value = true
   groupsError.value = ''
   try {
     const res = await getGroups({ includeDemo: true })
+    if (request !== groupsRequest) return
     groupTotals.value = res.data || res
     groupsData.value = groupTotals.value?.groups || []
   } catch (e) {
+    if (request !== groupsRequest) return
     groupsError.value = e?.response?.data?.message || e?.message || '集团与成员额度加载失败'
     groupTotals.value = null
     groupsData.value = []
   } finally {
-    groupsLoading.value = false
+    if (request === groupsRequest) groupsLoading.value = false
   }
 }
 

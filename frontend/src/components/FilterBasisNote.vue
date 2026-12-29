@@ -1,5 +1,5 @@
 <template>
-  <div class="filter-basis-note" :class="hasBasis ? 'is-synced' : 'is-pending'" role="note">
+  <div class="filter-basis-note" :class="hasBasis ? 'is-synced' : 'is-pending'" role="note" :title="diagnosticTitle">
     <span class="fbn-dot" />
     <span class="fbn-text">{{ displayText }}</span>
   </div>
@@ -25,7 +25,8 @@ export default {
     const basisText = computed(() => filterBasisText(props.basis))
     const hasBasis = computed(() => Boolean(basisText.value))
     const displayText = computed(() => `${props.prefix}：${basisText.value || '数据缺失'}`)
-    return { hasBasis, displayText }
+    const diagnosticTitle = computed(() => props.basis?.formulaVersion ? `口径版本：${props.basis.formulaVersion}` : '')
+    return { hasBasis, displayText, diagnosticTitle }
   }
 }
 </script>

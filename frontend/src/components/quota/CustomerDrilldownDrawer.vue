@@ -31,11 +31,11 @@
         </div>
 
         <el-descriptions :column="2" border size="small" style="margin-bottom: 14px">
-          <el-descriptions-item label="客户编号">{{ profile.customerId || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="客户名称">{{ profile.customerName || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="客户类型">{{ profile.customerType || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="客户等级">{{ profile.customerLevel || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="所属行业" :span="2">{{ profile.industryType || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="客户编号">{{ profile.customerId || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="客户名称">{{ profile.customerName || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="客户类型">{{ profile.customerType || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="客户等级">{{ profile.customerLevel || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="所属行业" :span="2">{{ profile.industryType || '—' }}</el-descriptions-item>
         </el-descriptions>
 
         <div v-if="data.parentGroups && data.parentGroups.length" class="parent-group-bar">
@@ -156,17 +156,17 @@ const activeCustomerId = ref('')
 const activeFromGroup = ref(null)
 
 const fmt = amountText
-const fmtRate = (val) => val == null ? '-' : `${Number(val).toFixed(2)}%`
+const fmtRate = (val) => val == null ? '—' : `${Number(val).toFixed(2)}%`
 
 const profile = computed(() => {
   const d = data.value || {}
   const nested = d.customer || {}
   return {
     customerId: d.customerId || nested.customerId || activeCustomerId.value,
-    customerName: d.customerName || nested.customerName || '-',
-    customerType: d.customerType || nested.customerType || '-',
-    customerLevel: d.customerLevel || nested.customerLevel || '-',
-    industryType: d.industryType || nested.industryType || '-'
+    customerName: d.customerName || nested.customerName || '—',
+    customerType: d.customerType || nested.customerType || '—',
+    customerLevel: d.customerLevel || nested.customerLevel || '—',
+    industryType: d.industryType || nested.industryType || '—'
   }
 })
 const quotaTree = computed(() => {

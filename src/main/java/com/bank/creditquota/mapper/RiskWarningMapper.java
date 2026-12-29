@@ -7,6 +7,9 @@ import java.util.List;
 public interface RiskWarningMapper {
     int insert(RiskWarning record);
     int updateById(RiskWarning record);
+    int updateHandling(@Param("warningId") Long warningId, @Param("expectedStatus") String expectedStatus,
+                       @Param("target") String target, @Param("operator") String operator,
+                       @Param("result") String result);
     int deleteById(Long warningId);
     RiskWarning selectById(Long warningId);
     List<RiskWarning> selectAll();

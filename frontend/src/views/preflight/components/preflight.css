@@ -18,9 +18,18 @@
 }
 
 .card-title-wrap {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 7px;
+  flex-wrap: nowrap;
+}
+
+.card-title-wrap .card-icon {
+  flex: none;
+}
+
+.card-title-wrap h3 {
+  white-space: nowrap;
 }
 
 .card-icon {

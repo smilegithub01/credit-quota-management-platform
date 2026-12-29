@@ -1,5 +1,6 @@
 package com.bank.creditquota.controller;
 
+import com.bank.creditquota.common.ApiResponse;
 import com.bank.creditquota.dto.QuotaRequestDTO;
 import com.bank.creditquota.dto.QuotaResponseDTO;
 import com.bank.creditquota.entity.*;
@@ -561,9 +562,30 @@ public class UnifiedCreditController {
     }
 
     @PutMapping("/risk-warnings/{warningId}/handle")
-    public ResponseEntity<RiskWarning> handleRiskWarning(
+    public ResponseEntity<?> handleRiskWarning(
             @PathVariable Long warningId,
+            @RequestParam(required = false) String expectedStatus,
+            @RequestAttribute(value = "authUsername", required = false) String operator,
             @RequestBody RiskWarning riskWarning) {
+        // 预警中心只提交用户看到的待处理/处理中记录。旧风险页未带前置状态，保留其原契约。
+        if (expectedStatus != null) {
+            if (operator == null || operator.isBlank()) {
+                return ResponseEntity.status(403).body(ApiResponse.error(403, "无法确认当前处理人"));
+            }
+            String target = riskWarning.getWarningStatus();
+            boolean claim = "UNHANDLED".equals(expectedStatus) && "HANDLING".equals(target);
+            boolean finish = "HANDLING".equals(expectedStatus) && "HANDLED".equals(target);
+            String result = riskWarning.getHandleResult();
+            if (!claim && (!finish || result == null || result.isBlank())) {
+                return ResponseEntity.badRequest().body(ApiResponse.error(400, "请检查预警状态与处理结果"));
+            }
+            RiskWarning updated = unifiedCreditService.transitionRiskWarning(
+                    warningId, expectedStatus, target, operator, claim ? null : result.trim());
+            if (updated == null) {
+                return ResponseEntity.status(409).body(ApiResponse.error(409, "预警状态已变化，请重新核对"));
+            }
+            return ResponseEntity.ok(ApiResponse.ok(updated));
+        }
         RiskWarning result = unifiedCreditService.handleRiskWarning(warningId, riskWarning);
         if (result != null) {
             return ResponseEntity.ok(result);

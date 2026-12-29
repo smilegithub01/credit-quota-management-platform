@@ -48,7 +48,7 @@
               size="small"
               style="margin-right: 4px; margin-bottom: 4px;"
             >{{ permission }}</el-tag>
-            <span v-if="!splitPermissions(row.permissions).length">-</span>
+            <span v-if="!splitPermissions(row.permissions).length">—</span>
           </template>
         </el-table-column>
         <el-table-column prop="status" label="状态" width="100">

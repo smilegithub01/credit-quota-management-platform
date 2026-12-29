@@ -200,7 +200,7 @@ export default {
       hitSummary: '',
       facts: [],
       unverifiedNumbers: [],
-      content: '你好，我是 **UQMS 规则协驾**。当前基于真实后端接口与预检响应（`sideEffect=false`）提供只读诊断，不编造未查询的数据。',
+      content: '你好，我是 **UQMS 规则协驾**。当前基于真实后端接口与预检响应提供只读诊断（只读、无副作用），不编造未查询的数据。',
       truncated: false,
       aborted: false,
       interrupted: false,

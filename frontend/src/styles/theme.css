@@ -92,6 +92,7 @@ html[data-theme="light"],
   --el-color-warning: var(--warn);
   --el-color-danger: var(--danger);
   --el-mask-color: rgba(11, 18, 33, 0.45);
+  --dialog-backdrop: rgba(11, 18, 33, 0.68);
   --el-box-shadow-light: 0 2px 12px rgba(11, 18, 33, 0.08);
 
   /* Element Plus 表格变量 */
@@ -200,6 +201,7 @@ html[data-theme="dark"],
   --el-color-warning: var(--warn);
   --el-color-danger: var(--danger);
   --el-mask-color: rgba(4, 7, 13, 0.68);
+  --dialog-backdrop: rgba(4, 7, 13, 0.82);
   --el-box-shadow-light: 0 4px 20px rgba(0, 0, 0, 0.52);
 
   /* Element Plus 表格变量（文字对比度 ≥ 4.5:1） */

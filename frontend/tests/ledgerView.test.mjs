@@ -10,9 +10,10 @@ const basis = {
   excludedByReason: { INACTIVE: 1, FROZEN: 1, EXPIRED: 1, CHILD_DUPLICATE: 1, OTHER: 0 },
   canonicalNote: '仅计有效顶层额度', formulaVersion: 'v1', asOfDate: '2026-12-28'
 }
-for (const part of ['共 6 行', '纳入 2', '排除 4', '停用 1', '冻结 1', '过期 1', '子项去重 1', 'v1', basis.asOfDate]) {
+for (const part of ['共 6 行', '纳入 2', '排除 4', '停用 1', '冻结 1', '过期 1', '子项去重 1', basis.asOfDate]) {
   assert.ok(filterBasisText(basis).includes(part), part)
 }
+assert.ok(!filterBasisText(basis).includes('v1'), 'UQMS-09 版本串不进主文案')
 assert.equal(filterBasisText({ ...basis, includedRowCount: 3 }), null)
 assert.equal(filterBasisText({ ...basis, excludedByReason: { INACTIVE: 3 } }), null)
 assert.equal(filterBasisText({}), null)

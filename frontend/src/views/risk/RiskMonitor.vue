@@ -213,8 +213,8 @@
           <el-tag :type="getRiskLevelTagType(currentIndex.riskLevel)">{{ getRiskLevelLabel(currentIndex.riskLevel) }}</el-tag>
         </el-descriptions-item>
         <el-descriptions-item label="计算日期">{{ formatDateTime(currentIndex.calcDate) }}</el-descriptions-item>
-        <el-descriptions-item label="计算方式">{{ currentIndex.calcMethod || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="数据来源">{{ currentIndex.dataSource || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="计算方式">{{ currentIndex.calcMethod || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="数据来源">{{ currentIndex.dataSource || '—' }}</el-descriptions-item>
       </el-descriptions>
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
@@ -438,7 +438,7 @@ export default {
 
     const getIndexTypeLabel = (type) => {
       const option = indexTypeOptions.find(item => item.value === type)
-      return option ? option.label : (type || '-')
+      return option ? option.label : (type || '—')
     }
 
     const getRiskLevelTagType = (level) => {
@@ -453,7 +453,7 @@ export default {
 
     const getRiskLevelLabel = (level) => {
       const option = riskLevelOptions.find(item => item.value === level)
-      return option ? option.label : (level || '-')
+      return option ? option.label : (level || '—')
     }
 
     onMounted(() => {

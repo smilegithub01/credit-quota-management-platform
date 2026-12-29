@@ -84,6 +84,14 @@
         WHERE warning_id = #{warningId}
     </update>
 
+    <update id="updateHandling">
+        UPDATE t_risk_warning
+        SET warning_status = #{target}, handler = #{operator}, handle_time = NOW(),
+            <if test="result != null">handle_result = #{result},</if>
+            updated_by = #{operator}, updated_time = NOW()
+        WHERE warning_id = #{warningId} AND warning_status = #{expectedStatus}
+    </update>
+
     <delete id="deleteById" parameterType="java.lang.Long">
         DELETE FROM t_risk_warning WHERE warning_id = #{warningId}
     </delete>

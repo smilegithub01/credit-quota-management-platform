@@ -283,6 +283,35 @@ body {
   word-break: normal;
 }
 
+/* 保留空表高度，直至 Element Plus 的遮罩完全退出。 */
+.el-table:has(> .el-loading-mask) .el-table__empty-text {
+  visibility: hidden;
+}
+
+.el-table > .el-loading-mask {
+  background-color: color-mix(in srgb, var(--surface) 94%, transparent);
+}
+
+.el-table > .el-loading-mask .el-loading-spinner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 0;
+  transform: translateY(-50%);
+  --el-loading-spinner-size: 30px;
+}
+
+.el-table .el-loading-spinner .el-loading-text {
+  margin: 0;
+  color: var(--text);
+  line-height: 20px;
+}
+
+.el-table__body td.el-table__cell > .cell:empty::before {
+  content: '—';
+}
+
 .responsive-table .cell-secondary {
   display: block;
   margin-top: 3px;

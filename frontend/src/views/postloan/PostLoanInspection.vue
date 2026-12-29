@@ -77,7 +77,7 @@
           <template #default="{ row }">{{ formatDate(row.actualDate) }}</template>
         </el-table-column>
         <el-table-column prop="inspector" label="检查人" width="100">
-          <template #default="{ row }">{{ row.inspector || '-' }}</template>
+          <template #default="{ row }">{{ row.inspector || '—' }}</template>
         </el-table-column>
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
@@ -91,11 +91,11 @@
             <el-tag v-if="row.conclusion" size="small" :type="conclusionTagType(row.conclusion)" effect="light">
               {{ conclusionLabel(row.conclusion) }}
             </el-tag>
-            <span v-else>-</span>
+            <span v-else>—</span>
           </template>
         </el-table-column>
         <el-table-column prop="riskSignals" label="风险信号" min-width="180" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.riskSignals || '-' }}</template>
+          <template #default="{ row }">{{ row.riskSignals || '—' }}</template>
         </el-table-column>
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
@@ -422,9 +422,9 @@ export default {
       if (!ok) ElMessage.warning('当前筛选结果为空，暂无可导出数据')
     }
 
-    const typeLabel = (value) => (typeOptions.find(item => item.value === value) || {}).label || value || '-'
-    const methodLabel = (value) => ({ ONSITE: '现场检查', OFFSITE: '非现场检查' }[value] || value || '-')
-    const conclusionLabel = (value) => ({ NORMAL: '正常', ATTENTION: '关注', RISK: '风险' }[value] || value || '-')
+    const typeLabel = (value) => (typeOptions.find(item => item.value === value) || {}).label || value || '—'
+    const methodLabel = (value) => ({ ONSITE: '现场检查', OFFSITE: '非现场检查' }[value] || value || '—')
+    const conclusionLabel = (value) => ({ NORMAL: '正常', ATTENTION: '关注', RISK: '风险' }[value] || value || '—')
     const conclusionTagType = (value) => ({ NORMAL: 'success', ATTENTION: 'warning', RISK: 'danger' }[value] || 'info')
 
     onMounted(async () => {

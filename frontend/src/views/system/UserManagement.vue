@@ -388,7 +388,7 @@ export default {
 
     const getStatusLabel = (status) => {
       const option = statusOptions.find(item => item.value === status)
-      return option ? option.label : (status || '-')
+      return option ? option.label : (status || '—')
     }
 
     onMounted(() => {

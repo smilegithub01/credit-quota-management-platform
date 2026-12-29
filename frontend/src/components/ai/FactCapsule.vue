@@ -68,7 +68,7 @@ export default {
     },
     fallbackText: {
       type: String,
-      default: '-'
+      default: '—'
     },
     snapshotAt: {
       type: String,
@@ -82,7 +82,7 @@ export default {
     const rawValueText = computed(() => {
       if (!props.fact) return ''
       const raw = props.fact.rawValue
-      if (raw === null || raw === undefined) return String(props.fact.displayValue || '-')
+      if (raw === null || raw === undefined) return String(props.fact.displayValue || '—')
       return String(raw)
     })
 
