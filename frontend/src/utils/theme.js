@@ -18,11 +18,22 @@ export function getStoredTheme() {
 
 export const currentTheme = ref(DEFAULT_THEME)
 
+let restoreFrame
+
 export function applyTheme(theme) {
   const next = normalizeTheme(theme)
   currentTheme.value = next
   if (typeof document !== 'undefined' && document.documentElement) {
-    document.documentElement.setAttribute('data-theme', next)
+    const root = document.documentElement
+    if (root.dataset.theme !== next) {
+      // 覆盖本次 Vue 更新及首次绘制。连续切换时只在最后一帧恢复过渡。
+      root.classList.add('switching-theme')
+      root.setAttribute('data-theme', next)
+      cancelAnimationFrame(restoreFrame)
+      restoreFrame = requestAnimationFrame(() => {
+        restoreFrame = requestAnimationFrame(() => root.classList.remove('switching-theme'))
+      })
+    }
   }
   try {
     window.localStorage.setItem(THEME_KEY, next)

@@ -1,5 +1,5 @@
 <template>
-  <div v-if="modelValue && isMobile" class="copilot-backdrop" @click="close" aria-hidden="true"></div>
+  <div v-if="modelValue && !canDock" class="copilot-backdrop" @click="close" aria-hidden="true"></div>
   <aside
     v-if="modelValue"
     class="copilot-panel"
@@ -14,8 +14,8 @@
         <span class="cp-page-ctx" :title="dynamicContextText">当前页：{{ dynamicContextText }}</span>
         <span class="cp-caliber-tag" :class="currentCaliber === '演练' ? 'is-sim' : 'is-ledger'">{{ currentCaliber }}</span>
       </div>
-      <div class="cp-head-actions">
-        <el-tooltip v-if="!isMobile" :content="docked ? '改为悬浮抽屉' : '停靠为常驻栏'" placement="bottom">
+      <div class="cp-head-actions" @click.capture="hideActionTips">
+        <el-tooltip ref="dockTip" :persistent="false" :hide-after="0" :enterable="false" v-if="canDock" :content="docked ? '改为悬浮抽屉' : '停靠为常驻栏'" placement="bottom">
           <button
             type="button"
             class="cp-icon-btn"
@@ -29,7 +29,7 @@
             </svg>
           </button>
         </el-tooltip>
-        <el-tooltip v-if="!isMobile" :content="isExpanded ? '还原宽度' : '加宽显示'" placement="bottom">
+        <el-tooltip ref="expandTip" :persistent="false" :hide-after="0" :enterable="false" v-if="!isMobile" :content="isExpanded ? '还原宽度' : '加宽显示'" placement="bottom">
           <button
             type="button"
             class="cp-icon-btn"
@@ -44,7 +44,7 @@
             </svg>
           </button>
         </el-tooltip>
-        <el-tooltip content="清空对话" placement="bottom">
+        <el-tooltip ref="clearTip" :persistent="false" :hide-after="0" :enterable="false" content="清空对话" placement="bottom">
           <button type="button" class="cp-icon-btn" @click="resetMessages" aria-label="清空对话">
             <el-icon><RefreshRight /></el-icon>
           </button>
@@ -165,6 +165,7 @@ export default {
     modelValue: { type: Boolean, default: false },
     activeRoleView: { type: String, default: 'handler' },
     isMobile: { type: Boolean, default: false },
+    canDock: { type: Boolean, default: false },
     docked: { type: Boolean, default: false }
   },
   emits: ['update:modelValue', 'toggle-dock'],
@@ -175,6 +176,13 @@ export default {
     const draft = ref('')
     const loading = ref(false)
     const isExpanded = ref(false)
+    const dockTip = ref(null)
+    const expandTip = ref(null)
+    const clearTip = ref(null)
+    const hideActionTips = () => {
+      for (const tip of [dockTip, expandTip, clearTip]) tip.value?.onClose()
+    }
+    watch(() => route.fullPath, hideActionTips)
     const contextChangedNotice = ref(false)
     const draftModalOpen = ref(false)
     const sessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
@@ -629,6 +637,10 @@ export default {
       draft,
       loading,
       isExpanded,
+      dockTip,
+      expandTip,
+      clearTip,
+      hideActionTips,
       contextChangedNotice,
       draftModalOpen,
       draftDefaultTemplate,

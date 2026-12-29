@@ -219,7 +219,7 @@
               </button>
             </div>
 
-            <div class="topbar-right">
+            <div class="topbar-right" @click.capture="hideHeaderTips">
               <button
                 type="button"
                 class="search-hint"
@@ -256,7 +256,7 @@
                   <span v-if="!isMobile" class="theme-switch__label">AI 指挥舱</span>
                 </button>
               </div>
-              <el-tooltip content="UQMS 智能协驾" placement="bottom">
+              <el-tooltip ref="copilotTip" :persistent="false" :hide-after="0" :enterable="false" content="UQMS 智能协驾" placement="bottom">
                 <button
                   type="button"
                   class="icon-btn copilot-toggle"
@@ -267,13 +267,13 @@
                   <el-icon><MagicStick /></el-icon>
                 </button>
               </el-tooltip>
-              <el-tooltip v-if="!isLedgerScope" content="风险预警" placement="bottom">
+              <el-tooltip ref="warningTip" :persistent="false" :hide-after="0" :enterable="false" v-if="!isLedgerScope" content="风险预警" placement="bottom">
                 <button class="icon-btn notify" @click="$router.push('/risk/warning')" aria-label="风险预警">
                   <el-icon><Bell /></el-icon>
                   <span v-if="totalBadgeCount" class="notify-badge">{{ totalBadgeCount > 99 ? '99+' : totalBadgeCount }}</span>
                 </button>
               </el-tooltip>
-              <el-tooltip v-if="isAdmin" content="产品额度配置" placement="bottom">
+              <el-tooltip ref="productTip" :persistent="false" :hide-after="0" :enterable="false" v-if="isAdmin" content="产品额度配置" placement="bottom">
                 <button class="icon-btn" @click="$router.push('/quota/product-config')" aria-label="产品额度配置">
                   <el-icon><Setting /></el-icon>
                 </button>
@@ -318,6 +318,7 @@
           :active-role-view="activeRoleView"
           :is-mobile="isMobile"
           :docked="aiContext.copilotDocked"
+          :can-dock="canDock"
           @toggle-dock="toggleCopilotDock"
         />
         <CommandPalette v-model="cmdOpen" :is-admin="isAdmin" />
@@ -436,10 +437,20 @@ export default {
     } catch (e) { /* 隐私模式忽略偏好读取 */ }
     const preferredDock = ref(savedDock === null ? null : savedDock === '1')
     let wideQuery = null
+    const canDock = ref(false)
+
+    const copilotTip = ref(null)
+    const warningTip = ref(null)
+    const productTip = ref(null)
+    const hideHeaderTips = () => {
+      for (const tip of [copilotTip, warningTip, productTip]) tip.value?.onClose()
+    }
+    watch([() => route.fullPath, () => aiContext.copilotOpen], hideHeaderTips)
 
     const syncDockLayout = () => {
       const wide = wideQuery ? wideQuery.matches : window.innerWidth >= 1440
-      const shouldDock = !isMobile.value && wide && preferredDock.value !== false
+      canDock.value = !isMobile.value && wide
+      const shouldDock = canDock.value && preferredDock.value !== false
       aiContext.copilotDocked = shouldDock
       if (shouldDock && !autoOpened && preferredDock.value === null) {
         aiContext.copilotOpen = true
@@ -449,6 +460,7 @@ export default {
     }
 
     const toggleCopilotDock = () => {
+      if (!canDock.value) return
       const next = !aiContext.copilotDocked
       preferredDock.value = next
       aiContext.copilotDocked = next
@@ -603,6 +615,11 @@ export default {
       isSimEnabled,
       isDark,
       setTheme,
+      canDock,
+      copilotTip,
+      warningTip,
+      productTip,
+      hideHeaderTips,
       toggleCopilotDock
     }
   }

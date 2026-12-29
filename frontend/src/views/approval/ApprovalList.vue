@@ -50,24 +50,25 @@
     </div>
 
     <div class="table-area">
-      <el-table :data="processList" v-loading="loading" stripe style="width: 100%" empty-text="暂无数据">
-        <el-table-column prop="processId" label="流程编号" width="220" show-overflow-tooltip />
-        <el-table-column prop="processName" label="流程名称" min-width="140" show-overflow-tooltip />
-        <el-table-column prop="businessType" label="业务类型" width="130">
-          <template #default="{ row }">{{ getBusinessTypeLabel(row.businessType) }}</template>
+      <el-table class="responsive-table" :data="processList" v-loading="loading" stripe style="width: 100%" empty-text="暂无数据">
+        <el-table-column prop="processId" label="流程编号 / 业务类型" width="146">
+          <template #default="{ row }">
+            {{ row.processId }}
+            <span class="cell-secondary">{{ getBusinessTypeLabel(row.businessType) }}</span>
+          </template>
         </el-table-column>
-        <el-table-column prop="businessId" label="业务ID" width="150" show-overflow-tooltip />
-        <el-table-column prop="currentNode" label="当前节点" width="120" />
-        <el-table-column prop="currentAssignee" label="当前处理人" width="120" />
-        <el-table-column prop="processStatus" label="状态" width="100">
+        <el-table-column prop="processName" label="流程名称" min-width="190" />
+        <el-table-column prop="processStatus" label="状态" width="88">
           <template #default="{ row }">
             <el-tag :type="getStatusTagType(row.processStatus)">{{ getStatusLabel(row.processStatus) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="发起时间" width="160">
+        <el-table-column prop="currentNode" label="当前节点" width="106" />
+        <el-table-column prop="currentAssignee" label="当前处理人" width="110" />
+        <el-table-column label="发起时间" width="112">
           <template #default="{ row }">{{ formatDateTime(row.startTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
+        <el-table-column label="操作" width="206">
           <template #default="{ row }">
             <el-button size="small" @click="handleView(row)">详情</el-button>
             <el-button
@@ -79,6 +80,7 @@
             <el-button
               size="small"
               type="danger"
+              class="reject-action"
               :disabled="!canApprove(row)"
               @click="handleReject(row)"
             >驳回</el-button>
@@ -146,7 +148,7 @@
     <!-- 流程详情 -->
     <el-dialog v-model="detailDialogVisible" title="审批流程详情" width="72%" destroy-on-close>
       <div v-if="currentProcess" class="process-detail-content">
-        <el-steps :active="getCurrentStep()" finish-status="success" align-center>
+        <el-steps v-if="!currentProcess.terminal" :active="getCurrentStep()" finish-status="success" align-center>
           <el-step
             v-for="node in currentNodes"
             :key="node.nodeId"
@@ -171,7 +173,7 @@
           </el-descriptions-item>
           <el-descriptions-item label="发起人">{{ currentProcess.createdBy || '-' }}</el-descriptions-item>
           <el-descriptions-item label="发起时间">{{ formatDateTime(currentProcess.startTime) }}</el-descriptions-item>
-          <el-descriptions-item label="结束时间">{{ formatDateTime(currentProcess.endTime) }}</el-descriptions-item>
+          <el-descriptions-item label="结束时间">{{ currentProcess.endTime ? formatDateTime(currentProcess.endTime) : '—' }}</el-descriptions-item>
         </el-descriptions>
 
         <el-divider>节点明细</el-divider>
@@ -203,6 +205,8 @@
 
 <script>
 import { ref, reactive, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+import { approvalView, RUNNING } from './approvalView'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getApprovalProcessList,
@@ -224,9 +228,10 @@ export default {
   name: 'ApprovalList',
   components: { DemoOnlyBadge },
   setup() {
+    const route = useRoute()
     const searchForm = reactive({
       businessType: '',
-      status: ''
+      status: route.query.status === RUNNING ? RUNNING : ''
     })
 
     const processList = ref([])
@@ -260,8 +265,9 @@ export default {
     ]
 
     const statusOptions = [
-      { value: 'RUNNING', label: '进行中' },
+      { value: RUNNING, label: '进行中' },
       { value: 'COMPLETED', label: '已完成' },
+      { value: 'REJECTED', label: '已驳回' },
       { value: 'TERMINATED', label: '已终止' }
     ]
 
@@ -288,7 +294,7 @@ export default {
         if (searchForm.businessType) params.businessType = searchForm.businessType
         if (searchForm.status) params.status = searchForm.status
         const response = await getApprovalProcessList(params)
-        processList.value = (response.data && response.data.list) || []
+        processList.value = (response.data?.list || []).map(approvalView)
         pagination.total = (response.data && response.data.total) || 0
       } catch (error) {
         // 错误提示由 request 拦截器统一处理
@@ -321,7 +327,7 @@ export default {
       }
     }
 
-    const canApprove = (row) => row.processStatus === 'RUNNING'
+    const canApprove = (row) => row.processStatus === RUNNING
 
     const openOpinionDialog = (row, title) => {
       opinionTarget.value = row
@@ -508,6 +514,17 @@ export default {
 
 <style lang="scss" scoped>
 .approval-list-container {
+  .reject-action:not(.is-disabled) {
+    --el-button-bg-color: var(--danger-subtle);
+    --el-button-border-color: var(--danger-fg);
+    --el-button-text-color: var(--danger-fg);
+    --el-button-hover-bg-color: var(--danger-fg);
+    --el-button-hover-border-color: var(--danger-fg);
+    --el-button-hover-text-color: var(--on-solid);
+    --el-button-active-bg-color: var(--danger-fg);
+    --el-button-active-text-color: var(--on-solid);
+  }
+
   .search-area {
     background: var(--surface, #FFFFFF);
     padding: 20px;

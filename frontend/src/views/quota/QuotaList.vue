@@ -90,65 +90,29 @@
         <FilterBasisNote prefix="本页合计" :basis="pageSummary?.filterBasis" />
         <span class="table-caliber-hint">单笔金额保留原值。仅标记「计入」的行贡献本页合计。</span>
       </div>
-      <el-table :data="quotaList" v-loading="loading" stripe show-summary :summary-method="getSummary" empty-text="暂无数据" style="width: 100%">
-        <el-table-column prop="quotaId" label="额度ID" width="76"><template #default="{ row }"><span class="mono-num">{{ row.quotaId }}</span></template></el-table-column>
-        <el-table-column prop="customerId" :label="$t('message.quota.customer')" min-width="126" show-overflow-tooltip><template #default="{ row }"><span class="mono-num">{{ row.customerId }}</span></template></el-table-column>
-        <el-table-column prop="quotaType" :label="$t('message.quota.quotaType')" min-width="112" show-overflow-tooltip>
-          <template #default="{ row }">{{ getQuotaTypeLabel(row.quotaType) }}</template>
-        </el-table-column>
-        <el-table-column label="汇总口径" width="146">
-          <template #default="{ row }">{{ contributionLabel(row) }}</template>
-        </el-table-column>
-        <el-table-column label="循环属性" width="84" align="center">
+      <el-table class="responsive-table" :data="quotaList" v-loading="loading" stripe show-summary :summary-method="getSummary" empty-text="暂无数据" style="width: 100%">
+        <el-table-column label="额度ID / 客户" min-width="154">
           <template #default="{ row }">
-            <span v-if="formatRevolving(row) === '—'" class="muted">—</span>
-            <el-tag v-else size="small" :type="formatRevolving(row) === '循环' ? 'success' : 'info'" effect="plain">
-              {{ formatRevolving(row) }}
-            </el-tag>
+            <span class="mono-num">{{ row.quotaId }}</span>
+            <div class="mono-num">{{ row.customerId }}</div>
+            <div>{{ getQuotaTypeLabel(row.quotaType) }}</div>
+            <details class="cell-secondary">
+              <summary>三时间轴</summary>
+              <div class="timeline-tags num">
+                <span class="timeline-tag">提 {{ formatTimelineDate(row.drawdownDeadline || row.withdrawalDeadline) }}</span>
+                <span class="timeline-tag">到 {{ formatTimelineDate(row.latestLoanMaturity || row.maxMaturityDate) }}</span>
+                <span class="timeline-tag">结 {{ formatTimelineDate(row.latestSettlementDate || row.finalSettlementDate || row.expireDate) }}</span>
+              </div>
+            </details>
           </template>
         </el-table-column>
-        <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" width="156" align="right">
-          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.totalQuota) }}</span></template>
-        </el-table-column>
-        <el-table-column prop="usedQuota" :label="$t('message.quota.usedQuota')" width="156" align="right">
-          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.usedQuota) }}</span></template>
-        </el-table-column>
-        <el-table-column prop="frozenQuota" :label="$t('message.quota.frozenQuota')" width="156" align="right">
-          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.frozenQuota) }}</span></template>
-        </el-table-column>
-        <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="156" align="right">
-          <template #header>
-            <span title="可用 = max(0, 限额 − 占用 − 冻结占用)">{{ $t('message.quota.availableQuota') }}</span>
-          </template>
-          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.availableQuota) }}</span></template>
-        </el-table-column>
-        <el-table-column label="额度构成" min-width="208">
-          <template #default="{ row }">
-            <QuotaCompositeBar
-              :total-quota="row.totalQuota"
-              :nominal-limit="row.nominalLimit ?? row.exposureLimitAmt ?? row.totalQuota"
-              :used-quota="row.usedQuota"
-              :exposure-used="row.exposureUsed ?? row.exposureOccupied ?? row.usedQuota"
-              :mitigant-deducted="row.mitigantDeducted"
-              :frozen-quota="row.frozenQuota"
-              :available-quota="row.availableExposure ?? row.availableQuota"
-              compact
-            />
-          </template>
-        </el-table-column>
-        <el-table-column label="三时间轴" min-width="156">
-          <template #default="{ row }">
-            <div class="timeline-tags num">
-              <span class="timeline-tag">提 {{ formatTimelineDate(row.drawdownDeadline || row.withdrawalDeadline) }}</span>
-              <span class="timeline-tag">到 {{ formatTimelineDate(row.latestLoanMaturity || row.maxMaturityDate) }}</span>
-              <span class="timeline-tag">结 {{ formatTimelineDate(row.latestSettlementDate || row.finalSettlementDate || row.expireDate) }}</span>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column prop="quotaStatus" :label="$t('message.quota.quotaStatus')" min-width="112">
+        <el-table-column label="状态 / 汇总口径" min-width="144">
           <template #default="{ row }">
             <div class="status-stack">
-              <span class="status-tag" :class="'status-' + getStatusTagType(row.quotaStatus)">{{ getStatusLabel(row.quotaStatus) }}</span>
+              <div class="quota-flags">
+                <span class="status-tag" :class="'status-' + getStatusTagType(row.quotaStatus)">{{ getStatusLabel(row.quotaStatus) }}</span>
+                <span>{{ formatRevolving(row) }}</span>
+              </div>
               <div v-if="getLockBuckets(row).length" class="lock-bucket-list">
                 <el-tag
                   v-for="bucket in getLockBuckets(row)"
@@ -162,10 +126,36 @@
                   {{ getLockBucketLabel(bucket) }}
                 </el-tag>
               </div>
+              <span>{{ contributionLabel(row) }}</span>
             </div>
+            <QuotaCompositeBar
+              :total-quota="row.totalQuota"
+              :nominal-limit="row.nominalLimit ?? row.exposureLimitAmt ?? row.totalQuota"
+              :used-quota="row.usedQuota"
+              :exposure-used="row.exposureUsed ?? row.exposureOccupied ?? row.usedQuota"
+              :mitigant-deducted="row.mitigantDeducted"
+              :frozen-quota="row.frozenQuota"
+              :available-quota="row.availableExposure ?? row.availableQuota"
+              compact
+            />
           </template>
         </el-table-column>
-        <el-table-column :label="$t('message.common.operate')" width="168" fixed="right">
+        <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" min-width="142" align="right">
+          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.totalQuota) }}</span></template>
+        </el-table-column>
+        <el-table-column prop="usedQuota" :label="$t('message.quota.usedQuota')" min-width="142" align="right">
+          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.usedQuota) }}</span></template>
+        </el-table-column>
+        <el-table-column prop="frozenQuota" :label="$t('message.quota.frozenQuota')" min-width="142" align="right">
+          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.frozenQuota) }}</span></template>
+        </el-table-column>
+        <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" min-width="142" align="right">
+          <template #header>
+            <span title="可用 = max(0, 限额 − 占用 − 冻结占用)">{{ $t('message.quota.availableQuota') }}</span>
+          </template>
+          <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.availableQuota) }}</span></template>
+        </el-table-column>
+        <el-table-column :label="$t('message.common.operate')" min-width="96">
           <template #default="{ row }">
             <div class="action-cell">
               <el-button link type="primary" size="small" @click="handleView(row)">{{ $t('message.common.view') }}</el-button>

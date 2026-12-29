@@ -59,25 +59,36 @@
     </div>
 
     <div class="table-area">
-      <div class="table-wrap">
-      <el-table :data="customerList" v-loading="loading" stripe style="width: 100%; min-width: 1160px">
-        <el-table-column prop="customerId" label="客户编号" width="128" show-overflow-tooltip />
-        <el-table-column prop="customerName" :label="$t('message.customer.customerName')" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="customerType" :label="$t('message.customer.customerType')" width="96">
-          <template #default="{ row }">{{ getCustomerTypeLabel(row.customerType) }}</template>
-        </el-table-column>
-        <el-table-column label="集团角色" width="84" align="center">
+      <el-table class="responsive-table" :data="customerList" v-loading="loading" stripe style="width: 100%">
+        <el-table-column type="expand" width="44">
           <template #default="{ row }">
+            <el-descriptions :column="2" size="small">
+              <el-descriptions-item :label="$t('message.customer.legalRepresentative')">{{ row.legalRepresentative }}</el-descriptions-item>
+              <el-descriptions-item :label="$t('message.common.createTime')">{{ formatDateTime(row.createdTime) }}</el-descriptions-item>
+            </el-descriptions>
+          </template>
+        </el-table-column>
+        <el-table-column label="客户名称 / 编号" min-width="170">
+          <template #default="{ row }">
+            {{ row.customerName }}
+            <span class="cell-secondary">{{ row.customerId }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="类型 / 等级" width="106">
+          <template #default="{ row }">
+            {{ getCustomerTypeLabel(row.customerType) }}
+            <span class="cell-secondary">{{ row.customerLevel }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="所属集团 / 角色" min-width="134">
+          <template #default="{ row }">
+            <div>{{ getParentGroupName(row.customerId) }}</div>
             <el-tag size="small" :type="getGroupRoleTagType(row.customerId)">
               {{ getGroupRoleLabel(row.customerId) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="所属集团" min-width="140" show-overflow-tooltip>
-          <template #default="{ row }">{{ getParentGroupName(row.customerId) }}</template>
-        </el-table-column>
-        <el-table-column prop="customerLevel" :label="$t('message.customer.customerLevel')" width="86" />
-        <el-table-column prop="registeredCapital" :label="$t('message.customer.registeredCapital')" width="118" align="right">
+        <el-table-column prop="registeredCapital" :label="$t('message.customer.registeredCapital')" min-width="150" align="right">
           <template #default="{ row }">
             <el-tooltip
               v-if="!hasCapital(row.registeredCapital)"
@@ -89,15 +100,11 @@
             <span v-else class="tabular">¥{{ formatCurrency(row.registeredCapital) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="legalRepresentative" :label="$t('message.customer.legalRepresentative')" width="100" />
         <el-table-column prop="phone" :label="$t('message.customer.phone')" width="118" />
         <el-table-column prop="status" :label="$t('message.customer.status')" width="88">
           <template #default="{ row }">
             <el-tag :type="getStatusTagType(row.status)">{{ getStatusLabel(row.status) }}</el-tag>
           </template>
-        </el-table-column>
-        <el-table-column :label="$t('message.common.createTime')" width="132">
-          <template #default="{ row }">{{ formatDateTime(row.createdTime) }}</template>
         </el-table-column>
         <el-table-column :label="$t('message.common.operate')" width="150">
           <template #default="{ row }">
@@ -107,7 +114,6 @@
           </template>
         </el-table-column>
       </el-table>
-      </div>
 
       <div class="pagination-area">
         <el-pagination

@@ -26,6 +26,7 @@
         :selected-product-label="selectedProductLabel"
         :today-str="todayStr"
         :loading="loading"
+        :disabled-reason="disabledReason"
         @set-pre-occupy="setPreOccupy"
         @set-exposure-basis="setExposureBasis"
         @run-check="runCheck"
@@ -90,6 +91,7 @@ import PreflightInputPanel from './components/PreflightInputPanel.vue'
 import PreflightResultPanel from './components/PreflightResultPanel.vue'
 import PreflightAiPanel from './components/PreflightAiPanel.vue'
 import {
+  preflightDisabledReason,
   toRatioPct,
   formatMoney,
   exportPreflightCsv,
@@ -382,14 +384,12 @@ export default {
       }
     }
 
+    const disabledReason = computed(() => preflightDisabledReason(form, loading.value))
+
     const runCheck = async () => {
       if (loading.value) return
-      if (!form.customerId && !form.quotaId) {
-        ElMessage.warning('请先选择客户编号或输入额度ID')
-        return
-      }
-      if (!form.amount || Number(form.amount) <= 0) {
-        ElMessage.warning('请输入大于 0 的试算金额')
+      if (disabledReason.value) {
+        ElMessage.warning(disabledReason.value)
         return
       }
       loading.value = true
@@ -399,7 +399,7 @@ export default {
           quotaId: form.quotaId || undefined,
           productType: form.productType || undefined,
           actionType: form.actionType,
-          amount: form.amount,
+          amount: Number(form.amount),
           termMonths: form.termMonths || undefined,
           guaranteeMode: form.guaranteeMode || undefined,
           exposureBasis: form.exposureBasis,
@@ -540,6 +540,7 @@ export default {
 
     return {
       loading,
+      disabledReason,
       simulatorOpen,
       todayStr,
       customerOptions,
@@ -576,6 +577,7 @@ export default {
 
 <style scoped>
 .preflight-page {
+  container-type: inline-size;
   max-width: 1520px;
   margin: 0 auto;
   color: var(--text, #0B1221);
@@ -644,23 +646,23 @@ export default {
 
 .workbench-grid {
   display: grid;
-  grid-template-columns: minmax(244px, 268px) minmax(0, 1fr) minmax(240px, 264px);
+  grid-template-columns: 396px minmax(0, 1fr) minmax(240px, 264px);
   gap: 14px;
   align-items: start;
 }
 
-@media (max-width: 1366px) {
+@container (max-width: 1210px) {
   .workbench-grid {
-    grid-template-columns: minmax(240px, 264px) minmax(0, 1fr);
+    grid-template-columns: 396px minmax(0, 1fr);
   }
   .workbench-grid > :last-child {
     grid-column: 1 / -1;
   }
 }
 
-@media (max-width: 860px) {
+@container (max-width: 820px) {
   .workbench-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

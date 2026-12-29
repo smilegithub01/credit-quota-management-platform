@@ -69,8 +69,8 @@ public class DashboardService {
         CanonicalTotalService.CanonicalTotalResult canonical =
             CanonicalTotalService.compute(allQuotas, LocalDate.now());
 
-        long pendingApprovals = approvalProcessMapper.selectAll().stream()
-            .filter(p -> "RUNNING".equals(p.getProcessStatus())).count();
+        // 与 /approval-processes?page=1&status=RUNNING 的分页总数使用同一查询。
+        long pendingApprovals = approvalProcessMapper.countPage("RUNNING", null);
         WarningCountService wcs = warningCountService != null
             ? warningCountService : new WarningCountService(riskWarningMapper);
         Map<String, Object> warningSummary = wcs.summary(null);
@@ -104,7 +104,7 @@ public class DashboardService {
         return fallback;
     }
 
-    /** 近 7 天额度占用趋势（按日聚合 OCCUPY 明细） */
+    /** 近 7 天 OCCUPY 交易发生额（保留原接口口径）。不能作为每日账本占用余额快照。 */
     public List<Map<String, Object>> quotaTrend() {
         LocalDate today = LocalDate.now();
         Map<LocalDate, BigDecimal> byDay = new LinkedHashMap<>();
