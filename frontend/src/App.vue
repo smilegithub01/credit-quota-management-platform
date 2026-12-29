@@ -252,7 +252,7 @@
                   title="切换为深色 AI 指挥舱"
                   @click="setTheme('dark')"
                 >
-                  <el-icon><MagicStick /></el-icon>
+                  <el-icon><Moon /></el-icon>
                   <span v-if="!isMobile" class="theme-switch__label">AI 指挥舱</span>
                 </button>
               </div>
