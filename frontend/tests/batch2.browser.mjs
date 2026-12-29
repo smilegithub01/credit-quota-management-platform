@@ -148,8 +148,12 @@ try {
   await checkTheme(true, kpiSelectors)
   await checkTheme(false, kpiSelectors)
   await page.setViewportSize({ width: 390, height: 844 })
-  assert.ok(await page.locator('.kpi__value').evaluateAll(nodes => nodes.every(el => el.scrollWidth <= el.clientWidth)))
+  // matchMedia 通知后 Vue 才卸载桌面侧栏，等布局生效再测量。
+  await page.locator('.sidebar').waitFor({ state: 'detached' })
+  assert.ok(await page.locator('.kpi__value').evaluateAll(nodes =>
+    nodes.length === 4 && nodes.every(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth)))
   await page.setViewportSize({ width: 1440, height: 950 })
+  await page.locator('.sidebar').waitFor()
   console.log('PASS 工作台精确金额及过滤原因')
   await visit('quota')
   await page.getByText('停用 · 贡献 0').first().waitFor()
@@ -188,8 +192,16 @@ try {
   await layer.getByRole('button', { name: '下钻' }).first().click()
   await page.getByRole('table', { name: '客户对账' }).getByText('¥21,000,000.00').waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.waitForFunction(() => document.querySelector('.el-drawer')?.getBoundingClientRect().width <= 390)
+  const drawer = page.locator('.el-drawer').filter({ has: page.getByRole('table', { name: '客户对账' }) })
+  await page.locator('.sidebar').waitFor({ state: 'detached' })
+  await drawer.evaluate(async el => {
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    await Promise.allSettled(el.getAnimations().map(animation => animation.finished))
+  })
+  const bounds = await drawer.boundingBox()
+  assert.ok(bounds && bounds.width > 0 && bounds.width <= 390)
   await page.setViewportSize({ width: 1800, height: 1100 })
+  await page.locator('.sidebar').waitFor()
   console.log('PASS 限额层、客户层、客户下钻小计')
 
   await visit('lifecycle')
