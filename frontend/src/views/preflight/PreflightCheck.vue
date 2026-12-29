@@ -3,16 +3,15 @@
     <header class="pf-header">
       <div class="pf-header-left">
         <div class="pf-title-row">
-          <h1 class="pf-title">业务前试算与规则预检</h1>
+          <h1 class="pf-title">业务前预检试算</h1>
           <span class="pf-mode-badge">试算模式（只试算不落授信）</span>
-          <DemoOnlyBadge label="可新增授信落单仅用于演示" title="预检仅进行规则与余额只读校验，不写入真实授信账本" />
+          <DemoOnlyBadge label="仅用于演示" title="可新增授信落单与沙箱推演仅用于演示；预检只做规则与余额只读校验，不写入真实授信账本" />
         </div>
         <p class="pf-subtitle">双层限额（客户限额 + 授信额度）· 预占 / 审批预留 / 可新增授信试算（只试算不落授信）</p>
       </div>
       <div class="pf-header-right">
         <span style="display:inline-flex;align-items:center;gap:6px">
           <el-button size="small" type="primary" plain @click="simulatorOpen = true">沙箱推演</el-button>
-          <DemoOnlyBadge label="仅用于演示" title="沙箱推演仅做模拟测算，不落真实账本" />
         </span>
         <span class="pf-meta-pill">只读校验 · 不锁库</span>
       </div>

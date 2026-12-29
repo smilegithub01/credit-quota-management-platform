@@ -178,7 +178,7 @@ export const exportPreflightPrintableHtml = ({ result, form, snapshotNo, activeE
 </head>
 <body>
   <button class="print-btn" onclick="window.print()">打印 / 另存为 PDF</button>
-  <h1>UQMS 业务前试算与规则预检核对单</h1>
+  <h1>UQMS 业务前预检试算核对单</h1>
   <div class="meta">
     快照号：${escapeHtml(snapshotNo || '后端暂未返回（使用本地时间戳留痕）')} ｜ 导出时间：${escapeHtml(new Date().toLocaleString('zh-CN'))} ｜ 敞口口径：${escapeHtml(exposureBasisLabel(activeExposureBasis))}
   </div>

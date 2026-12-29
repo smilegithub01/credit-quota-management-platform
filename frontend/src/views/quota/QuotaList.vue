@@ -3,11 +3,12 @@
     <div class="page-head">
       <div>
         <div class="page-head__title-row">
-          <h2 class="page-head__title">额度管理</h2>
+          <h2 class="page-head__title">额度台账</h2>
           <span class="caliber-badge caliber-badge--story">
             <span class="caliber-badge__dot" />
             统一账本口径
           </span>
+          <DemoOnlyBadge label="仅用于演示" title="新建额度、导出与牌价重算为演示入口，不替代信贷审批与日终批量任务" />
         </div>
         <p class="page-head__desc">核定、占用与释放全行授信额度，与工作台、多维查询、预警及生命周期同口径可对账</p>
       </div>
@@ -25,15 +26,12 @@
               </el-dropdown-menu>
             </template>
           </el-dropdown>
-          <DemoOnlyBadge label="仅用于演示" title="牌价重算为演示触发入口，不替代日终批量任务" />
         </span>
         <span style="display:inline-flex;align-items:center;gap:6px">
           <el-button @click="handleExport"><el-icon><Download /></el-icon>导出</el-button>
-          <DemoOnlyBadge label="仅用于演示" title="导出当前页展示记录用于演示核对" />
         </span>
         <span v-if="canMutateQuota" style="display:inline-flex;align-items:center;gap:6px">
           <el-button type="primary" @click="handleCreate"><el-icon><Plus /></el-icon>新建额度</el-button>
-          <DemoOnlyBadge label="仅用于演示" title="授信设立归属信贷审批系统，本入口仅用于演示" />
         </span>
       </div>
     </div>

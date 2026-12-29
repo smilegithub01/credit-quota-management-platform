@@ -28,8 +28,8 @@ export const ROLE_VIEW_CONFIG = {
     ],
     recommendedRoutes: ['/preflight', '/quota', '/customer'],
     quickActions: [
-      { label: '业务前预检', path: '/preflight', primary: true },
-      { label: '额度管理台账', path: '/quota' },
+      { label: '业务前预检试算', path: '/preflight', primary: true },
+      { label: '额度台账', path: '/quota' },
       { label: '客户管理', path: '/customer' }
     ],
     focusMetrics: ['可用敞口余额', '低风险缓释抵扣', '预检通过 / 阻断项']
@@ -131,10 +131,12 @@ export function getAvailableRoleViews(isAdmin = false) {
   return list
 }
 
+let hasSavedRoleView = false
 function readInitialRoleView() {
   try {
     const saved = String(localStorage.getItem(STORAGE_KEY) || '').trim()
     if (saved && ROLE_VIEW_CONFIG[saved]) {
+      hasSavedRoleView = true
       if (saved === 'risk' && isLedgerScope) return 'handler'
       return saved
     }
@@ -147,6 +149,7 @@ function readInitialRoleView() {
 export const activeRoleView = ref(readInitialRoleView())
 
 export function setRoleView(key) {
+  hasSavedRoleView = true
   const next = ROLE_VIEW_CONFIG[key] ? key : 'handler'
   const resolved = next === 'risk' && isLedgerScope ? 'handler' : next
   activeRoleView.value = resolved
@@ -162,6 +165,9 @@ export function ensureValidRoleView(isAdmin = false) {
   const allowed = getAvailableRoleViews(isAdmin).map((item) => item.key)
   if (!allowed.includes(activeRoleView.value)) {
     setRoleView('handler')
+  } else if (isAdmin && !hasSavedRoleView && activeRoleView.value !== 'admin') {
+    // UQMS-10：管理员账号无历史偏好时默认管理员视角，不停留在经办岗。
+    setRoleView('admin')
   }
 }
 

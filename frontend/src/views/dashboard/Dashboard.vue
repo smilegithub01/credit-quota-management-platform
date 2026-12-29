@@ -149,7 +149,7 @@
               <el-table-column label="状态" width="90" align="right">
                 <template #default="{ row }">
                   <el-tag size="small" :type="row.quotaStatus === 'ACTIVE' ? 'success' : 'warning'" effect="plain">
-                    {{ row.quotaStatus || 'ACTIVE' }}
+                    {{ enumLabel('quotaStatus', row.quotaStatus || 'ACTIVE') }}
                   </el-tag>
                 </template>
               </el-table-column>
@@ -261,7 +261,7 @@
           </div>
           <div class="panel__body log-body">
             <el-table :data="recentLogs" style="width: 100%" empty-text="暂无操作记录" size="small">
-              <el-table-column prop="operator" label="操作人" width="100" />
+              <el-table-column label="操作人" width="130"><template #default="{ row }">{{ operatorLabel(row.operator) }}</template></el-table-column>
               <el-table-column label="操作内容" show-overflow-tooltip min-width="140">
                 <template #default="{ row }">{{ formatLogLabel(row) }}</template>
               </el-table-column>
@@ -295,6 +295,7 @@ import { isLedgerScope } from '@/utils/navScope'
 import { isMenuAllowedForRole } from '@/utils/roleView'
 import { pendingApprovalRoute } from '../approval/approvalView'
 import { customerTypeBars, dashboardDate, defaultTodoTab, riskDistribution } from './dashboardView'
+import { enumLabel, operatorLabel } from '@/utils/enumLabels'
 
 function isDemoOrSimRow(row) {
   if (!row) return false
@@ -406,7 +407,7 @@ export default {
     const warningCaliberNote = computed(() => (
       (summary.value && summary.value.warningCaliber) ||
       (warningSummary.value && warningSummary.value.caliberNote) ||
-      "存量预警 = warning_status IN ('UNHANDLED', 'HANDLING')"
+      '存量预警 = 待处理 + 处理中'
     ))
     const unifiedWarningCount = computed(() => summary.value.unhandledWarnings ?? warningSummary.value?.activeCount ?? null)
     const unifiedHoldTimeoutCount = computed(() => summary.value.holdTimeoutCount ?? warningSummary.value?.holdTimeoutCount ?? null)
@@ -478,7 +479,7 @@ export default {
       loadPostLoan()
     })
     return {
-      contributionLabel, stats, summary, customerDelta, risk, customerTypes, distributionMessage,
+      contributionLabel, enumLabel, operatorLabel, stats, summary, customerDelta, risk, customerTypes, distributionMessage,
       pendingApprovalRoute, canViewRecon, postloan, recentLogs, todoTab, overviewQuotas, warningCaliberNote,
       unifiedWarningCount, unifiedHoldTimeoutCount, activeWarningPreview, range, insightFilterHash,
       today, greeting, username, isAdmin, isLedgerScope, formatDateTime, formatLogLabel

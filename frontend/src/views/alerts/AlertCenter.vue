@@ -112,6 +112,7 @@ import { getQuotaList } from '@/api/quota'
 import { getExpiringQuotas } from '@/api/lifecycle'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getRiskWarningSummary, handleRiskWarning } from '@/api/risk'
+import { enumLabel } from '@/utils/enumLabels'
 
 function isDemoRow(row) {
   if (!row) return false
@@ -231,19 +232,19 @@ export default {
           quotaId: row.quotaId,
           customerId: row.customerId,
           customerName: row.customerName,
-          detail: `状态 ${row.quotaStatus || 'ACTIVE'} · 冻结 ¥${Number(row.frozenQuota || 0).toLocaleString('zh-CN')}`,
+          detail: `状态 ${enumLabel('quotaStatus', row.quotaStatus || 'ACTIVE')} · 冻结 ¥${Number(row.frozenQuota || 0).toLocaleString('zh-CN')}`,
           suggestion: '核查锁桶来源，解冻须经运维复核'
         }))
     )
 
     const warningCaliberNote = computed(() => (
       (warningSummary.value && warningSummary.value.caliberNote) ||
-      "存量预警 = warning_status IN ('UNHANDLED', 'HANDLING')"
+      '存量预警 = 待处理 + 处理中'
     ))
 
     const holdTimeoutCaliber = computed(() => (
       (warningSummary.value && warningSummary.value.holdTimeoutCaliber) ||
-      'PRE_OCCUPY 超过阈值分钟数未确认回执；无超时记录返回空列表与 0'
+      '预占超过阈值分钟数未确认回执；无超时记录返回空列表与 0'
     ))
 
     const activeWarningCount = computed(() => {
@@ -275,7 +276,7 @@ export default {
         warningStatus: w.warningStatus || 'UNHANDLED',
         handler: w.handler || '',
         category: 'active',
-        categoryLabel: w.warningType || w.warningCategory || '存量预警',
+        categoryLabel: enumLabel('warningType', w.warningType || w.warningCategory) === '—' ? '存量预警' : enumLabel('warningType', w.warningType || w.warningCategory),
         level: ['HIGH', 'CRITICAL'].includes(String(w.riskLevel || w.warningLevel || '').toUpperCase()) ? 'HIGH' : 'MEDIUM',
         quotaId: w.quotaId || null,
         customerId: w.customerId || null,

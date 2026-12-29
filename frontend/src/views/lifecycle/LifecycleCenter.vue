@@ -4,7 +4,6 @@
       <div>
         <div class="page-head__title-row">
           <h2 class="page-head__title">额度生命周期</h2>
-          <DemoOnlyBadge label="授信设立入口仅用于演示" title="UQMS 仅承接批复要素与占用管控，不产生真实授信" />
         </div>
         <p class="page-head__desc">
           围绕「分配与共享 / 额度变更 / 冻结与解冻 / 到期与退出」管理现有额度树、临时额度、预占状态机与到期清单。
@@ -66,14 +65,16 @@
             <el-table-column label="客户 / 层级" min-width="180">
               <template #default="{ row }">
                 <div class="cell-primary">{{ row.customerName || row.customerId }}</div>
-                <div class="cell-sub">{{ levelLabel(row.quotaLevel) }} · {{ row.quotaType || 'CREDIT_LINE' }}</div>
+                <div class="cell-sub">{{ levelLabel(row.quotaLevel) }} · {{ enumLabel('quotaType', row.quotaType || 'CREDIT_LINE') }}</div>
               </template>
             </el-table-column>
             <el-table-column label="分配模式" width="110">
               <template #default="{ row }">
-                <el-tag size="small" :type="row.allocationMode === 'PRE_ALLOCATED' ? 'warning' : 'success'" effect="plain">
-                  {{ row.allocationMode === 'PRE_ALLOCATED' ? '独享(预分配)' : ['SHARED', 'SHARED_CEILING'].includes(row.allocationMode) ? '共享上限' : '—' }}
+                <el-tag v-if="['PRE_ALLOCATED', 'SHARED', 'SHARED_CEILING'].includes(row.allocationMode)"
+                  size="small" :type="row.allocationMode === 'PRE_ALLOCATED' ? 'warning' : 'success'" effect="plain">
+                  {{ row.allocationMode === 'PRE_ALLOCATED' ? '独享(预分配)' : '共享上限' }}
                 </el-tag>
+                <span v-else class="cell-sub">—</span>
               </template>
             </el-table-column>
             <el-table-column label="双层限额 / 占用构成" min-width="250">
@@ -90,7 +91,7 @@
               </template>
             </el-table-column>
             <el-table-column label="可用敞口" width="130" align="right">
-              <template #default="{ row }"><span class="tabular mono-cell">¥{{ fmt(row.availableExposure ?? row.availableQuota) }}</span></template>
+              <template #default="{ row }"><span class="tabular mono-cell">{{ formatCompactRmb(row.availableExposure ?? row.availableQuota) }}</span></template>
             </el-table-column>
             <el-table-column label="操作" width="120" align="right">
               <template #default="{ row }">
@@ -145,10 +146,9 @@
             <div class="mini-action-card">
               <div class="mini-action-card__head">
                 <strong>授信设立 / 新增落单</strong>
-                <DemoOnlyBadge />
               </div>
-              <p>授信批复设立由授信审批系统完成，UQMS 仅承接批复要素；点击可体验事前试算。</p>
-              <el-button size="small" @click="$router.push('/preflight')">去事前试算（不落授信）</el-button>
+              <p>授信批复设立由授信审批系统完成，UQMS 仅承接批复要素；点击可体验业务前预检试算。</p>
+              <el-button size="small" @click="$router.push('/preflight')">去业务前预检试算（不落授信）</el-button>
             </div>
             <div class="mini-action-card">
               <div class="mini-action-card__head">
@@ -260,18 +260,13 @@
           <div class="kv-item"><span>额度编号</span><b class="mono-cell">#{{ activeRow.quotaId }}</b></div>
           <div class="kv-item"><span>客户编号</span><b class="mono-cell">{{ activeRow.customerId }}</b></div>
           <div class="kv-item"><span>额度层级</span><b>{{ levelLabel(activeRow.quotaLevel) }}</b></div>
-          <div class="kv-item"><span>分配模式</span><b>{{ activeRow.allocationMode === 'PRE_ALLOCATED' ? '独享（预分配）' : '共享上限' }}</b></div>
-          <div class="kv-item"><span>状态</span><b>{{ activeRow.quotaStatus || '—' }}</b></div>
+          <div class="kv-item"><span>分配模式</span><b>{{ activeRow.allocationMode === 'PRE_ALLOCATED' ? '独享（预分配）' : ['SHARED', 'SHARED_CEILING'].includes(activeRow.allocationMode) ? '共享上限' : '—' }}</b></div>
+          <div class="kv-item"><span>状态</span><b>{{ enumLabel('quotaStatus', activeRow.quotaStatus) }}</b></div>
           <div class="kv-item"><span>名义总额</span><b class="tabular">¥{{ fmt(activeRow.totalQuota) }}</b></div>
           <div class="kv-item"><span>已用额度</span><b class="tabular">¥{{ fmt(activeRow.usedQuota) }}</b></div>
           <div class="kv-item"><span>冻结金额</span><b class="tabular">¥{{ fmt(activeRow.frozenQuota) }}</b></div>
           <div class="kv-item"><span>到期日</span><b class="mono-cell">{{ activeRow.expireDate || '—' }}</b></div>
         </div>
-        <DemoOnlyBadge
-          mode="banner"
-          label="仅用于演示"
-          text="如需新增授信或办理业务审批，请在信贷审批系统完成；本系统仅支持占用管控与运维复核。"
-        />
       </div>
     </el-drawer>
   </div>
@@ -285,6 +280,8 @@ import { getExpiringQuotas, getReservation } from '@/api/lifecycle'
 import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
 import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
 import { canMutateQuota } from '@/utils/roleView'
+import { enumLabel } from '@/utils/enumLabels'
+import { formatCompactRmb } from '@/utils/quotaCalc'
 
 const LEVEL_MAP = {
   GROUP: '集团额度',
@@ -416,6 +413,8 @@ export default {
       canMutateQuota,
       fmt,
       levelLabel,
+      enumLabel,
+      formatCompactRmb,
       loadAll,
       loadExpiring,
       queryReservation,

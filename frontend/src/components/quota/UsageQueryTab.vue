@@ -11,7 +11,7 @@
         <el-select v-model="usageFilter.transactionType" placeholder="全部" clearable style="width: 135px">
           <el-option label="占用 OCCUPY" value="OCCUPY" />
           <el-option label="释放 RELEASE" value="RELEASE" />
-          <el-option label="预占 PRE_OCCUPY" value="PRE_OCCUPY" />
+          <el-option label="预占" value="PRE_OCCUPY" />
           <el-option label="取消预占" value="CANCEL_PRE_OCCUPY" />
           <el-option label="冻结 FREEZE" value="FREEZE" />
           <el-option label="解冻 UNFREEZE" value="UNFREEZE" />

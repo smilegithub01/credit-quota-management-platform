@@ -54,7 +54,6 @@
           <el-icon><Download /></el-icon>
           {{ $t('message.common.export') }}
         </el-button>
-        <DemoOnlyBadge label="仅用于演示" title="导出当前页记录用于演示核对" />
       </span>
     </div>
 
@@ -257,7 +256,6 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">{{ $t('message.common.close') }}</el-button>
-        <DemoOnlyBadge v-if="!isViewMode" title="保存会更改演示客户数据" />
         <el-button v-if="!isViewMode" type="primary" :loading="saving" @click="handleSave">{{ $t('message.common.save') }}</el-button>
       </template>
     </el-dialog>

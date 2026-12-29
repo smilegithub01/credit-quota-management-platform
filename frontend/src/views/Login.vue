@@ -26,7 +26,7 @@
               <span>严格区分低风险缓释抵扣与一般担保备注</span>
             </div>
             <div class="pillar-item">
-              <b>业务前预检</b>
+              <b>业务前预检试算</b>
               <span>无副作用试算与规则判定，放款不超额</span>
             </div>
           </div>

@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <div class="page-head__title-row">
-          <h2 class="page-head__title">规则管理（控制与规则合并）</h2>
+          <h2 class="page-head__title">规则管理</h2>
           <el-tag
             v-if="ruleSource === 'live'"
             size="small"

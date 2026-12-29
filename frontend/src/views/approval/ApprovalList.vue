@@ -265,6 +265,8 @@ export default {
       { value: 'QUOTA_CREATE', label: '额度申请' },
       { value: 'QUOTA_ADJUST', label: '额度调整' },
       { value: 'QUOTA_OCCUPY', label: '额度占用' },
+      { value: 'QUOTA_FREEZE', label: '额度冻结' },
+      { value: 'QUOTA_UNFREEZE', label: '额度解冻' },
       { value: 'RISK_HANDLE', label: '风险处理' }
     ]
 

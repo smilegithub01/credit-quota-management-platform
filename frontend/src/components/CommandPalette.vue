@@ -256,7 +256,7 @@ export default {
           id: 'semantic-preflight',
           isSemantic: true,
           group: '语义直达 · 预填参数',
-          label: `带入业务前预检：${summary}`,
+          label: `带入业务前预检试算：${summary}`,
           hint: '/preflight?…',
           icon: 'Aim',
           action: () => router.push({ path: '/preflight', query: params })
