@@ -12,11 +12,17 @@ public class QuotaPage extends PageResult<CreditQuota> {
     private final Map<String, Object> summary;
     private final Map<String, Object> pageSummary;
 
+    private final Map<String, Object> otherPagesSummary;
+    private final Map<String, Object> outsideFilterSummary;
+
     public QuotaPage(List<CreditQuota> rows, long total, int page, int size,
-                     Map<String, Object> summary, Map<String, Object> pageSummary) {
+                     Map<String, Object> summary, Map<String, Object> pageSummary,
+                     Map<String, Object> otherPagesSummary, Map<String, Object> outsideFilterSummary) {
         super(rows, total, page, size);
         this.summary = summary;
         this.pageSummary = pageSummary;
+        this.otherPagesSummary = otherPagesSummary;
+        this.outsideFilterSummary = outsideFilterSummary;
     }
 
     public Object getFilterBasis() {

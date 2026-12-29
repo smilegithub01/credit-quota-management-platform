@@ -17,7 +17,7 @@ import java.util.Set;
 @Service
 public class DataVersionService {
 
-    private static final Set<String> WRITE_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
+    private static final Set<String> WRITE_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE", "SQL");
 
     private final SysOperationLogMapper sysOperationLogMapper;
 

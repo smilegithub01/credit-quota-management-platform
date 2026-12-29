@@ -6,7 +6,7 @@
           <h2 class="page-head__title">额度管理</h2>
           <span class="caliber-badge caliber-badge--story">
             <span class="caliber-badge__dot" />
-            统一账本口径 · 全部记录
+            统一账本口径
           </span>
         </div>
         <p class="page-head__desc">核定、占用与释放全行授信额度，与工作台、多维查询、预警及生命周期同口径可对账</p>
@@ -76,10 +76,16 @@
 
     <div class="table-area">
       <div class="table-caliber-bar">
-        <span class="table-caliber-hint tabular">
-          全账本限额 ¥{{ formatCurrency(summary?.totalQuota) }} · 已用 ¥{{ formatCurrency(summary?.usedQuota) }}
-          · 冻结占用 ¥{{ formatCurrency(summary?.frozenQuota) }} · 可用 ¥{{ formatCurrency(summary?.availableQuota) }}
-        </span>
+        <span class="table-caliber-hint tabular">{{ appliedFilter }}</span>
+        <QuotaSubtotals
+          label="账本对账"
+          :rows="[
+            { label: '全账本', summary },
+            { label: '本页合计', summary: pageSummary },
+            { label: '同筛选其他页', summary: otherPagesSummary },
+            { label: '筛选外', summary: outsideFilterSummary }
+          ]"
+        />
         <FilterBasisNote prefix="全账本" :basis="summary?.filterBasis" />
         <FilterBasisNote prefix="本页合计" :basis="pageSummary?.filterBasis" />
         <span class="table-caliber-hint">单笔金额保留原值。仅标记「计入」的行贡献本页合计。</span>
@@ -232,7 +238,7 @@
           <el-tag :type="hierarchyData.allocationMode === 'PRE_ALLOCATED' ? 'warning' : 'success'">
             {{ hierarchyData.allocationMode === 'PRE_ALLOCATED' ? '预分配模式' : '共享上限模式' }}
           </el-tag>
-          <span class="hierarchy-summary tabular">直接子额度合计: ¥{{ formatCurrency(hierarchyData.totalChildQuota) }}（有效 {{ hierarchyData.activeChildCount }} 笔）</span>
+          <span class="hierarchy-summary tabular">直接子额度对全账本的贡献 ¥{{ formatCurrency(hierarchyData.totalChildQuota) }}（计入 {{ hierarchyData.activeChildCount }} 笔）</span>
         </div>
         <QuotaHierarchyTree v-if="hierarchyData.tree" :data="[hierarchyData.tree]" show-customer compact />
       </div>
@@ -272,6 +278,7 @@ import QuotaDetailDrawer from '@/components/quota/QuotaDetailDrawer.vue'
 import QuotaFormDialog from '@/components/quota/QuotaFormDialog.vue'
 import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
 import { amountText, contributionLabel, pageFooter } from '@/utils/ledgerView'
+import QuotaSubtotals from '@/components/quota/QuotaSubtotals.vue'
 import FilterBasisNote from '@/components/FilterBasisNote.vue'
 import { canMutateQuota } from '@/utils/roleView'
 import { emptyQuotaForm, OPERATION_META, FX_DIMENSION_LABELS, LOCK_BUCKET_META } from '@/views/quota/quotaMeta'
@@ -279,7 +286,7 @@ import QuotaOperationDialog from '@/components/quota/QuotaOperationDialog.vue'
 
 export default {
   name: 'QuotaList',
-  components: { QuotaCompositeBar, DemoOnlyBadge, FilterBasisNote, QuotaHierarchyTree, QuotaDetailDrawer, QuotaFormDialog, QuotaOperationDialog },
+  components: { QuotaSubtotals, QuotaCompositeBar, DemoOnlyBadge, FilterBasisNote, QuotaHierarchyTree, QuotaDetailDrawer, QuotaFormDialog, QuotaOperationDialog },
   setup() {
     const searchForm = reactive({
       customerId: '',
@@ -290,6 +297,9 @@ export default {
     const quotaList = ref([])
     const summary = ref(null)
     const pageSummary = ref(null)
+    const otherPagesSummary = ref(null)
+    const outsideFilterSummary = ref(null)
+    const appliedFilter = ref('—')
     const loading = ref(false)
     const saving = ref(false)
     const recalculatingFx = ref(false)
@@ -368,7 +378,7 @@ export default {
       loading.value = true
       try {
         const baseFilter = {}
-        if (searchForm.customerId) baseFilter.customerId = searchForm.customerId
+        if (searchForm.customerId.trim()) baseFilter.customerId = searchForm.customerId.trim()
         if (searchForm.quotaType) baseFilter.quotaType = searchForm.quotaType
         if (searchForm.quotaStatus) baseFilter.quotaStatus = searchForm.quotaStatus
 
@@ -381,12 +391,24 @@ export default {
         quotaList.value = data?.list || []
         summary.value = data?.summary || null
         pageSummary.value = data?.pageSummary || null
+        otherPagesSummary.value = data?.otherPagesSummary || null
+        outsideFilterSummary.value = data?.outsideFilterSummary || null
+        appliedFilter.value = [
+          '客户 ' + (baseFilter.customerId || '全部'),
+          '类型 ' + (baseFilter.quotaType || '全部'),
+          '状态 ' + (baseFilter.quotaStatus || '全部'),
+          '第 ' + (data.pageNum ?? pagination.currentPage) + ' 页',
+          (data.pageSize ?? pagination.pageSize) + ' 条/页'
+        ].join(' · ')
         pagination.total = data?.total ?? quotaList.value.length
       } catch (error) {
         if (reqSeq !== listReqSeq) return
         quotaList.value = []
         summary.value = null
         pageSummary.value = null
+        otherPagesSummary.value = null
+        outsideFilterSummary.value = null
+        appliedFilter.value = '—'
         pagination.total = 0
       } finally {
         if (reqSeq === listReqSeq) {
@@ -639,6 +661,9 @@ export default {
       quotaList,
       summary,
       pageSummary,
+      otherPagesSummary,
+      outsideFilterSummary,
+      appliedFilter,
       contributionLabel,
       loading,
       saving,

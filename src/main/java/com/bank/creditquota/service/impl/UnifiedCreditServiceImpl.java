@@ -2376,10 +2376,27 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
     int size = Math.min(Math.max(pageSize, 1), 200);
     List<CreditQuota> ledger = creditQuotaMapper.selectAll();
     CanonicalTotalService.Scope scope = CanonicalTotalService.scope(ledger, LocalDate.now());
-    long total = creditQuotaMapper.countPage(customerId, quotaType, quotaStatus);
-    List<CreditQuota> rows = creditQuotaMapper.selectPage((page - 1) * size, size, customerId, quotaType, quotaStatus);
-    return new QuotaPage(rows.stream().map(scope::detail).toList(), total, page, size,
-        scope.summarize(ledger).toSummaryMap(), scope.summarize(rows).toSummaryMap());
+    // 已为全账本父级去重读取全部行。对同一次读取做互斥分桶，页外金额也按实际行算，不能倒挤差额。
+    List<CreditQuota> matching = new ArrayList<>();
+    List<CreditQuota> outside = new ArrayList<>();
+    for (CreditQuota q : ledger) {
+      boolean matches = matchesFilter(customerId, q.getCustomerId())
+          && matchesFilter(quotaType, q.getQuotaType()) && matchesFilter(quotaStatus, q.getQuotaStatus());
+      (matches ? matching : outside).add(q);
+    }
+    matching.sort(java.util.Comparator.comparing(CreditQuota::getQuotaId));
+    int from = (int) Math.min((long) (page - 1) * size, matching.size());
+    int to = from + Math.min(size, matching.size() - from);
+    List<CreditQuota> rows = matching.subList(from, to);
+    List<CreditQuota> otherPages = new ArrayList<>(matching.subList(0, from));
+    otherPages.addAll(matching.subList(to, matching.size()));
+    return new QuotaPage(rows.stream().map(scope::detail).toList(), matching.size(), page, size,
+        scope.summarize(ledger).toSummaryMap(), scope.summarize(rows).toSummaryMap(),
+        scope.summarize(otherPages).toSummaryMap(), scope.summarize(outside).toSummaryMap());
+  }
+
+  private static boolean matchesFilter(String filter, String value) {
+    return filter == null || filter.isBlank() || filter.trim().equalsIgnoreCase(value);
   }
 
   @Override
@@ -2405,6 +2422,7 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
   // ==================== 多层管控体系核心支撑 ====================
 
   @Override
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public QuotaHierarchyDTO getQuotaHierarchy(Long quotaId) {
     CreditQuota current = creditQuotaMapper.selectById(quotaId);
     if (current == null) {
@@ -2425,7 +2443,8 @@ public class UnifiedCreditServiceImpl implements UnifiedCreditService {
 
     List<CreditQuota> directChildren = creditQuotaMapper.selectByParentQuotaId(current.getQuotaId());
     if (directChildren != null) {
-      var children = CanonicalTotalService.compute(directChildren, today);
+      // 直接子节点的唯一可能父级就是当前节点，不能在子列表内重新选顶层。
+      var children = CanonicalTotalService.scope(List.of(current), today).summarize(directChildren);
       dto.setTotalChildQuota(children.balance().limit());
       dto.setActiveChildCount(children.includedRowCount());
     }

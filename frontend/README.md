@@ -72,7 +72,7 @@ npm run serve -- --port 8081
 - [quota.js](src/api/quota.js) 通过 `GET /quotas/{quotaId}/hierarchy` 获取单笔管控链，通过 `GET /customers/{customerId}/quota-hierarchy` 获取客户额度树。
 - 工作台和台账总额取后端汇总结果。禁止对树节点或分页列表二次加总。金额缺失或未经核验时应显示 `—` 或「数据缺失」。
 
-**排查「过滤口径待后端同步」**　先查看 `GET /api/v1/dashboard/summary` 的 `data.filterBasis`。当前接口提供 `includedRowCount`、`excludedRowCount` 和 `excludedByReason`，提示组件读取 `includedCount`、`excludedCount` 等字段。字段未对齐时，页面可能显示待同步，核验请以接口响应为准。
+工作台、台账和多维查询共用 `FilterBasisNote`。核对 `filterBasis` 的总行数、纳入数、排除数和各排除原因。台账同次响应的 `pageSummary`、`otherPagesSummary`、`outsideFilterSummary` 分别对应本页、同筛选其他页、筛选外记录。三者各项贡献之和应等于 `summary`，单笔原值仅供下钻。
 
 ### NEXUS 主题与智能协驾
 

@@ -86,4 +86,6 @@ public class CreditQuota {
     private Boolean includedInTotal;
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     private String exclusionReason;
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    private java.util.Map<String, BigDecimal> contribution;
 }

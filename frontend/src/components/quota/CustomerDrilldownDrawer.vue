@@ -65,6 +65,7 @@
         </el-table>
 
         <h4 class="section-title">名下额度层级树 ({{ quotaCount }})</h4>
+        <QuotaSubtotals label="客户对账" :rows="[{ label: '客户贡献', summary: data.quotaSummary }]" />
         <el-table
           :data="quotaTree"
           row-key="quotaId"
@@ -128,7 +129,8 @@
 </template>
 
 <script setup>
-import { contributionLabel } from '@/utils/ledgerView'
+import QuotaSubtotals from '@/components/quota/QuotaSubtotals.vue'
+import { contributionLabel, amountText } from '@/utils/ledgerView'
 import { ref, computed, watch } from 'vue'
 import { getCustomerDrilldown } from '@/api/view'
 import { formatDateTime } from '@/utils/export'
@@ -153,7 +155,7 @@ const data = ref(null)
 const activeCustomerId = ref('')
 const activeFromGroup = ref(null)
 
-const fmt = (val) => Number(val || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmt = amountText
 const fmtRate = (val) => val == null ? '-' : `${Number(val).toFixed(2)}%`
 
 const profile = computed(() => {

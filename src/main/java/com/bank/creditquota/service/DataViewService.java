@@ -111,6 +111,11 @@ public class DataViewService {
             customerRows.add(row);
         }
         result.put("customers", customerRows);
+        // 客户主档缺失时，明确列出该桶，不能从额度账本中静默丢弃。
+        var customerBuckets = ledger.stream().collect(Collectors.partitioningBy(
+                q -> customerNames.containsKey(q.getCustomerId())));
+        result.put("customerSummary", scope.summarize(customerBuckets.get(true)).toSummaryMap());
+        result.put("missingCustomerSummary", scope.summarize(customerBuckets.get(false)).toSummaryMap());
 
         // ---- 批复维度：授信申请 + 客户名 + 审批结果 ----
         List<Map<String, Object>> approvalRows = new ArrayList<>();
@@ -141,6 +146,7 @@ public class DataViewService {
         quotaLevels.put("CUSTOMER", new ArrayList<>());
         quotaLevels.put("PRODUCT", new ArrayList<>());
         List<Map<String, Object>> quotaRows = new ArrayList<>();
+        Map<String, List<CreditQuota>> byLevel = new LinkedHashMap<>();
         for (CreditQuota q : ledger) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("quotaId", q.getQuotaId());
@@ -159,9 +165,13 @@ public class DataViewService {
             quotaRows.add(row);
             String level = q.getQuotaLevel() == null ? "OTHER" : q.getQuotaLevel().toUpperCase();
             quotaLevels.computeIfAbsent(level, k -> new ArrayList<>()).add(row);
+            byLevel.computeIfAbsent(level, k -> new ArrayList<>()).add(q);
         }
         result.put("quotas", quotaRows);
         result.put("quotaLevels", quotaLevels);
+        Map<String, Object> levelSummaries = new LinkedHashMap<>();
+        byLevel.forEach((level, rows) -> levelSummaries.put(level, scope.summarize(rows).toSummaryMap()));
+        result.put("levelSummaries", levelSummaries);
 
         // ---- 集团关系（用于限额分层里的集团→成员链路） ----
         List<Map<String, Object>> relations = new ArrayList<>();
@@ -246,6 +256,28 @@ public class DataViewService {
             summaryByCustomer.put(c.getCustomerId(), customerQuotaSummary(c.getCustomerId(), byCustomer, scope, includeDemo));
         }
 
+        // 同一成员挂多个集团时保留所有下钻关系，把贡献单列，不任意选归属。
+        Map<String, Set<String>> parentsByChild = new HashMap<>();
+        childrenByParent.forEach((parent, relations) -> {
+            for (var rel : relations) {
+                if (!parent.equals(rel.getChildCustomerId())) {
+                    parentsByChild.computeIfAbsent(rel.getChildCustomerId(), k -> new HashSet<>()).add(parent);
+                }
+            }
+        });
+        List<CreditQuota> grouped = new ArrayList<>();
+        List<CreditQuota> singles = new ArrayList<>();
+        List<CreditQuota> shared = new ArrayList<>();
+        List<CreditQuota> unlinked = new ArrayList<>();
+        for (var q : ledger) {
+            String id = q.getCustomerId();
+            int parents = parentsByChild.getOrDefault(id, Set.of()).size();
+            if (childrenByParent.containsKey(id) || parents == 1) grouped.add(q);
+            else if (parents > 1) shared.add(q);
+            else if (customerNames.containsKey(id)) singles.add(q);
+            else unlinked.add(q);
+        }
+
         List<Map<String, Object>> groups = new ArrayList<>();
         Set<String> coveredChildren = new HashSet<>();
         for (Map.Entry<String, List<GroupRelationship>> entry : childrenByParent.entrySet()) {
@@ -276,8 +308,18 @@ public class DataViewService {
                 member.put("dataRealm", isDemoPrefix(childId) ? "SIM" : "STORY");
                 List<CreditQuota> childRows = byCustomer.getOrDefault(childId, List.of());
                 member.put("products", customerProductQuotas(childRows, scope));
+                if (childrenByParent.containsKey(childId)) {
+                    member.put("contributionNote", "计入自身集团");
+                } else if (parentsByChild.get(childId).size() > 1) {
+                    member.put("contributionNote", "多集团关联，单列对账");
+                } else {
+                    groupRows.addAll(childRows);
+                }
+                if (member.containsKey("contributionNote")) {
+                    putBalance(member, QuotaBalanceCalculator.QuotaBalance.empty());
+                    member.put("quotaCount", 0);
+                }
                 members.add(member);
-                groupRows.addAll(childRows);
             }
             var groupNodes = scope.summarize(parentRows.stream()
                     .filter(q -> "GROUP".equalsIgnoreCase(q.getQuotaLevel())).toList());
@@ -286,6 +328,7 @@ public class DataViewService {
             group.put("dataRealm", isDemoGroup ? "SIM" : "STORY");
             group.put("memberCount", members.size());
             group.put("members", members);
+            group.put("parentSummary", scope.summarize(parentRows).toSummaryMap());
             group.put("groupLimitQuota", groupNodes.includedRowCount() == 0 ? null : groupNodes.balance().limit());
             putBalance(group, scope.summarize(groupRows).balance());
             groups.add(group);
@@ -310,6 +353,10 @@ public class DataViewService {
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("groups", groups);
+        result.put("groupSummary", scope.summarize(grouped).toSummaryMap());
+        result.put("singleSummary", scope.summarize(singles).toSummaryMap());
+        result.put("multiGroupSummary", scope.summarize(shared).toSummaryMap());
+        result.put("unlinkedSummary", scope.summarize(unlinked).toSummaryMap());
         result.put("groupCount", groups.size());
         result.put("coveredCustomers", customers.size());
         result.put("includeDemo", includeDemo);
@@ -371,8 +418,10 @@ public class DataViewService {
         Map<Long, Map<String, Object>> quotaById = new LinkedHashMap<>();
         List<CreditQuota> ledger = filterQuotas(creditQuotaMapper.selectAll(), allowDemo);
         var scope = CanonicalTotalService.scope(ledger, LocalDate.now());
-        for (CreditQuota q : ledger) {
-            if (!Objects.equals(customerId, q.getCustomerId())) continue;
+        List<CreditQuota> customerQuotas = ledger.stream()
+                .filter(q -> Objects.equals(customerId, q.getCustomerId())).toList();
+        result.put("quotaSummary", scope.summarize(customerQuotas).toSummaryMap());
+        for (CreditQuota q : customerQuotas) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("quotaId", q.getQuotaId());
             row.put("parentQuotaId", q.getParentQuotaId());
@@ -454,6 +503,7 @@ public class DataViewService {
         String reason = scope.exclusionReason(q);
         row.put("quotaStatus", q.getQuotaStatus());
         row.put("includedInTotal", reason == null);
+        row.put("contribution", scope.contribution(q));
         row.put("exclusionReason", reason);
     }
 
