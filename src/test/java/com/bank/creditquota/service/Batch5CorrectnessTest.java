@@ -418,6 +418,69 @@ class Batch5CorrectnessTest {
         assertEquals(new BigDecimal("40.00"), ((Map<?, ?>) views.drilldown("A").get("quotaSummary")).get("totalQuota"));
     }
 
+    /** 同一夹具走真实台账、工作台、多维与预检服务。仅为回归读数，不能替代合并后采集。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void closeoutSnapshotUsesSameLedgerFor187AndCut22() {
+        var product = quota(187L, null, "CUST0001", "PRODUCT", "WORKING_CAPITAL",
+                "ACTIVE", "50000000", "30000000", "1000000", "0", TODAY.plusDays(30));
+        product.setAvailableExposure(new BigDecimal("18000000"));
+        var cut = quota(22L, null, "CUT22", "CUSTOMER", "CREDIT_LINE",
+                "INACTIVE", "110", "15", "0", "10", TODAY);
+        var mapper = mock(CreditQuotaMapper.class);
+        when(mapper.selectAll()).thenReturn(List.of(product, cut));
+        when(mapper.selectById(187L)).thenReturn(product);
+        var customers = mock(CustomerInfoMapper.class);
+        when(customers.selectAll()).thenReturn(List.of(cust("CUST0001", "CORP"), cust("CUT22", "CORP")));
+        var usage = mock(QuotaUsageDetailMapper.class);
+        var dashboard = new DashboardService(customers, mapper, mock(ApprovalProcessMapper.class),
+                mock(RiskWarningMapper.class), mock(RiskMonitoringIndexMapper.class), usage).summary();
+        var service = new UnifiedCreditServiceImpl();
+        ReflectionTestUtils.setField(service, "creditQuotaMapper", mapper);
+        var page = service.pageQuotas(1, 100, null, null, null);
+        var views = new DataViewService();
+        ReflectionTestUtils.setField(views, "creditQuotaMapper", mapper);
+        ReflectionTestUtils.setField(views, "customerInfoMapper", customers);
+        ReflectionTestUtils.setField(views, "groupRelationshipMapper", mock(GroupRelationshipMapper.class));
+        ReflectionTestUtils.setField(views, "creditApplicationMapper", mock(CreditApplicationMapper.class));
+        ReflectionTestUtils.setField(views, "quotaUsageDetailMapper", usage);
+        var layers = views.layers();
+        var details = (List<Map<String, Object>>) layers.get("quotas");
+        var byId = details.stream().filter(row -> Long.valueOf(187).equals(row.get("quotaId"))).findFirst().orElseThrow();
+        var preflight = new PreflightCheckService();
+        ReflectionTestUtils.setField(preflight, "creditQuotaMapper", mapper);
+        ReflectionTestUtils.setField(preflight, "quotaResolver", new QuotaResolver(mapper, customers, false));
+        var req = new PreflightCheckRequestDTO();
+        req.setQuotaId(187L);
+        req.setCustomerId("CUST0001");
+        req.setProductType("流贷");
+        req.setActionType("OCCUPY");
+        req.setAmount(new BigDecimal("700000"));
+        var result = preflight.check(req);
+        assertEquals(187L, result.getQuotaId());
+        var layer = result.getLayerResults().stream().filter(l -> Long.valueOf(187).equals(l.getQuotaId())).findFirst().orElseThrow();
+        var trace = result.getHierarchyTrace().stream().filter(n -> n.isTargetNode() && n.getQuotaId() == 187L).findFirst().orElseThrow();
+        var ledgerRow = page.getList().stream().filter(q -> q.getQuotaId() == 187L).findFirst().orElseThrow();
+        var available = new BigDecimal("21000000.00");
+        for (var reading : List.of(ledgerRow.getAvailableQuota(), byId.get("availableQuota"), result.getAvailableExposure(),
+                layer.getAvailable(), trace.getAvailableQuota())) {
+            assertEquals(available, reading);
+        }
+        var cutRow = page.getList().stream().filter(q -> "CUT22".equals(q.getCustomerId())).findFirst().orElseThrow();
+        for (String field : AMOUNTS) {
+            assertEquals(new BigDecimal("0.00"), cutRow.getContribution().get(field));
+            assertEquals(dashboard.get(field), page.getSummary().get(field));
+            assertEquals(dashboard.get(field), page.getPageSummary().get(field));
+            assertEquals(dashboard.get(field), ((Map<?, ?>) layers.get("summary")).get(field));
+        }
+        assertReconciles(page.getSummary(), details.stream()
+                .map(row -> (Map<String, BigDecimal>) row.get("contribution")).toList());
+        assertEquals(dashboard.get("filterBasis"), page.getFilterBasis());
+        System.out.println("Local fixture page=1 size=100 unfiltered | CUT22 " + cutRow.getContribution()
+                + " | #187 " + ledgerRow.getContribution() + " | available (layers, preflight, layer, trace) "
+                + List.of(byId.get("availableQuota"), result.getAvailableExposure(), layer.getAvailable(), trace.getAvailableQuota()));
+    }
+
     private CreditQuota quota(Long id, Long parentId, String cid, String level, String type,
                               String status, String limit, String nominal, String mitigant,
                               String frozen, LocalDate expireDate) {
