@@ -118,8 +118,6 @@ class Batch5CorrectnessTest {
 
         UnifiedCreditServiceImpl service = new UnifiedCreditServiceImpl();
         ReflectionTestUtils.setField(service, "creditQuotaMapper", quotaMapper);
-        when(quotaMapper.countPage(null, null, null)).thenReturn(6L);
-        when(quotaMapper.selectPage(0, 10, null, null, null)).thenReturn(all);
         var page = service.pageQuotas(1, 10, null, null, null);
         assertEquals(ledger, page.getSummary());
         assertEquals(ledger, page.getPageSummary());
@@ -131,9 +129,6 @@ class Batch5CorrectnessTest {
         assertEquals(new BigDecimal("0.00"), page.getList().get(3).getAvailableQuota());
 
         // 每页仅有一行时仍然按全账本去重，所有页相加可复算汇总。
-        for (int i = 0; i < all.size(); i++) {
-            when(quotaMapper.selectPage(i, 1, null, null, null)).thenReturn(List.of(all.get(i)));
-        }
         for (String field : List.of("totalQuota", "usedQuota", "frozenQuota", "availableQuota")) {
             BigDecimal sum = BigDecimal.ZERO;
             for (int i = 0; i < all.size(); i++) {
@@ -144,7 +139,6 @@ class Batch5CorrectnessTest {
             }
             assertEquals(ledger.get(field), sum);
         }
-        when(quotaMapper.selectPage(0, 10, "MEM01", null, null)).thenReturn(List.of(childL3));
         var member = service.pageQuotas(1, 10, "MEM01", null, null);
         assertEquals("CHILD_DUPLICATE", member.getList().get(0).getExclusionReason());
         assertEquals(new BigDecimal("0.00"), member.getPageSummary().get("totalQuota"));
@@ -235,6 +229,8 @@ class Batch5CorrectnessTest {
                 .findFirst()
                 .orElseThrow();
         assertEquals(canonicalAvail, targetNode.getAvailableQuota());
+        assertEquals(new BigDecimal("29000000.00"), targetNode.getRequestedExposure());
+        assertEquals(new BigDecimal("0.00"), targetNode.getMitigantDeducted());
 
         List<PreflightCandidateDTO> candidates = PreflightLayerEvaluator.buildCandidates(
                 List.of(product3), "TRADE_FINANCE", TODAY);
@@ -320,6 +316,169 @@ class Batch5CorrectnessTest {
             assertEquals(new BigDecimal("1000000.00"), row.get("frozenQuota"));
         }
         assertEquals(new BigDecimal("22000000"), q.getAvailableQuota());
+    }
+
+    private static final List<String> AMOUNTS = List.of("totalQuota", "usedQuota", "frozenQuota", "availableQuota");
+
+    private static void assertReconciles(Map<String, Object> summary, List<? extends Map<String, ?>> buckets) {
+        for (String key : AMOUNTS) {
+            assertEquals(summary.get(key), buckets.stream().map(b -> (BigDecimal) b.get(key))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add), key);
+        }
+    }
+
+    @Test
+    void filteredPagesCloseOnOneReadAndKeepCut22OriginalBalanceSeparate() {
+        var parent = quota(1L, null, "A", "CUSTOMER", "LINE", "ACTIVE", "105", "35", "5", "4", TODAY);
+        var child = quota(2L, 1L, "B", "PRODUCT", "LINE", "ACTIVE", "90", "10", "1", "0", TODAY);
+        var cut = quota(22L, null, "CUT22", "CUSTOMER", "LINE", "INACTIVE", "500", "99", "0", "9", TODAY);
+        var other = quota(187L, null, "B", "PRODUCT", "LINE", "ACTIVE", "20", "10", "1", "3", TODAY);
+        var mapper = mock(CreditQuotaMapper.class);
+        when(mapper.selectAll()).thenReturn(List.of(other, cut, child, parent));
+        var service = new UnifiedCreditServiceImpl();
+        ReflectionTestUtils.setField(service, "creditQuotaMapper", mapper);
+        var page = service.pageQuotas(1, 1, "B", "LINE", "ACTIVE");
+        org.mockito.Mockito.verify(mapper).selectAll();
+        org.mockito.Mockito.verifyNoMoreInteractions(mapper);
+        assertEquals(2, page.getTotal());
+        assertEquals("CHILD_DUPLICATE", page.getList().get(0).getExclusionReason());
+        assertEquals(new BigDecimal("0.00"), page.getPageSummary().get("totalQuota"));
+        assertEquals(new BigDecimal("8.00"), page.getOtherPagesSummary().get("availableQuota"));
+        assertEquals(new BigDecimal("71.00"), page.getOutsideFilterSummary().get("availableQuota"));
+        assertReconciles(page.getSummary(), List.of(page.getPageSummary(), page.getOtherPagesSummary(), page.getOutsideFilterSummary()));
+        var empty = service.pageQuotas(Integer.MAX_VALUE, 200, null, null, null);
+        assertTrue(empty.getList().isEmpty());
+        assertEquals(empty.getSummary(), empty.getOtherPagesSummary());
+        var inactive = service.pageQuotas(1, 1, "CUT22", null, "INACTIVE");
+        assertEquals(new BigDecimal("500"), inactive.getList().get(0).getTotalQuota());
+        for (String key : AMOUNTS) {
+            assertEquals(new BigDecimal("0.00"), inactive.getList().get(0).getContribution().get(key));
+            assertEquals(new BigDecimal("0.00"), inactive.getPageSummary().get(key));
+        }
+        var all = service.pageQuotas(1, 10, null, null, null);
+        assertReconciles(all.getSummary(), all.getList().stream().map(CreditQuota::getContribution).toList());
+        when(mapper.selectById(1L)).thenReturn(parent);
+        when(mapper.selectByParentQuotaId(1L)).thenReturn(List.of(child));
+        assertEquals(new BigDecimal("0.00"), service.getQuotaHierarchy(1L).getTotalChildQuota());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void layersAndGroupsReconcileMissingProfilesAndOverlappingMemberships() {
+        var mapper = mock(CreditQuotaMapper.class);
+        var one = quota(1L, null, "G1", "GROUP", "LINE", "ACTIVE", "100", "10", "2", "1", TODAY);
+        var child = quota(2L, 1L, "A", "CUSTOMER", "LINE", "ACTIVE", "15", "1", "0", "0", TODAY);
+        var shared = quota(3L, null, "A", "PRODUCT", "WC", "ACTIVE", "40", "20", "5", "0", TODAY);
+        var orphan = quota(4L, null, "X", "OTHER", "WC", "ACTIVE", "70", "9", "1", "1", TODAY);
+        var single = quota(5L, null, "S", "CUSTOMER", "WC", "ACTIVE", "30", "2", "1", "1", TODAY);
+        when(mapper.selectAll()).thenReturn(List.of(one, child, shared, orphan, single));
+        var customers = mock(CustomerInfoMapper.class);
+        when(customers.selectAll()).thenReturn(List.of(cust("A", "CORP"), cust("G1", "GROUP"),
+                cust("G2", "GROUP"), cust("S", "CORP")));
+        var relations = mock(GroupRelationshipMapper.class);
+        when(relations.selectAll()).thenReturn(List.of("G1", "G1", "G2").stream().map(id -> {
+            var rel = new GroupRelationship();
+            rel.setParentCustomerId(id);
+            rel.setChildCustomerId("A");
+            rel.setStatus("ACTIVE");
+            return rel;
+        }).toList());
+        var views = new DataViewService();
+        ReflectionTestUtils.setField(views, "creditQuotaMapper", mapper);
+        ReflectionTestUtils.setField(views, "customerInfoMapper", customers);
+        ReflectionTestUtils.setField(views, "groupRelationshipMapper", relations);
+        ReflectionTestUtils.setField(views, "creditApplicationMapper", mock(CreditApplicationMapper.class));
+        ReflectionTestUtils.setField(views, "quotaUsageDetailMapper", mock(QuotaUsageDetailMapper.class));
+        var layers = views.layers();
+        var summary = (Map<String, Object>) layers.get("summary");
+        var levels = (Map<String, Map<String, Object>>) layers.get("levelSummaries");
+        assertReconciles(summary, List.copyOf(levels.values()));
+        var customerSummary = (Map<String, Object>) layers.get("customerSummary");
+        assertReconciles(customerSummary, (List<Map<String, Object>>) layers.get("customers"));
+        assertReconciles(summary, List.of(customerSummary, (Map<String, Object>) layers.get("missingCustomerSummary")));
+        var groups = views.groups();
+        var cross = (Map<String, Object>) groups.get("multiGroupSummary");
+        var missing = (Map<String, Object>) groups.get("unlinkedSummary");
+        assertEquals(new BigDecimal("40.00"), cross.get("totalQuota"));
+        assertEquals(new BigDecimal("70.00"), missing.get("totalQuota"));
+        var rows = new java.util.ArrayList<>((List<Map<String, Object>>) groups.get("groups"));
+        for (var row : rows) {
+            if (!"GROUP".equals(row.get("groupType"))) continue;
+            var members = new java.util.ArrayList<>((List<Map<String, Object>>) row.get("members"));
+            assertEquals(1, members.size());
+            assertEquals("多集团关联，单列对账", members.get(0).get("contributionNote"));
+            members.add((Map<String, Object>) row.get("parentSummary"));
+            assertReconciles(row, members);
+        }
+        rows.add(cross);
+        rows.add(missing);
+        assertReconciles(summary, rows);
+        assertReconciles(summary, List.of(cross, missing, (Map<String, Object>) groups.get("groupSummary"),
+                (Map<String, Object>) groups.get("singleSummary")));
+        assertEquals(new BigDecimal("40.00"), ((Map<?, ?>) views.drilldown("A").get("quotaSummary")).get("totalQuota"));
+    }
+
+    /** 同一夹具走真实台账、工作台、多维与预检服务。仅为回归读数，不能替代合并后采集。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void closeoutSnapshotUsesSameLedgerFor187AndCut22() {
+        var product = quota(187L, null, "CUST0001", "PRODUCT", "WORKING_CAPITAL",
+                "ACTIVE", "50000000", "30000000", "1000000", "0", TODAY.plusDays(30));
+        product.setAvailableExposure(new BigDecimal("18000000"));
+        var cut = quota(22L, null, "CUT22", "CUSTOMER", "CREDIT_LINE",
+                "INACTIVE", "110", "15", "0", "10", TODAY);
+        var mapper = mock(CreditQuotaMapper.class);
+        when(mapper.selectAll()).thenReturn(List.of(product, cut));
+        when(mapper.selectById(187L)).thenReturn(product);
+        var customers = mock(CustomerInfoMapper.class);
+        when(customers.selectAll()).thenReturn(List.of(cust("CUST0001", "CORP"), cust("CUT22", "CORP")));
+        var usage = mock(QuotaUsageDetailMapper.class);
+        var dashboard = new DashboardService(customers, mapper, mock(ApprovalProcessMapper.class),
+                mock(RiskWarningMapper.class), mock(RiskMonitoringIndexMapper.class), usage).summary();
+        var service = new UnifiedCreditServiceImpl();
+        ReflectionTestUtils.setField(service, "creditQuotaMapper", mapper);
+        var page = service.pageQuotas(1, 100, null, null, null);
+        var views = new DataViewService();
+        ReflectionTestUtils.setField(views, "creditQuotaMapper", mapper);
+        ReflectionTestUtils.setField(views, "customerInfoMapper", customers);
+        ReflectionTestUtils.setField(views, "groupRelationshipMapper", mock(GroupRelationshipMapper.class));
+        ReflectionTestUtils.setField(views, "creditApplicationMapper", mock(CreditApplicationMapper.class));
+        ReflectionTestUtils.setField(views, "quotaUsageDetailMapper", usage);
+        var layers = views.layers();
+        var details = (List<Map<String, Object>>) layers.get("quotas");
+        var byId = details.stream().filter(row -> Long.valueOf(187).equals(row.get("quotaId"))).findFirst().orElseThrow();
+        var preflight = new PreflightCheckService();
+        ReflectionTestUtils.setField(preflight, "creditQuotaMapper", mapper);
+        ReflectionTestUtils.setField(preflight, "quotaResolver", new QuotaResolver(mapper, customers, false));
+        var req = new PreflightCheckRequestDTO();
+        req.setQuotaId(187L);
+        req.setCustomerId("CUST0001");
+        req.setProductType("流贷");
+        req.setActionType("OCCUPY");
+        req.setAmount(new BigDecimal("700000"));
+        var result = preflight.check(req);
+        assertEquals(187L, result.getQuotaId());
+        var layer = result.getLayerResults().stream().filter(l -> Long.valueOf(187).equals(l.getQuotaId())).findFirst().orElseThrow();
+        var trace = result.getHierarchyTrace().stream().filter(n -> n.isTargetNode() && n.getQuotaId() == 187L).findFirst().orElseThrow();
+        var ledgerRow = page.getList().stream().filter(q -> q.getQuotaId() == 187L).findFirst().orElseThrow();
+        var available = new BigDecimal("21000000.00");
+        for (var reading : List.of(ledgerRow.getAvailableQuota(), byId.get("availableQuota"), result.getAvailableExposure(),
+                layer.getAvailable(), trace.getAvailableQuota())) {
+            assertEquals(available, reading);
+        }
+        var cutRow = page.getList().stream().filter(q -> "CUT22".equals(q.getCustomerId())).findFirst().orElseThrow();
+        for (String field : AMOUNTS) {
+            assertEquals(new BigDecimal("0.00"), cutRow.getContribution().get(field));
+            assertEquals(dashboard.get(field), page.getSummary().get(field));
+            assertEquals(dashboard.get(field), page.getPageSummary().get(field));
+            assertEquals(dashboard.get(field), ((Map<?, ?>) layers.get("summary")).get(field));
+        }
+        assertReconciles(page.getSummary(), details.stream()
+                .map(row -> (Map<String, BigDecimal>) row.get("contribution")).toList());
+        assertEquals(dashboard.get("filterBasis"), page.getFilterBasis());
+        System.out.println("Local fixture page=1 size=100 unfiltered | CUT22 " + cutRow.getContribution()
+                + " | #187 " + ledgerRow.getContribution() + " | available (layers, preflight, layer, trace) "
+                + List.of(byId.get("availableQuota"), result.getAvailableExposure(), layer.getAvailable(), trace.getAvailableQuota()));
     }
 
     private CreditQuota quota(Long id, Long parentId, String cid, String level, String type,

@@ -2,7 +2,6 @@ package com.bank.creditquota.service;
 
 import com.bank.creditquota.entity.*;
 import com.bank.creditquota.mapper.*;
-import com.bank.creditquota.service.QuotaBalanceCalculator.QuotaBalance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -69,7 +68,6 @@ public class DashboardService {
         List<CreditQuota> allQuotas = creditQuotaMapper.selectAll();
         CanonicalTotalService.CanonicalTotalResult canonical =
             CanonicalTotalService.compute(allQuotas, LocalDate.now());
-        QuotaBalance balance = canonical.balance();
 
         long pendingApprovals = approvalProcessMapper.selectAll().stream()
             .filter(p -> "RUNNING".equals(p.getProcessStatus())).count();
@@ -78,22 +76,8 @@ public class DashboardService {
         Map<String, Object> warningSummary = wcs.summary(null);
         long unhandledWarnings = ((Number) warningSummary.get("activeCount")).longValue();
 
-        Map<String, Object> result = new LinkedHashMap<>();
+        Map<String, Object> result = canonical.toSummaryMap();
         result.put("customerCount", customerInfoMapper.selectAll().size());
-        result.put("quotaRowCount", canonical.totalRowCount());
-        result.put("topLevelQuotaCount", canonical.includedRowCount());
-        result.put("totalQuota", balance.limit());
-        result.put("nominalOccupied", balance.nominalOccupied());
-        result.put("mitigantDeducted", balance.mitigantDeducted());
-        result.put("usedQuota", balance.exposureOccupied());
-        result.put("exposureOccupied", balance.exposureOccupied());
-        result.put("frozenQuota", balance.frozenOccupied());
-        result.put("availableQuota", balance.available());
-        result.put("frozenOrExpiredUnavailable", balance.frozenOrExpiredUnavailable());
-        result.put("excludedInactiveLimit", canonical.excludedInactiveLimit());
-        result.put("usageRate", balance.utilizationRate());
-        result.put("formulaVersion", QuotaBalanceCalculator.FORMULA_VERSION);
-        result.put("filterBasis", canonical.filterBasis());
         result.put("pendingApprovals", pendingApprovals);
         result.put("unhandledWarnings", unhandledWarnings);
         result.put("warningCaliber", WarningCountService.ACTIVE_CALIBER_NOTE);

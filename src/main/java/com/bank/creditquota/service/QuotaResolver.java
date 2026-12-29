@@ -139,12 +139,22 @@ public class QuotaResolver {
 
         List<CreditQuota> candidates = matchingRows(opMode, realm, customerId, productCode, currency);
         if (candidates.isEmpty()) {
-            throw noMatch();
+            throw new ProductUnavailable(UqmsErrorCode.B002, "当前客户与币种下没有匹配的产品额度");
         }
         if (candidates.size() > 1) {
             throw new SelectionRequired(candidates);
         }
         return candidates.get(0);
+    }
+
+    /** 保留品种定位失败的业务原因，避免把指定 ID 不存在或越域误报为缺产品。 */
+    static final class ProductUnavailable extends BusinessException {
+        final String reason;
+
+        ProductUnavailable(UqmsErrorCode code, String reason) {
+            super(code.getHttpStatus(), code.getCode() + ": " + reason);
+            this.reason = reason;
+        }
     }
 
     private static BusinessException noMatch() {
@@ -173,7 +183,7 @@ public class QuotaResolver {
         }
         CreditQuota row = resolve(opMode, realm, quotaId, customerId, product, currency);
         if (quotaId != null && product != null && !product.isBlank() && !matchesProduct(row, product)) {
-            throw noMatch();
+            throw new ProductUnavailable(UqmsErrorCode.B002, "指定额度与申请产品不匹配");
         }
         return row;
     }
@@ -188,7 +198,6 @@ public class QuotaResolver {
                 .filter(q -> effectiveRealm(q) == realm && !"GROUP".equalsIgnoreCase(q.getQuotaLevel()))
                 .filter(q -> product == null || matchesProduct(q, product))
                 .filter(q -> currency == null || currency.isBlank() || currency.trim().equalsIgnoreCase(effectiveCurrency(q)))
-                .filter(q -> mode != QuotaOpMode.NEW_OCCUPY || "ACTIVE".equalsIgnoreCase(q.getQuotaStatus()))
                 .toList();
         if (product != null) {
             List<CreditQuota> products = candidates.stream()
@@ -197,11 +206,18 @@ public class QuotaResolver {
         }
         // 先选层级，再排除已过期记录。产品失效不能改用上级额度，也不能误报产品不存在。
         if (mode == QuotaOpMode.NEW_OCCUPY && !candidates.isEmpty()) {
-            candidates = CanonicalTotalService.filterActive(candidates, date);
-            if (candidates.isEmpty()) {
-                throw new BusinessException(UqmsErrorCode.B006.getHttpStatus(),
-                        UqmsErrorCode.B006.getCode() + ": 匹配的额度已过期");
+            List<CreditQuota> active = CanonicalTotalService.filterActive(candidates, date);
+            if (active.isEmpty() && product != null) {
+                if (candidates.stream().allMatch(q -> "FROZEN".equalsIgnoreCase(q.getQuotaStatus()))) {
+                    throw new ProductUnavailable(UqmsErrorCode.B007, "匹配的产品额度已冻结");
+                }
+                if (candidates.stream().allMatch(q -> "EXPIRED".equalsIgnoreCase(q.getQuotaStatus())
+                        || q.getExpireDate() != null && q.getExpireDate().toLocalDate().isBefore(date))) {
+                    throw new ProductUnavailable(UqmsErrorCode.B006, "匹配的产品额度已过期");
+                }
+                throw new ProductUnavailable(UqmsErrorCode.B002, "匹配的产品额度均未处于有效启用状态");
             }
+            candidates = active;
         }
         return candidates;
     }

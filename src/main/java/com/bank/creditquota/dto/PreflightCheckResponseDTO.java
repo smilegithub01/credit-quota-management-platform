@@ -151,6 +151,7 @@ public class PreflightCheckResponseDTO {
         private String allocationMode;
         private BigDecimal totalQuota;
         private BigDecimal usedQuota;
+        private BigDecimal mitigantDeducted;
         private BigDecimal frozenQuota;
         private String revolvingType;
         /** 仅记录本层实际参与校验的新增占用敞口。 */

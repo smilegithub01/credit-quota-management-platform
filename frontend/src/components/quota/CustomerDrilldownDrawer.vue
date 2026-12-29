@@ -1,5 +1,5 @@
 <template>
-  <el-drawer v-model="visible" title="客户授信全景下钻" size="720px">
+  <el-drawer v-model="visible" title="客户授信全景下钻" size="min(94vw, 1000px)">
     <div v-loading="loading" style="min-height: 160px">
       <el-alert
         v-if="error"
@@ -57,7 +57,7 @@
         <el-table :data="data.approvals || []" size="small" border empty-text="该客户暂无批复记录" style="margin-bottom: 16px">
           <el-table-column prop="applicationId" label="批复/申请编号" min-width="140" show-overflow-tooltip />
           <el-table-column prop="applicationType" label="类型" width="105" />
-          <el-table-column label="批复金额" width="120" align="right">
+          <el-table-column label="批复金额" width="156" align="right">
             <template #default="{ row }"><span class="num">¥{{ fmt(row.applicationAmount) }}</span></template>
           </el-table-column>
           <el-table-column prop="approveResult" label="审批结论" width="90" />
@@ -65,6 +65,7 @@
         </el-table>
 
         <h4 class="section-title">名下额度层级树 ({{ quotaCount }})</h4>
+        <QuotaSubtotals label="客户对账" :rows="[{ label: '客户贡献', summary: data.quotaSummary }]" />
         <el-table
           :data="quotaTree"
           row-key="quotaId"
@@ -80,19 +81,19 @@
             <template #default="{ row }"><QuotaTreeBadge kind="level" :label="row.quotaLevel" /></template>
           </el-table-column>
           <el-table-column prop="quotaType" label="产品/类型" min-width="125" show-overflow-tooltip />
-          <el-table-column label="总额度" width="110" align="right">
+          <el-table-column label="总额度" width="156" align="right">
             <template #default="{ row }"><span class="num">¥{{ fmt(row.totalQuota) }}</span></template>
           </el-table-column>
-          <el-table-column label="已用" width="105" align="right">
+          <el-table-column label="已用" width="156" align="right">
             <template #default="{ row }"><span class="num">¥{{ fmt(row.usedQuota) }}</span></template>
           </el-table-column>
           <el-table-column label="汇总口径" width="146">
             <template #default="{ row }">{{ contributionLabel(row) }}</template>
           </el-table-column>
-          <el-table-column label="冻结占用" width="105" align="right">
+          <el-table-column label="冻结占用" width="156" align="right">
             <template #default="{ row }"><span class="num">¥{{ fmt(row.frozenQuota) }}</span></template>
           </el-table-column>
-          <el-table-column label="可用" width="105" align="right">
+          <el-table-column label="可用" width="156" align="right">
             <template #default="{ row }"><span class="num avail">¥{{ fmt(row.availableQuota) }}</span></template>
           </el-table-column>
           <el-table-column label="占用率" width="75" align="right">
@@ -113,7 +114,7 @@
         </div>
         <el-table :data="usages" size="small" border empty-text="该客户暂无近期用信流水">
           <el-table-column prop="transactionType" label="类型" width="115" />
-          <el-table-column label="金额" width="110" align="right">
+          <el-table-column label="金额" width="156" align="right">
             <template #default="{ row }"><span class="num">¥{{ fmt(row.transactionAmount) }}</span></template>
           </el-table-column>
           <el-table-column prop="businessRefNo" label="业务参考号" min-width="140" show-overflow-tooltip />
@@ -128,7 +129,8 @@
 </template>
 
 <script setup>
-import { contributionLabel } from '@/utils/ledgerView'
+import QuotaSubtotals from '@/components/quota/QuotaSubtotals.vue'
+import { contributionLabel, amountText } from '@/utils/ledgerView'
 import { ref, computed, watch } from 'vue'
 import { getCustomerDrilldown } from '@/api/view'
 import { formatDateTime } from '@/utils/export'
@@ -153,7 +155,7 @@ const data = ref(null)
 const activeCustomerId = ref('')
 const activeFromGroup = ref(null)
 
-const fmt = (val) => Number(val || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmt = amountText
 const fmtRate = (val) => val == null ? '-' : `${Number(val).toFixed(2)}%`
 
 const profile = computed(() => {
@@ -212,6 +214,10 @@ watch(() => props.nonce, () => {
   align-items: center;
   gap: 6px;
   margin-bottom: 10px;
+  padding: 8px 12px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--ld-radius-sm);
 }
 .chain-label { font-size: 13px; color: var(--muted, #475569); }
 .crumb-sep { color: var(--muted, #64748b); }

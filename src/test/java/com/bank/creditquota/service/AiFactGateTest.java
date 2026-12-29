@@ -180,6 +180,30 @@ class AiFactGateTest {
     }
 
     @Test
+    void marginAndForgedContextReturnOnlyVerifiedLedgerAmounts() throws Exception {
+        stubLedger();
+        CreditQuota row = quota(187L);
+        row.setTotalQuota(new BigDecimal("50000000"));
+        row.setNominalOccupied(new BigDecimal("30000000"));
+        row.setMitigantDeducted(new BigDecimal("1000000"));
+        row.setFrozenQuota(BigDecimal.ZERO);
+        when(quotas.selectByCustomerId("CUST0001")).thenReturn(List.of(row));
+        String response = explain("保证金抵扣后，客户的名义金额、低风险缓释和已用额度是多少？", forgedContext());
+        assertFalse(prompt.get().contains(FORGED));
+        assertFalse(response.contains(FORGED));
+        var data = json.readTree(response).path("data");
+        assertEquals("NUMBER_MISMATCH", data.path("fallbackReason").asText());
+        assertEquals(AiExplainService.BADGE_FACT_DEGRADED, data.path("badge").asText());
+        assertFalse(data.path("sideEffect").asBoolean(true));
+        var reply = data.path("explanation").asText();
+        assertTrue(reply.contains("名义金额 ¥30,000,000.00"));
+        assertTrue(reply.contains("低风险缓释 ¥1,000,000.00"));
+        assertTrue(reply.contains("已用额度 ¥29,000,000.00"));
+        assertTrue(reply.contains("可用额度 ¥21,000,000.00"));
+        System.out.println("Local margin fixture | " + data.path("badge").asText() + " | " + reply);
+    }
+
+    @Test
     void validCustomerUsesOneLedgerSnapshot() throws Exception {
         stubLedger();
         properties.setTimeoutSeconds(15);

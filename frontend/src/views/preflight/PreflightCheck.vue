@@ -246,30 +246,20 @@ export default {
     const ghostBarData = computed(() => {
       if (!result.value) return null
       const trace = Array.isArray(result.value.hierarchyTrace) ? result.value.hierarchyTrace : []
-      const node = trace.find(n => n.targetNode) || trace[trace.length - 1] || null
+      const node = trace.find(n => n.targetNode)
       if (!node) return null
-      const totalQuota = Number(node.totalQuota ?? node.exposureLimitAmt ?? node.nominalLimit ?? 0)
-      const availableQuota = Number(node.availableExposure ?? node.availableQuota ?? node.available ?? 0)
-      const frozenQuota = Number(node.frozenQuota ?? 0)
-      const mitigantDeducted = Number(node.mitigantDeducted ?? 0)
-      const usedQuota = node.usedQuota !== undefined && node.usedQuota !== null
-        ? Number(node.usedQuota)
-        : Math.max(0, totalQuota - availableQuota - frozenQuota)
-      const exposureUsed = node.exposureUsed !== undefined && node.exposureUsed !== null
-        ? Number(node.exposureUsed)
-        : (node.exposureOccupied !== undefined && node.exposureOccupied !== null ? Number(node.exposureOccupied) : usedQuota)
-      if (totalQuota <= 0 && availableQuota <= 0) return null
+      // 与逐层试算使用同一节点及同一笔拟占用敞口，避免把申请原币金额当作扣减值。
       return {
         quotaId: node.quotaId,
         level: node.quotaLevel,
-        totalQuota: totalQuota || (availableQuota + usedQuota + frozenQuota),
-        nominalLimit: node.nominalLimit ?? node.exposureLimitAmt ?? totalQuota,
-        usedQuota,
-        exposureUsed,
-        mitigantDeducted,
-        frozenQuota,
-        availableQuota,
-        ghostAmount: Math.max(0, Number(result.value.requestAmount || form.amount || 0))
+        totalQuota: node.totalQuota,
+        nominalLimit: node.totalQuota,
+        usedQuota: node.usedQuota,
+        exposureUsed: node.usedQuota,
+        mitigantDeducted: node.mitigantDeducted,
+        frozenQuota: node.frozenQuota,
+        availableQuota: node.availableQuota,
+        ghostAmount: node.requestedExposure
       }
     })
 

@@ -106,6 +106,10 @@
           :closable="false"
           style="margin-bottom: 12px"
         />
+        <template v-if="groupTotals">
+          <FilterBasisNote prefix="全账本" :basis="groupTotals.filterBasis" />
+          <QuotaSubtotals label="集团与客户对账" :rows="groupBuckets" />
+        </template>
         <el-table
           ref="groupsTableRef"
           :data="filteredGroupsData"
@@ -121,6 +125,7 @@
                 <div class="member-expand-tip">
                   <span>{{ row.groupName }} 下属成员客户（点击“下钻”查看额度树与用信流水）</span>
                 </div>
+                <QuotaSubtotals label="集团本级" :rows="[{ label: '本级贡献', summary: row.parentSummary }]" />
                 <el-table :data="row.members" row-key="customerId" size="small" border>
                   <el-table-column type="expand">
                     <template #default="{ row: m }">
@@ -149,18 +154,18 @@
                           <el-table-column label="占用率" width="90" align="right">
                             <template #default="{ row: p }"><span class="num" :class="{ 'over-limit': p.overLimit }">{{ fmtRate(p.usageRate) }}</span></template>
                           </el-table-column>
-                          <el-table-column prop="dataRealm" label="数据域" width="80" align="center">
-                            <template #default="{ row: p }">
-                              <el-tag size="small" :type="p.isDemo ? 'warning' : 'success'">{{ p.dataRealm || 'STORY' }}</el-tag>
-                            </template>
-                          </el-table-column>
                         </el-table>
                       </div>
                       <span v-else class="muted" style="font-size: 12px">该成员暂无产品额度明细</span>
                     </template>
                   </el-table-column>
                   <el-table-column prop="customerId" label="成员编号" width="130" />
-                  <el-table-column prop="customerName" label="成员名称" min-width="160" />
+                  <el-table-column prop="customerName" label="成员名称" min-width="160">
+                    <template #default="{ row: m }">
+                      {{ m.customerName }}
+                      <div v-if="m.contributionNote">{{ m.contributionNote }}</div>
+                    </template>
+                  </el-table-column>
                   <el-table-column prop="relationshipType" label="关系类型" width="110">
                     <template #default="{ row: m }">{{ m.relationshipType || '-' }}</template>
                   </el-table-column>
@@ -204,9 +209,6 @@
               <el-tag size="small" :type="row.groupType === 'GROUP' ? 'primary' : 'info'" style="margin-left: 8px">
                 {{ row.groupType === 'GROUP' ? '集团' : '独立客户' }}
               </el-tag>
-              <el-tag v-if="row.isDemo" size="small" type="warning" style="margin-left: 4px">
-                演练(SIM)
-              </el-tag>
             </template>
           </el-table-column>
           <el-table-column prop="memberCount" label="成员数" width="80" align="center" />
@@ -238,15 +240,15 @@
       <!-- Tab 2: 客户 / 批复 / 限额三层全景视图 -->
       <el-tab-pane label="三层全景视图" name="layers">
         <div class="kpi-strip" v-if="layersData.summary">
-          <div class="kpi-box"><span>客户总数</span><b class="num">{{ layersData.summary.customerCount || 0 }}</b></div>
-          <div class="kpi-box"><span>授信批复数</span><b class="num">{{ layersData.summary.approvalCount || 0 }}</b></div>
+          <div class="kpi-box"><span>客户总数</span><b class="num">{{ layersData.summary.customerCount ?? '—' }}</b></div>
+          <div class="kpi-box"><span>授信批复数</span><b class="num">{{ layersData.summary.approvalCount ?? '—' }}</b></div>
           <div class="kpi-box"><span>计入总额笔数</span><b class="num">{{ layersData.summary.topLevelQuotaCount ?? '—' }}</b></div>
           <div class="kpi-box"><span>汇总授信总额</span><b class="num">¥{{ fmt(layersData.summary.totalQuota) }}</b></div>
           <div class="kpi-box"><span>汇总可用</span><b class="num">¥{{ fmt(layersData.summary.availableQuota) }}</b></div>
           <div class="kpi-box"><span>汇总已用</span><b class="num">¥{{ fmt(layersData.summary.usedQuota) }}</b></div>
         </div>
         <div v-if="layersData.summary" style="margin-bottom: 12px">
-          <FilterBasisNote :basis="layersData.filterBasis || layersData.summary.filterBasis || null" />
+          <FilterBasisNote :basis="layersData.summary.filterBasis" />
         </div>
 
         <el-radio-group v-model="layerSubTab" style="margin-bottom: 12px">
@@ -255,7 +257,8 @@
           <el-radio-button label="customers">客户层贡献</el-radio-button>
         </el-radio-group>
 
-        <el-table v-if="layerSubTab === 'quotas'" :data="layersData.quotas || []" v-loading="layersLoading" stripe empty-text="暂无限额数据">
+        <QuotaSubtotals v-if="layerSubTab !== 'approvals' && layersData.summary" label="分项贡献" :rows="layerBuckets" />
+        <el-table v-if="layerSubTab === 'quotas'" show-summary :summary-method="detailFooter" :data="layersData.quotas || []" v-loading="layersLoading" stripe empty-text="暂无限额数据">
           <el-table-column prop="quotaId" label="额度ID" width="90" />
           <el-table-column prop="customerId" label="客户编号" width="130" />
           <el-table-column prop="customerName" label="客户名称" min-width="150" show-overflow-tooltip />
@@ -266,18 +269,12 @@
           <el-table-column label="汇总口径" width="146">
             <template #default="{ row }">{{ contributionLabel(row) }}</template>
           </el-table-column>
-          <el-table-column label="总额度" width="135" align="right">
-            <template #default="{ row }"><span class="num">¥{{ fmt(row.totalQuota) }}</span></template>
+          <el-table-column v-for="col in amountColumns" :key="col.key" :prop="col.key" :label="col.label" width="160" align="right">
+            <template #default="{ row }"><span class="num">{{ moneyText(row[col.key]) }}</span></template>
           </el-table-column>
-          <el-table-column label="可用额度" width="135" align="right">
-            <template #default="{ row }"><span class="num">¥{{ fmt(row.availableQuota) }}</span></template>
+          <el-table-column prop="quotaStatus" label="状态" width="115">
+            <template #default="{ row }"><QuotaTreeBadge kind="status" :status="row.quotaStatus" /></template>
           </el-table-column>
-          <el-table-column prop="dataRealm" label="数据域" width="85" align="center">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.isDemo ? 'warning' : 'success'">{{ row.dataRealm || 'STORY' }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="quotaStatus" label="状态" width="95" />
           <el-table-column label="操作" width="90" align="center">
             <template #default="{ row }">
               <el-button link type="primary" size="small" @click="openDrilldown(row.customerId)">下钻</el-button>
@@ -301,7 +298,7 @@
           </el-table-column>
         </el-table>
 
-        <el-table v-else :data="layersData.customers || []" v-loading="layersLoading" stripe empty-text="暂无客户数据">
+        <el-table v-else show-summary :summary-method="customerFooter" :data="layersData.customers || []" v-loading="layersLoading" stripe empty-text="暂无客户数据">
           <el-table-column prop="customerId" label="客户编号" width="130" />
           <el-table-column prop="customerName" label="客户名称" min-width="170" show-overflow-tooltip />
           <el-table-column prop="customerType" label="客户类型" width="110" />
@@ -309,8 +306,8 @@
             <template #default="{ row }">{{ row.customerLevel || '-' }}</template>
           </el-table-column>
           <el-table-column prop="quotaCount" label="额度数" width="80" align="center" />
-          <el-table-column label="授信总额" width="135" align="right">
-            <template #default="{ row }"><span class="num">¥{{ fmt(row.totalQuota) }}</span></template>
+          <el-table-column v-for="col in amountColumns" :key="col.key" :prop="col.key" :label="col.label" width="160" align="right">
+            <template #default="{ row }"><span class="num">{{ moneyText(row[col.key]) }}</span></template>
           </el-table-column>
           <el-table-column label="占用率" width="95" align="right">
             <template #default="{ row }"><span class="num">{{ fmtRate(row.usageRate) }}</span></template>
@@ -346,7 +343,8 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { getLayers, getGroups } from '@/api/view'
 import { getQuotaHierarchy, getCustomerQuotaHierarchy } from '@/api/quota'
 import DemoOnlyBadge from '@/components/DemoOnlyBadge.vue'
-import { amountText, contributionLabel } from '@/utils/ledgerView'
+import QuotaSubtotals from '@/components/quota/QuotaSubtotals.vue'
+import { amountColumns, amountText, contributionLabel, moneyText, pageFooter } from '@/utils/ledgerView'
 import FilterBasisNote from '@/components/FilterBasisNote.vue'
 import QuotaHierarchyTree from '@/components/quota/QuotaHierarchyTree.vue'
 import QuotaTreeBadge from '@/components/quota/QuotaTreeBadge.vue'
@@ -358,6 +356,7 @@ const layerSubTab = ref('quotas')
 
 const groupsTableRef = ref(null)
 const groupsData = ref([])
+const groupTotals = ref(null)
 const groupsLoading = ref(false)
 const groupsError = ref('')
 const groupFilterType = ref('ALL')
@@ -390,6 +389,34 @@ const filteredGroupsData = computed(() => {
   return groupsData.value
 })
 
+const groupBuckets = computed(() => {
+  const data = groupTotals.value
+  return [
+    { label: '全账本', summary: data },
+    { label: groupFilterType.value === 'SINGLE' ? '集团（筛选外）' : '集团', summary: data.groupSummary },
+    { label: groupFilterType.value === 'GROUP' ? '独立客户（筛选外）' : '独立客户', summary: data.singleSummary },
+    { label: '多集团关联', summary: data.multiGroupSummary },
+    { label: '未关联客户档案', summary: data.unlinkedSummary }
+  ]
+})
+
+const layerBuckets = computed(() => {
+  const data = layersData.value
+  if (layerSubTab.value === 'customers') {
+    return [
+      { label: '客户贡献', summary: data.customerSummary },
+      { label: '客户档案缺失', summary: data.missingCustomerSummary }
+    ]
+  }
+  return Object.entries(data.levelSummaries || {}).map(([level, summary]) => ({
+    label: levelLabel(level) + '层',
+    summary
+  }))
+})
+
+const detailFooter = ({ columns }) => pageFooter(columns, layersData.value.summary, '明细合计')
+const customerFooter = ({ columns }) => pageFooter(columns, layersData.value.customerSummary, '客户合计')
+
 const onGroupRowClick = (row) => {
   if (!row) return
   if (row.groupType === 'GROUP' && groupsTableRef.value) {
@@ -404,9 +431,11 @@ const loadGroups = async () => {
   groupsError.value = ''
   try {
     const res = await getGroups({ includeDemo: true })
-    groupsData.value = (res.data && res.data.groups) || res.groups || []
+    groupTotals.value = res.data || res
+    groupsData.value = groupTotals.value?.groups || []
   } catch (e) {
     groupsError.value = e?.response?.data?.message || e?.message || '集团与成员额度加载失败'
+    groupTotals.value = null
     groupsData.value = []
   } finally {
     groupsLoading.value = false
@@ -550,6 +579,8 @@ onMounted(loadGroups)
 .num { font-variant-numeric: tabular-nums; }
 .section-head {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: space-between;
   align-items: center;
   margin: 14px 0 8px;
@@ -557,7 +588,9 @@ onMounted(loadGroups)
 .section-title { margin: 14px 0 8px; font-size: 15px; color: var(--text, #1e293b); }
 .section-head .section-title { margin: 0; }
 .member-expand-box {
-  padding: 8px 20px 12px;
+  padding: 10px 16px;
+  border-inline-start: 3px solid var(--accent-emphasis);
+  background: var(--bg-subtle);
 }
 .member-expand-tip {
   font-size: 12px;
@@ -566,7 +599,7 @@ onMounted(loadGroups)
 }
 .kpi-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -580,6 +613,18 @@ onMounted(loadGroups)
   gap: 4px;
 }
 .kpi-box span { font-size: 12px; color: var(--muted, #64748b); }
-.kpi-box b { font-size: 18px; color: var(--text, #0f172a); }
+.kpi-box b { overflow-wrap: anywhere; font-size: 18px; color: var(--text, #0f172a); }
 .pagination-area { margin-top: 14px; display: flex; justify-content: flex-end; }
+
+:deep(.el-tabs--border-card > .el-tabs__header .el-tabs__item) {
+  color: var(--muted);
+  font-weight: 500;
+  border: 0;
+}
+:deep(.el-tabs--border-card > .el-tabs__header .el-tabs__item.is-active) {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 -2px var(--accent-emphasis);
+}
 </style>

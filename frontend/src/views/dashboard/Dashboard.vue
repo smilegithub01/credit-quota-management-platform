@@ -75,7 +75,7 @@
 
     <!-- KPI -->
     <el-row :gutter="16" class="kpi-row">
-      <el-col :xs="12" :sm="12" :md="6" v-for="stat in stats" :key="stat.label">
+      <el-col :xs="24" :sm="12" :lg="6" v-for="stat in stats" :key="stat.label">
         <div class="kpi">
           <div class="kpi__top">
             <span class="kpi__label">{{ stat.label }}</span>
@@ -97,7 +97,7 @@
     </el-row>
 
     <div class="dashboard-filter-basis">
-      <FilterBasisNote :basis="summary.filterBasis || null" />
+      <FilterBasisNote prefix="全账本" :basis="summary.filterBasis" />
     </div>
 
     <!-- 主动风险洞察条（异步只读，不阻塞看板渲染） -->
@@ -264,7 +264,7 @@ import { getOperationLogList } from '@/api/system'
 import { formatDateTime } from '@/utils/export'
 import InsightBar from '@/components/ai/InsightBar.vue'
 import QuotaCompositeBar from '@/components/QuotaCompositeBar.vue'
-import { contributionLabel } from '@/utils/ledgerView'
+import { contributionLabel, filterBasisText, moneyText } from '@/utils/ledgerView'
 import FilterBasisNote from '@/components/FilterBasisNote.vue'
 import { isLedgerScope } from '@/utils/navScope'
 
@@ -376,7 +376,7 @@ export default {
     const monitoringIndexCount = ref(0)
     const stats = ref([
       { value: '-', label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
-      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '有效顶层额度合计', caliberDetail: '口径：限额 = 名义授信总额', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
+      { value: '-', label: '授信总额', icon: 'Coin', cls: 'green', hint: '有效顶层额度合计', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
       { value: '-', label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '占用 = 名义 − 低风险缓释', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false },
       { value: '-', label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: '可用 = max(0, 限额 − 占用 − 冻结占用)', delta: '较昨日 —', deltaCls: 'kpi__delta--empty', deltaTitle: '后端暂未返回昨日基准快照增量', snapshotLabel: '实时快照', verified: false }
     ])
@@ -504,13 +504,12 @@ export default {
       warningSummary.value = (warnRes.status === 'fulfilled' && warnRes.value && warnRes.value.data) ? warnRes.value.data : null
       const totalQ = data.totalQuota ?? null
       const usedQ = data.usedQuota ?? null
-      const hasAvailQ = data.availableQuota !== undefined && data.availableQuota !== null && data.availableQuota !== ''
-      const availQ = hasAvailQ ? Number(data.availableQuota) : null
+      const availQ = data.availableQuota ?? null
       const ratioPct = data.usageRate == null ? '—' : Number(data.usageRate).toFixed(1) + '%'
       const verified = data.snapshotVerified === true
       const snapLabel = verified ? '快照已核验' : '实时快照'
 
-      const totalCaliberDetail = data.filterBasis ? `纳入 ${data.filterBasis.includedRowCount} / ${data.filterBasis.totalRowCount} 行` : '数据缺失'
+      const totalCaliberDetail = filterBasisText(data.filterBasis) ? `纳入 ${data.filterBasis.includedRowCount} / ${data.filterBasis.totalRowCount} 行` : '数据缺失'
       const totalHintTitle = '来源：GET /api/v1/dashboard/summary（严格以服务端返回总额为准，前端不二次加总）'
       if (quotaListRes.status === 'fulfilled') {
         const rows = (quotaListRes.value && quotaListRes.value.data && quotaListRes.value.data.list) || []
@@ -525,10 +524,10 @@ export default {
       const dAvail = formatDelta(data.availableQuotaDelta, true)
 
       stats.value = [
-        { value: String(data.customerCount ?? 0), label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', hintTitle: '来源：GET /api/v1/dashboard/summary', delta: dCust.text, deltaCls: dCust.cls, deltaTitle: dCust.title, snapshotLabel: snapLabel, verified },
-        { value: totalQ == null ? '—' : formatMoney(totalQ), label: '授信总额', icon: 'Coin', cls: 'green', hint: '有效顶层额度合计', hintTitle: totalHintTitle, caliberDetail: totalCaliberDetail, delta: dTotal.text, deltaCls: dTotal.cls, deltaTitle: dTotal.title, snapshotLabel: snapLabel, verified },
-        { value: usedQ == null ? '—' : formatMoney(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '使用率 ' + ratioPct + '（占用 = 名义 − 低风险缓释）', hintTitle: '来源：GET /api/v1/dashboard/summary；五词口径：占用 = 名义 − 低风险缓释', delta: dUsed.text, deltaCls: dUsed.cls, deltaTitle: dUsed.title, snapshotLabel: snapLabel, verified },
-        { value: availQ === null ? '—' : formatMoney(availQ), label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: availQ === null ? '后端暂未返回可用总额' : 'max(0, 限额 − 占用 − 冻结占用)', hintTitle: '来源：GET /api/v1/dashboard/summary availableQuota（缺失时诚实显示 —）；五词口径：可用 = max(0, 限额 − 占用 − 冻结占用)', delta: dAvail.text, deltaCls: dAvail.cls, deltaTitle: dAvail.title, snapshotLabel: snapLabel, verified }
+        { value: String(data.customerCount ?? '—'), label: '客户总数', icon: 'User', cls: 'blue', hint: '统一账本客户总数', hintTitle: '来源：GET /api/v1/dashboard/summary', delta: dCust.text, deltaCls: dCust.cls, deltaTitle: dCust.title, snapshotLabel: snapLabel, verified },
+        { value: moneyText(totalQ), label: '授信总额', icon: 'Coin', cls: 'green', hint: '有效顶层额度合计', hintTitle: totalHintTitle, caliberDetail: totalCaliberDetail, delta: dTotal.text, deltaCls: dTotal.cls, deltaTitle: dTotal.title, snapshotLabel: snapLabel, verified },
+        { value: moneyText(usedQ), label: '已用额度', icon: 'Histogram', cls: 'amber', hint: '使用率 ' + ratioPct + '（占用 = 名义 − 低风险缓释）', hintTitle: '来源：GET /api/v1/dashboard/summary；五词口径：占用 = 名义 − 低风险缓释', delta: dUsed.text, deltaCls: dUsed.cls, deltaTitle: dUsed.title, snapshotLabel: snapLabel, verified },
+        { value: moneyText(availQ), label: '可用额度', icon: 'CircleCheck', cls: 'blue', hint: 'max(0, 限额 − 占用 − 冻结占用)', hintTitle: '来源：GET /api/v1/dashboard/summary availableQuota（缺失时诚实显示 —）；五词口径：可用 = max(0, 限额 − 占用 − 冻结占用)', delta: dAvail.text, deltaCls: dAvail.cls, deltaTitle: dAvail.title, snapshotLabel: snapLabel, verified }
       ]
     }
     const loadQuotaTrend = async () => {

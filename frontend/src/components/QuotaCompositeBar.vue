@@ -1,5 +1,7 @@
 <template>
+  <span v-if="!hasBalances" class="qcb-missing">数据缺失</span>
   <div
+    v-else
     class="quota-composite-bar"
     :class="{
       'is-compact': compact,
@@ -97,13 +99,13 @@ export default {
   name: 'QuotaCompositeBar',
   props: {
     // 向后兼容现有字段：totalQuota / usedQuota / availableQuota / frozenQuota
-    totalQuota: { type: [Number, String], default: 0 },
-    usedQuota: { type: [Number, String], default: 0 },
+    totalQuota: { type: [Number, String], default: null },
+    usedQuota: { type: [Number, String], default: null },
     availableQuota: { type: [Number, String], default: null },
-    frozenQuota: { type: [Number, String], default: 0 },
-    // 新四元列扩展字段（缺失时平滑按 mitigantDeducted = 0 渲染）
+    frozenQuota: { type: [Number, String], default: null },
+    // 账本字段缺失时不绘制推算余额。
     nominalLimit: { type: [Number, String], default: null },
-    mitigantDeducted: { type: [Number, String], default: 0 },
+    mitigantDeducted: { type: [Number, String], default: null },
     exposureUsed: { type: [Number, String], default: null },
     // 拟投放金额：渲染幽灵增量预演段（斜纹半透明，触红线/超限时转 danger 红）
     ghostAmount: { type: [Number, String], default: 0 },
@@ -112,32 +114,19 @@ export default {
     showLegend: { type: Boolean, default: false }
   },
   setup(props) {
-    const nominalAmount = computed(() => {
-      const raw = props.nominalLimit !== null && props.nominalLimit !== undefined && props.nominalLimit !== ''
-        ? props.nominalLimit
-        : props.totalQuota
-      return Math.max(0, toSafeNumber(raw, 0))
-    })
-
-    const mitigantAmount = computed(() => Math.max(0, toSafeNumber(props.mitigantDeducted, 0)))
-
-    const exposureAmount = computed(() => {
-      const raw = props.exposureUsed !== null && props.exposureUsed !== undefined && props.exposureUsed !== ''
-        ? props.exposureUsed
-        : props.usedQuota
-      return Math.max(0, toSafeNumber(raw, 0))
-    })
-
+    const hasBalances = computed(() => [
+      props.totalQuota ?? props.nominalLimit,
+      props.exposureUsed ?? props.usedQuota,
+      props.mitigantDeducted,
+      props.frozenQuota,
+      props.availableQuota
+    ].every(value => value != null && String(value).trim() !== '' && Number.isFinite(Number(value))))
+    const nominalAmount = computed(() => Number(props.totalQuota ?? props.nominalLimit))
+    const mitigantAmount = computed(() => Number(props.mitigantDeducted))
+    const exposureAmount = computed(() => Number(props.exposureUsed ?? props.usedQuota))
     const ghostVal = computed(() => Math.max(0, toSafeNumber(props.ghostAmount, 0)))
-
-    const frozenAmount = computed(() => Math.max(0, toSafeNumber(props.frozenQuota, 0)))
-
-    const effectiveAvailable = computed(() => {
-      if (props.availableQuota !== null && props.availableQuota !== undefined && props.availableQuota !== '') {
-        return Math.max(0, toSafeNumber(props.availableQuota, 0))
-      }
-      return Math.max(0, nominalAmount.value - exposureAmount.value - frozenAmount.value)
-    })
+    const frozenAmount = computed(() => Number(props.frozenQuota))
+    const effectiveAvailable = computed(() => Number(props.availableQuota))
 
     const isOverLimit = computed(() => {
       if (nominalAmount.value <= 0) {
@@ -263,6 +252,7 @@ export default {
     })
 
     return {
+      hasBalances,
       nominalAmount,
       mitigantAmount,
       exposureAmount,
@@ -302,7 +292,13 @@ export default {
   gap: 4px;
 }
 
+.qcb-missing {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .qcb-header {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -342,16 +338,16 @@ export default {
   align-items: center;
   padding: 1px 6px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   border: 1px solid transparent;
   white-space: nowrap;
 }
 
 .qcb-badge--normal {
-  background: var(--mitigation-bg);
-  color: var(--mitigation-solid);
-  border-color: var(--mitigation-border);
+  background: var(--success-subtle);
+  color: var(--success-fg);
+  border-color: var(--status-ok-ring);
 }
 
 .qcb-badge--watch {
@@ -369,7 +365,7 @@ export default {
 
 .qcb-summary,
 .qcb-mini-mitigant {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -384,7 +380,7 @@ export default {
   align-items: stretch;
   width: 100%;
   height: 10px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--track);
   border: 1px solid var(--border);
   overflow: hidden;
@@ -546,10 +542,15 @@ export default {
 
 .qcb-dot--mitigant {
   background: var(--mitigation);
+  box-shadow: inset 1px 0 var(--surface);
 }
 
 .qcb-dot--track {
   background: var(--track);
   border: 1px solid var(--border-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qcb-seg { transition: none; }
 }
 </style>

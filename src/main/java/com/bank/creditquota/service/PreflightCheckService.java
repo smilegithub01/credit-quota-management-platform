@@ -3,6 +3,7 @@ package com.bank.creditquota.service;
 import com.bank.creditquota.common.BusinessException;
 import com.bank.creditquota.common.UqmsErrorCode;
 import com.bank.creditquota.dto.PreflightCandidateDTO;
+import com.bank.creditquota.dto.PreflightLayerResultDTO;
 import com.bank.creditquota.dto.PreflightCheckRequestDTO;
 import com.bank.creditquota.dto.PreflightCheckResponseDTO;
 import com.bank.creditquota.dto.PreflightCheckResponseDTO.ActionSuggestion;
@@ -161,6 +162,24 @@ public class PreflightCheckService {
                     resp.setSummary("尚未校验额度，请从 " + candidates.size() + " 条匹配的候选中选择并重检。");
                     return resp;
                 }
+            }
+            if (be instanceof QuotaResolver.ProductUnavailable unavailable) {
+                String name = "WORKING_CAPITAL".equals(normalizedProduct) ? "流动资金贷款" : normalizedProduct;
+                String message = "品种分项层（" + name + "）：" + unavailable.reason + "。";
+                addRule(resp, "QUOTA_EXIST", "品种分项定位", name, "客户、产品、币种及额度状态",
+                        "阻断", STATUS_BLOCK, errCode, message);
+                addSuggestion(resp, "STATUS", "核对品种分项", "请核对该产品的授信记录、币种及有效期。", null, null, null, null);
+                PreflightLayerResultDTO layer = new PreflightLayerResultDTO();
+                layer.setLayerCode(PreflightLayerEvaluator.LAYER_PRODUCT);
+                layer.setLayerName("品种分项");
+                layer.setStatus(STATUS_BLOCK);
+                layer.setNote(unavailable.reason);
+                resp.setLayerResults(List.of(layer));
+                resp.setBlockedLayer(layer.getLayerCode());
+                finalizeVerdict(resp);
+                resp.setSummary(message);
+                persistSnapshotSafely(request, resp);
+                return resp;
             }
             addRule(resp, "QUOTA_EXIST", "目标额度定位", "未命中或数据校验失败", "额度台账 (t_credit_quota)",
                     "阻断", STATUS_BLOCK, errCode, be.getMessage());
@@ -511,6 +530,7 @@ public class PreflightCheckService {
             node.setAllocationMode(isPreAllocatedQuota(anc) ? "PRE_ALLOCATED" : "SHARED");
             node.setTotalQuota(ancBal.limit());
             node.setUsedQuota(ancBal.exposureOccupied());
+            node.setMitigantDeducted(ancBal.mitigantDeducted());
             node.setFrozenQuota(ancBal.frozenOccupied());
             node.setRevolvingType(anc.getRevolvingType());
             node.setRequestedExposure(checkAncCap ? cnyExposure : null);
@@ -533,6 +553,7 @@ public class PreflightCheckService {
         targetNode.setAllocationMode(resp.getAllocationMode());
         targetNode.setTotalQuota(total);
         targetNode.setUsedQuota(used);
+        targetNode.setMitigantDeducted(targetBalance.mitigantDeducted());
         targetNode.setFrozenQuota(frozen);
         targetNode.setRevolvingType(resp.getRevolvingType());
         targetNode.setRequestedExposure(isOccupyLike(action) ? cnyExposure : null);

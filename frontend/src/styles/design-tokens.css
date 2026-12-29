@@ -1,148 +1,118 @@
-/* ═══════════════════════════════════════════════════════════
- *  Modern Fintech Design System (Cobalt / Slate + Dual Theme)
- *  - Default (light): clean Stripe / Linear Light enterprise aesthetics
- *  - Dark (html[data-theme="dark"]): remapped to dark AI cockpit tokens
- * ═══════════════════════════════════════════════════════════ */
-
-:root {
-  /* Override legacy Ledger tokens so every existing view inherits seamlessly */
-  --ld-brand-900: #1e3a8a;
-  --ld-brand-800: #1e40af;
-  --ld-brand-700: #2563eb;
-  --ld-brand-600: #2563eb;
-  --ld-brand-500: #3b82f6;
-  --ld-brand-100: #dbeafe;
-  --ld-brand-50: #eff6ff;
-
-  --ld-ink-900: #0f172a;
-  --ld-ink-700: #334155;
-  --ld-ink-500: #64748b;
-  --ld-ink-400: #94a3b8;
-
-  --ld-paper-0: #ffffff;
-  --ld-paper-50: #f5f7fa;
-  --ld-paper-100: #f8fafc;
-  --ld-paper-200: #e2e8f0;
-  --ld-paper-300: #cbd5e1;
-
-  --ld-success: #059669;
-  --ld-warning: #d97706;
-  --ld-danger: #dc2626;
-
-  --ld-radius-sm: 8px;
-  --ld-radius-md: 12px;
-  --ld-shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --ld-shadow-2: 0 4px 12px rgba(15, 23, 42, 0.06);
-  --ld-shadow-3: 0 12px 32px rgba(15, 23, 42, 0.1);
-
-  --ld-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI',
-    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
-
-  /* Fintech semantic tokens */
-  --ft-canvas: #f5f7fa;
-  --ft-surface: #ffffff;
-  --ft-surface-subtle: #f8fafc;
-  --ft-border: #e2e8f0;
-  --ft-border-strong: #cbd5e1;
-  --ft-primary: #2563eb;
-  --ft-primary-hover: #1d4ed8;
-  --ft-primary-soft: #eff6ff;
-  --ft-primary-border: #bfdbfe;
-
-  --ft-emerald: #059669;
-  --ft-emerald-bg: #ecfdf5;
-  --ft-emerald-border: #a7f3d0;
-  --ft-amber: #d97706;
-  --ft-amber-bg: #fffbeb;
-  --ft-amber-border: #fde68a;
-  --ft-coral: #dc2626;
-  --ft-coral-bg: #fef2f2;
-  --ft-coral-border: #fecaca;
-  --ft-info-bg: #f1f5f9;
-  --ft-info-text: #475569;
-  --ft-info-border: #e2e8f0;
-
-  /* Element Plus 2.x CSS variable overrides */
-  --el-color-primary: #2563eb;
-  --el-color-primary-light-3: #60a5fa;
-  --el-color-primary-light-5: #93c5fd;
-  --el-color-primary-light-7: #bfdbfe;
-  --el-color-primary-light-8: #dbeafe;
-  --el-color-primary-light-9: #eff6ff;
-  --el-color-primary-dark-2: #1d4ed8;
-
-  --el-color-success: #059669;
-  --el-color-success-light-9: #ecfdf5;
-  --el-color-warning: #d97706;
-  --el-color-warning-light-9: #fffbeb;
-  --el-color-danger: #dc2626;
-  --el-color-danger-light-9: #fef2f2;
-  --el-color-info: #64748b;
-
-  --el-bg-color-page: #f5f7fa;
-  --el-text-color-primary: #0f172a;
-  --el-text-color-regular: #334155;
-  --el-text-color-secondary: #64748b;
-  --el-text-color-placeholder: #94a3b8;
-  --el-border-color: #e2e8f0;
-  --el-border-color-light: #e2e8f0;
-  --el-border-color-lighter: #f1f5f9;
-  --el-border-radius-base: 8px;
-  --el-border-radius-small: 6px;
-  --el-font-family: var(--ld-font-sans);
+/* Primer 语义色。正文与浅底徽章共用可读前景，实心控件单独指定文字颜色。 */
+:root,
+[data-theme="light"] {
+  --bg-canvas: #f6f8fa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f6f8fa;
+  --bg-hover: #eff2f5;
+  --border-default: #d0d7de;
+  --border-muted: #d8dee4;
+  --fg-default: #1f2328;
+  --fg-muted: #525c67;
+  --accent-fg: #055db7;
+  --accent-emphasis: #0969da;
+  --accent-hover: #0550ae;
+  --accent-subtle: #ddf4ff;
+  --success-fg: #136b2c;
+  --success-subtle: #dafbe1;
+  --attention-fg: #805500;
+  --attention-subtle: #fff8c5;
+  --danger-fg: #b41e2c;
+  --danger-subtle: #ffebe9;
+  --done-fg: #7041c2;
+  --done-subtle: #fbefff;
+  --mitigation-fg: #09675f;
+  --mitigation-subtle: #ccfbf1;
 }
 
-/* Dark theme remapping for all legacy Ledger (--ld-*) & Fintech (--ft-*) tokens */
-html[data-theme="dark"] {
-  --ld-brand-900: #7dd3fc;
-  --ld-brand-800: #38bdf8;
-  --ld-brand-700: #38bdf8;
-  --ld-brand-600: #38bdf8;
-  --ld-brand-500: #60a5fa;
-  --ld-brand-100: rgba(56, 189, 248, 0.24);
-  --ld-brand-50: rgba(56, 189, 248, 0.14);
+[data-theme="dark"] {
+  --bg-canvas: #0d1117;
+  --bg-surface: #161b22;
+  --bg-subtle: #1c222b;
+  --bg-hover: #21262d;
+  --border-default: #30363d;
+  --border-muted: #2a3038;
+  --fg-default: #e6edf3;
+  --fg-muted: #a5b2c0;
+  --accent-fg: #79c0ff;
+  --accent-emphasis: #58a6ff;
+  --accent-hover: #a5d6ff;
+  --accent-subtle: #152d46;
+  --success-fg: #56d364;
+  --success-subtle: #173622;
+  --attention-fg: #e3b341;
+  --attention-subtle: #392e19;
+  --danger-fg: #ff8581;
+  --danger-subtle: #412127;
+  --done-fg: #cba6ff;
+  --done-subtle: #302344;
+  --mitigation-fg: #56dbc5;
+  --mitigation-subtle: #103531;
+}
 
-  --ld-ink-900: #e8edf7;
-  --ld-ink-700: #cbd5e8;
-  --ld-ink-500: #94a3bf;
-  --ld-ink-400: #7d8aa5;
+/* 既有 Ledger、Fintech 和 Element Plus 变量统一取主题值。 */
+:root,
+[data-theme] {
+  --ld-brand-900: var(--accent-hover);
+  --ld-brand-800: var(--accent-hover);
+  --ld-brand-700: var(--accent-fg);
+  --ld-brand-600: var(--accent-fg);
+  --ld-brand-500: var(--accent-emphasis);
+  --ld-brand-100: var(--active-border);
+  --ld-brand-50: var(--accent-subtle);
+  --ld-ink-900: var(--fg-default);
+  --ld-ink-700: var(--text-regular);
+  --ld-ink-500: var(--fg-muted);
+  --ld-ink-400: var(--fg-muted);
+  --ld-paper-0: var(--bg-surface);
+  --ld-paper-50: var(--bg-canvas);
+  --ld-paper-100: var(--bg-subtle);
+  --ld-paper-200: var(--border-default);
+  --ld-paper-300: var(--border-strong);
+  --ld-success: var(--success-fg);
+  --ld-warning: var(--attention-fg);
+  --ld-danger: var(--danger-fg);
+  --ld-radius-sm: 6px;
+  --ld-radius-md: 8px;
+  --ld-shadow-1: var(--shadow-sm);
+  --ld-shadow-2: 0 3px 6px rgb(27 31 36 / 12%);
+  --ld-shadow-3: 0 8px 24px rgb(27 31 36 / 20%);
+  --ld-font-sans: var(--font-sans);
 
-  --ld-paper-0: #0e1729;
-  --ld-paper-50: #070b14;
-  --ld-paper-100: #0a1120;
-  --ld-paper-200: #1e2c47;
-  --ld-paper-300: #2c3f63;
+  --ft-canvas: var(--bg-canvas);
+  --ft-surface: var(--bg-surface);
+  --ft-surface-subtle: var(--bg-subtle);
+  --ft-border: var(--border-default);
+  --ft-border-strong: var(--border-strong);
+  --ft-primary: var(--accent-fg);
+  --ft-primary-hover: var(--accent-hover);
+  --ft-primary-soft: var(--accent-subtle);
+  --ft-primary-border: var(--active-border);
+  --ft-emerald: var(--success-fg);
+  --ft-emerald-bg: var(--success-subtle);
+  --ft-emerald-border: var(--status-ok-ring);
+  --ft-amber: var(--attention-fg);
+  --ft-amber-bg: var(--attention-subtle);
+  --ft-amber-border: var(--warn-border);
+  --ft-coral: var(--danger-fg);
+  --ft-coral-bg: var(--danger-subtle);
+  --ft-coral-border: var(--danger-border);
+  --ft-info-bg: var(--bg-subtle);
+  --ft-info-text: var(--fg-muted);
+  --ft-info-border: var(--border-default);
 
-  --ld-success: #2dd4bf;
-  --ld-warning: #fbbf24;
-  --ld-danger: #f87171;
-
-  --ld-shadow-1: 0 2px 8px rgba(0, 0, 0, 0.36);
-  --ld-shadow-2: 0 6px 18px rgba(0, 0, 0, 0.44);
-  --ld-shadow-3: 0 16px 40px rgba(0, 0, 0, 0.56);
-
-  --ft-canvas: #070b14;
-  --ft-surface: #0e1729;
-  --ft-surface-subtle: #0a1120;
-  --ft-border: #1e2c47;
-  --ft-border-strong: #2c3f63;
-  --ft-primary: #38bdf8;
-  --ft-primary-hover: #7dd3fc;
-  --ft-primary-soft: rgba(56, 189, 248, 0.14);
-  --ft-primary-border: rgba(56, 189, 248, 0.36);
-
-  --ft-emerald: #2dd4bf;
-  --ft-emerald-bg: rgba(45, 212, 191, 0.14);
-  --ft-emerald-border: rgba(45, 212, 191, 0.36);
-  --ft-amber: #fbbf24;
-  --ft-amber-bg: rgba(251, 191, 36, 0.14);
-  --ft-amber-border: rgba(251, 191, 36, 0.36);
-  --ft-coral: #f87171;
-  --ft-coral-bg: rgba(248, 113, 113, 0.15);
-  --ft-coral-border: rgba(248, 113, 113, 0.38);
-  --ft-info-bg: rgba(148, 163, 191, 0.14);
-  --ft-info-text: #cbd5e8;
-  --ft-info-border: #2c3f63;
+  --el-color-primary-light-3: var(--accent-hover);
+  --el-color-primary-light-5: var(--active-border);
+  --el-color-primary-light-7: var(--active-border);
+  --el-color-primary-light-8: var(--accent-subtle);
+  --el-color-primary-dark-2: var(--accent-hover);
+  --el-color-success-light-9: var(--success-subtle);
+  --el-color-warning-light-9: var(--attention-subtle);
+  --el-color-danger-light-9: var(--danger-subtle);
+  --el-color-info: var(--fg-muted);
+  --el-border-radius-base: var(--ld-radius-sm);
+  --el-border-radius-small: 4px;
+  --el-font-family: var(--font-sans);
 }
 
 html,
@@ -173,14 +143,14 @@ body {
 .detail-container {
   background: var(--ft-surface);
   border: 1px solid var(--ft-border) !important;
-  border-radius: 12px !important;
+  border-radius: var(--ld-radius-md) !important;
   box-shadow: var(--ld-shadow-1) !important;
 }
 
 .el-card {
   --el-card-bg-color: var(--ft-surface);
   --el-card-border-color: var(--ft-border);
-  --el-card-border-radius: 12px;
+  --el-card-border-radius: var(--ld-radius-md);
 }
 
 /* Clean airy page headers */
@@ -213,13 +183,14 @@ body {
 
 /* Buttons */
 .el-button {
-  border-radius: 8px;
+  border-radius: var(--ld-radius-sm);
   font-weight: 500;
 }
 
 .el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
-  background-color: var(--ft-primary);
-  border-color: var(--ft-primary);
+  background-color: var(--accent-emphasis);
+  color: var(--on-solid);
+  border-color: var(--accent-emphasis);
   box-shadow: 0 1px 2px rgba(37, 99, 235, 0.18);
 }
 
@@ -234,7 +205,7 @@ body {
 .el-input__wrapper,
 .el-select__wrapper,
 .el-textarea__inner {
-  border-radius: 8px;
+  border-radius: var(--ld-radius-sm);
   box-shadow: 0 0 0 1px var(--ft-border) inset;
 }
 
@@ -274,7 +245,7 @@ body {
   --el-table-row-hover-bg-color: var(--ft-surface-subtle);
   --el-table-text-color: var(--ld-ink-900);
   --el-table-header-text-color: var(--ld-ink-700);
-  border-radius: 0 0 12px 12px;
+  border-radius: 0 0 var(--ld-radius-md) var(--ld-radius-md);
 }
 
 .el-table th.el-table__cell {
@@ -282,13 +253,35 @@ body {
   color: var(--el-table-header-text-color) !important;
   font-size: 12.5px;
   font-weight: 600;
-  padding: 11px 0;
+  padding: 8px 0;
   border-bottom: 1px solid var(--ft-border) !important;
 }
 
 .el-table td.el-table__cell {
-  padding: 12px 0;
+  padding: 9px 0;
   border-bottom: 1px solid var(--el-border-color-lighter) !important;
+}
+
+.el-table .cell {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.el-table__footer-wrapper td.el-table__cell {
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-sunken);
+}
+
+.el-table__footer-wrapper .cell,
+.el-table .is-right .tabular,
+.el-table .is-right .num {
+  white-space: nowrap;
+}
+
+:where(button, a, [role="button"], [role="tab"]):focus-visible {
+  outline: 2px solid var(--accent-fg);
+  outline-offset: 2px;
 }
 
 /* Pill-styled tags */

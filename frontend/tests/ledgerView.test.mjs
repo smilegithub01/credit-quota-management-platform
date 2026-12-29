@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const code = await readFile(new URL('../src/utils/ledgerView.js', import.meta.url))
-const { filterBasisText, contributionLabel, pageFooter, hasCapital, lifecycleStats } =
+const { filterBasisText, contributionLabel, pageFooter, hasCapital, lifecycleStats, moneyText } =
   await import(`data:text/javascript;base64,${code.toString('base64')}`)
 
 const basis = {
@@ -25,6 +25,10 @@ assert.deepEqual(pageFooter(columns, {
 }), ['本页合计', '¥30,000,000.00', '¥8,000,000.00', '¥1,000,000.00', '¥21,000,000.00'])
 assert.deepEqual(pageFooter(columns, { totalQuota: 0 }), ['本页合计', '¥0.00', '—', '—', '—'])
 assert.deepEqual(pageFooter(columns, null), ['本页合计', '—', '—', '—', '—'])
+
+assert.equal(moneyText('10500.19'), '¥10,500.19')
+for (const value of [null, undefined, '', ' ', 'NaN']) assert.equal(moneyText(value), '—')
+assert.equal(pageFooter(columns, null, '客户合计')[0], '客户合计')
 
 const rows = Array.from({ length: 201 }, () => ({ includedInTotal: true, allocationMode: 'SHARED' }))
 rows.push({ includedInTotal: true, allocationMode: 'PRE_ALLOCATED', frozenQuota: 100 })

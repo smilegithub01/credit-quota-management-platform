@@ -239,4 +239,57 @@ class PreflightB002CandidatesTest {
         assertEquals("BLOCK", blocked.getDecision());
         assertTrue(blocked.getCandidates().isEmpty());
     }
+
+    @Test
+    void workingCapitalGapIsProductBlockAndSharedChildChecksBothBalances() {
+        var line = quota(1L, "CUST0001", "CUSTOMER", "CREDIT_LINE", "80000000", "46463246", "2000000", "ACTIVE", "REVOLVING");
+        var fixed = quota(7L, "CUST0001", "PRODUCT", "FIXED_ASSET_LOAN", "40000000", "40000000", "0", "FROZEN", "NON_REVOLVING");
+        when(creditQuotaMapper.selectById(1L)).thenReturn(line);
+        when(creditQuotaMapper.selectByCustomerId("CUST0001")).thenReturn(List.of(line, fixed));
+        var req = new PreflightCheckRequestDTO();
+        req.setCustomerId("CUST0001");
+        req.setActionType("OCCUPY");
+        req.setProductType("流贷");
+        req.setAmount(new BigDecimal("700000"));
+        req.setOrigCurrency("CNY");
+        var gap = preflightService.check(req);
+        assertEquals("BLOCK", gap.getDecision());
+        assertEquals("UQMS-B002", gap.getErrorCode());
+        assertEquals("PRODUCT", gap.getBlockedLayer());
+        assertEquals("BLOCK", gap.getLayerResults().get(0).getStatus());
+        assertNull(gap.getLayerResults().get(0).getAvailable());
+        assertEquals("品种分项层（流动资金贷款）：当前客户与币种下没有匹配的产品额度。", gap.getSummary());
+        assertTrue(gap.getCandidates().isEmpty());
+        req.setQuotaId(1L);
+        assertTrue(preflightService.check(req).getSummary().contains("指定额度与申请产品不匹配"));
+        req.setQuotaId(null);
+        var wc = quota(9L, "CUST0001", "PRODUCT", "WORKING_CAPITAL", "2000000", "0", "0", "ACTIVE", "REVOLVING");
+        wc.setParentQuotaId(1L);
+        when(creditQuotaMapper.selectByCustomerId("CUST0001")).thenReturn(List.of(line, fixed, wc));
+        var pass = preflightService.check(req);
+        assertEquals("PASS", pass.getDecision());
+        assertEquals(9L, pass.getQuotaId());
+        assertEquals(new BigDecimal("700000.00"), pass.getCnyExposureAmount());
+        assertEquals(new BigDecimal("1300000.00"), pass.getLayerResults().get(0).getProjectedRemaining());
+        assertEquals(new BigDecimal("30836754.00"), pass.getLayerResults().get(2).getProjectedRemaining());
+        assertEquals("MODEL_GAP", pass.getLayerResults().get(1).getStatus());
+    }
+
+    @Test
+    void frozenProductCannotFallThroughToActiveCustomerQuota() {
+        var product = quota(9L, "C1", "PRODUCT", "流贷", "100", "0", "0", "FROZEN", null);
+        var parent = quota(1L, "C1", "CUSTOMER", "WORKING_CAPITAL", "1000", "0", "0", "ACTIVE", null);
+        when(creditQuotaMapper.selectByCustomerId("C1")).thenReturn(List.of(product, parent));
+        var req = new PreflightCheckRequestDTO();
+        req.setCustomerId("C1");
+        req.setProductType("WORKING_CAPITAL");
+        req.setActionType("OCCUPY");
+        req.setAmount(BigDecimal.ONE);
+        var result = preflightService.check(req);
+        assertEquals("BLOCK", result.getDecision());
+        assertEquals("PRODUCT", result.getBlockedLayer());
+        assertEquals("UQMS-B007", result.getErrorCode());
+        assertTrue(result.getSummary().contains("已冻结"));
+        assertNull(result.getQuotaId());
+    }
 }

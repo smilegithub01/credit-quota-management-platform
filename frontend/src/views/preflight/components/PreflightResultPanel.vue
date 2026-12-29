@@ -53,7 +53,7 @@
             <span class="basis-pill">循环属性：{{ revolvingTypeLabel(result.revolvingType) }}</span>
           </div>
           <div v-if="result.blockedLayer" class="blocked-highlight tabular">
-            阻断层级：<b>{{ result.blockedLayer }}</b>
+            阻断层级：<b>{{ result.layerResults?.find(layer => layer.layerCode === result.blockedLayer)?.layerName || result.blockedLayer }}</b>
             <template v-if="hasNumber(result.blockedShortfall)">
               · 缺口：<b>¥{{ formatMoney(result.blockedShortfall) }}</b>
             </template>
@@ -383,6 +383,7 @@ export default {
     const isLayerNotApplicable = (layer) => {
       if (!layer) return true
       const status = String(layer.status || '').trim().toUpperCase()
+      if (status === 'BLOCK') return false
       if (status === 'NOT_APPLICABLE' || status === 'N/A') return true
       return [layer.limit, layer.occupied, layer.frozenOccupied, layer.availableExposure ?? layer.available, layer.projectedRemaining]
         .every(val => !hasNumber(val))

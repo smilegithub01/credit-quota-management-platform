@@ -41,20 +41,31 @@ export const filterBasisText = basis => {
 }
 
 export const amountText = value => {
-  if (value == null || value === '' || !Number.isFinite(Number(value))) return '—'
+  if (value == null || String(value).trim() === '' || !Number.isFinite(Number(value))) return '—'
   return Number(value).toLocaleString('zh-CN', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   })
 }
 
-export const pageFooter = (columns, summary) => {
-  const amounts = ['totalQuota', 'usedQuota', 'frozenQuota', 'availableQuota']
+export const moneyText = value => {
+  const amount = amountText(value)
+  return amount === '—' ? amount : '¥' + amount
+}
+
+export const amountColumns = [
+  { key: 'totalQuota', label: '限额' },
+  { key: 'usedQuota', label: '已用' },
+  { key: 'frozenQuota', label: '冻结占用' },
+  { key: 'availableQuota', label: '可用' }
+]
+
+export const pageFooter = (columns, summary, label = '本页合计') => {
+  const amounts = amountColumns.map(column => column.key)
   return columns.map(({ property }, index) => {
-    if (index === 0) return '本页合计'
+    if (index === 0) return label
     if (!amounts.includes(property)) return ''
-    const text = amountText(summary?.[property])
-    return text === '—' ? text : '¥' + text
+    return moneyText(summary?.[property])
   })
 }
 

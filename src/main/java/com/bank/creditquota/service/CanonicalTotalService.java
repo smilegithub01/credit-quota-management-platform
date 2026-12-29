@@ -107,7 +107,16 @@ public class CanonicalTotalService {
             String reason = exclusionReason(quota);
             row.setIncludedInTotal(reason == null);
             row.setExclusionReason(reason);
+            row.setContribution(contribution(quota));
             return row;
+        }
+
+        /** 与单笔合同余额分列，排除行的每一项贡献均为零。 */
+        public Map<String, BigDecimal> contribution(CreditQuota quota) {
+            QuotaBalance b = exclusionReason(quota) == null
+                    ? QuotaBalanceCalculator.calculate(quota, date) : QuotaBalance.empty();
+            return Map.of("totalQuota", b.limit(), "usedQuota", b.exposureOccupied(),
+                    "frozenQuota", b.frozenOccupied(), "availableQuota", b.available());
         }
 
         public CanonicalTotalResult summarize(Collection<CreditQuota> rows) {
