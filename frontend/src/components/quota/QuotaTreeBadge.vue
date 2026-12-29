@@ -15,7 +15,9 @@ const props = defineProps({
 const tone = computed(() => {
   if (props.kind === 'level') return 'level'
   if (props.kind === 'allocation') return 'allocation'
-  if (props.kind === 'status') return props.status === 'ACTIVE' ? 'active' : 'inactive'
+  if (props.kind === 'status') {
+    return { ACTIVE: 'active', FROZEN: 'frozen', INACTIVE: 'inactive', EXPIRED: 'inactive' }[props.status] || 'neutral'
+  }
   return 'neutral'
 })
 
@@ -36,9 +38,9 @@ const text = computed(() => {
   align-items: center;
   height: 20px;
   padding: 0 7px;
-  border-radius: 4px;
+  border-radius: 999px;
   border: 1px solid transparent;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -60,9 +62,15 @@ const text = computed(() => {
 }
 
 .qtb--active {
-  background: var(--mitigation-bg);
-  color: var(--mitigation-solid);
-  border-color: var(--mitigation-border);
+  background: var(--success-subtle);
+  color: var(--success-fg);
+  border-color: var(--status-ok-ring);
+}
+
+.qtb--frozen {
+  background: var(--attention-subtle);
+  color: var(--attention-fg);
+  border-color: var(--warn-border);
 }
 
 .qtb--inactive {

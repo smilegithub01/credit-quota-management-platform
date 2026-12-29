@@ -107,16 +107,16 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" width="122" align="right">
+        <el-table-column prop="totalQuota" :label="$t('message.quota.totalQuota')" width="156" align="right">
           <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.totalQuota) }}</span></template>
         </el-table-column>
-        <el-table-column prop="usedQuota" :label="$t('message.quota.usedQuota')" width="122" align="right">
+        <el-table-column prop="usedQuota" :label="$t('message.quota.usedQuota')" width="156" align="right">
           <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.usedQuota) }}</span></template>
         </el-table-column>
-        <el-table-column prop="frozenQuota" :label="$t('message.quota.frozenQuota')" width="118" align="right">
+        <el-table-column prop="frozenQuota" :label="$t('message.quota.frozenQuota')" width="156" align="right">
           <template #default="{ row }"><span class="tabular">¥{{ formatCurrency(row.frozenQuota) }}</span></template>
         </el-table-column>
-        <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="122" align="right">
+        <el-table-column prop="availableQuota" :label="$t('message.quota.availableQuota')" width="156" align="right">
           <template #header>
             <span title="可用 = max(0, 限额 − 占用 − 冻结占用)">{{ $t('message.quota.availableQuota') }}</span>
           </template>

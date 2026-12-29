@@ -39,7 +39,10 @@
 .quota-subtotals {
   width: 100%;
   overflow-x: auto;
-  margin-block: 8px 12px;
+  margin-block: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--ld-radius-sm);
+  background: var(--surface);
 }
 table {
   width: 100%;
@@ -52,8 +55,18 @@ table {
 th, td {
   padding: 6px 10px;
   text-align: right;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-muted);
 }
-th:first-child { text-align: left; }
+th:first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: inherit;
+}
+tbody tr { background: var(--surface); }
+tbody tr:hover { background: var(--surface-hover); }
+tbody tr:last-child > * { border-bottom: 0; }
+thead tr { background: var(--surface-sunken); }
+td { font-family: var(--font-mono); }
 thead { background: var(--surface-sunken); color: var(--muted); }
 </style>

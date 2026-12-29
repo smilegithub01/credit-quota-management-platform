@@ -75,7 +75,7 @@
 
     <!-- KPI -->
     <el-row :gutter="16" class="kpi-row">
-      <el-col :xs="12" :sm="12" :md="6" v-for="stat in stats" :key="stat.label">
+      <el-col :xs="24" :sm="12" :lg="6" v-for="stat in stats" :key="stat.label">
         <div class="kpi">
           <div class="kpi__top">
             <span class="kpi__label">{{ stat.label }}</span>

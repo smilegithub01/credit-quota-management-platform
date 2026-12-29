@@ -272,7 +272,9 @@
           <el-table-column v-for="col in amountColumns" :key="col.key" :prop="col.key" :label="col.label" width="160" align="right">
             <template #default="{ row }"><span class="num">{{ moneyText(row[col.key]) }}</span></template>
           </el-table-column>
-          <el-table-column prop="quotaStatus" label="状态" width="95" />
+          <el-table-column prop="quotaStatus" label="状态" width="115">
+            <template #default="{ row }"><QuotaTreeBadge kind="status" :status="row.quotaStatus" /></template>
+          </el-table-column>
           <el-table-column label="操作" width="90" align="center">
             <template #default="{ row }">
               <el-button link type="primary" size="small" @click="openDrilldown(row.customerId)">下钻</el-button>
@@ -577,6 +579,8 @@ onMounted(loadGroups)
 .num { font-variant-numeric: tabular-nums; }
 .section-head {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: space-between;
   align-items: center;
   margin: 14px 0 8px;
@@ -584,7 +588,9 @@ onMounted(loadGroups)
 .section-title { margin: 14px 0 8px; font-size: 15px; color: var(--text, #1e293b); }
 .section-head .section-title { margin: 0; }
 .member-expand-box {
-  padding: 8px 20px 12px;
+  padding: 10px 16px;
+  border-inline-start: 3px solid var(--accent-emphasis);
+  background: var(--bg-subtle);
 }
 .member-expand-tip {
   font-size: 12px;
@@ -593,7 +599,7 @@ onMounted(loadGroups)
 }
 .kpi-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -607,6 +613,18 @@ onMounted(loadGroups)
   gap: 4px;
 }
 .kpi-box span { font-size: 12px; color: var(--muted, #64748b); }
-.kpi-box b { font-size: 18px; color: var(--text, #0f172a); }
+.kpi-box b { overflow-wrap: anywhere; font-size: 18px; color: var(--text, #0f172a); }
 .pagination-area { margin-top: 14px; display: flex; justify-content: flex-end; }
+
+:deep(.el-tabs--border-card > .el-tabs__header .el-tabs__item) {
+  color: var(--muted);
+  font-weight: 500;
+  border: 0;
+}
+:deep(.el-tabs--border-card > .el-tabs__header .el-tabs__item.is-active) {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 -2px var(--accent-emphasis);
+}
 </style>

@@ -292,7 +292,13 @@ export default {
   gap: 4px;
 }
 
+.qcb-missing {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .qcb-header {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -332,16 +338,16 @@ export default {
   align-items: center;
   padding: 1px 6px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   border: 1px solid transparent;
   white-space: nowrap;
 }
 
 .qcb-badge--normal {
-  background: var(--mitigation-bg);
-  color: var(--mitigation-solid);
-  border-color: var(--mitigation-border);
+  background: var(--success-subtle);
+  color: var(--success-fg);
+  border-color: var(--status-ok-ring);
 }
 
 .qcb-badge--watch {
@@ -359,7 +365,7 @@ export default {
 
 .qcb-summary,
 .qcb-mini-mitigant {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -374,7 +380,7 @@ export default {
   align-items: stretch;
   width: 100%;
   height: 10px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--track);
   border: 1px solid var(--border);
   overflow: hidden;
@@ -536,10 +542,15 @@ export default {
 
 .qcb-dot--mitigant {
   background: var(--mitigation);
+  box-shadow: inset 1px 0 var(--surface);
 }
 
 .qcb-dot--track {
   background: var(--track);
   border: 1px solid var(--border-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qcb-seg { transition: none; }
 }
 </style>

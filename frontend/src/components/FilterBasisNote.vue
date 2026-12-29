@@ -35,7 +35,8 @@ export default {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: 6px 10px;
+  font-variant-numeric: tabular-nums;
   border-radius: 6px;
   font-size: 12px;
   line-height: 1.4;
@@ -55,13 +56,13 @@ export default {
 }
 
 .filter-basis-note.is-synced {
-  border-color: rgba(15, 118, 110, 0.25);
-  background: rgba(15, 118, 110, 0.06);
+  border-color: var(--active-border);
+  background: var(--active-bg);
   color: var(--text-regular, var(--text, #0B1221));
 }
 
 .filter-basis-note.is-synced .fbn-dot {
-  background: var(--mitigation-solid, #0F766E);
+  background: var(--accent-fg);
 }
 
 .filter-basis-note.is-pending {

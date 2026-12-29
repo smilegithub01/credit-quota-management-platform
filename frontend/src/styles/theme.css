@@ -11,42 +11,42 @@ html[data-theme="light"],
   color-scheme: light;
 
   /* ── 核心双主题令牌 ──────────────────────────────────────── */
-  --bg: #F7F8FA;
-  --surface: #FFFFFF;
-  --border: #E5E8EE;
-  --text: #0B1221;
-  --muted: #5A6577;
+  --bg: var(--bg-canvas);
+  --surface: var(--bg-surface);
+  --border: var(--border-default);
+  --text: var(--fg-default);
+  --muted: var(--fg-muted);
 
-  --exposure: #1D4ED8;
-  --exposure-solid: #1D4ED8;
-  --mitigation: #0F766E;
-  --mitigation-solid: #0F766E;
-  --track: #E9EDF2;
-  --ai: #5B4CE6;
-  --warn: #D97706;
-  --warn-text: #92400E;
-  --danger: #DC2626;
+  --exposure: var(--accent-emphasis);
+  --exposure-solid: var(--accent-fg);
+  --mitigation: var(--mitigation-fg);
+  --mitigation-solid: var(--mitigation-fg);
+  --track: var(--border-muted);
+  --ai: var(--done-fg);
+  --warn: var(--attention-fg);
+  --warn-text: var(--attention-fg);
+  --danger: var(--danger-fg);
 
   /* ── 派生语义表面与边框（保持与核心令牌一致） ──────────────── */
-  --surface-hover: #F1F4F8;
-  --surface-elevated: #FFFFFF;
-  --surface-sunken: #F2F4F7;
-  --border-strong: #CBD5E1;
-  --text-regular: #334155;
-  --text-subtle: #64748B;
+  --surface-hover: var(--bg-hover);
+  --surface-elevated: var(--bg-surface);
+  --surface-sunken: var(--bg-subtle);
+  --border-strong: #afb8c1;
+  --text-regular: #373e47;
+  --text-subtle: var(--fg-muted);
 
-  --active-bg: rgba(29, 78, 216, 0.08);
+  --active-bg: var(--accent-subtle);
   --active-border: rgba(29, 78, 216, 0.24);
-  --mitigation-bg: rgba(15, 118, 110, 0.09);
+  --mitigation-bg: var(--mitigation-subtle);
   --mitigation-border: rgba(15, 118, 110, 0.24);
-  --ai-bg: rgba(91, 76, 230, 0.09);
+  --ai-bg: var(--done-subtle);
   --ai-border: rgba(91, 76, 230, 0.24);
-  --warn-bg: rgba(217, 119, 6, 0.10);
+  --warn-bg: var(--attention-subtle);
   --warn-border: rgba(217, 119, 6, 0.28);
-  --danger-bg: rgba(220, 38, 38, 0.09);
+  --danger-bg: var(--danger-subtle);
   --danger-border: rgba(220, 38, 38, 0.28);
 
-  --status-ok: #0F766E;
+  --status-ok: var(--success-fg);
   --status-ok-ring: rgba(15, 118, 110, 0.16);
   --ghost-stripe: rgba(29, 78, 216, 0.34);
   --ghost-stripe-bg: rgba(29, 78, 216, 0.14);
@@ -80,7 +80,7 @@ html[data-theme="light"],
   --el-text-color-disabled: #94A3B8;
   --el-border-color: var(--border);
   --el-border-color-light: var(--border);
-  --el-border-color-lighter: #EDF0F5;
+  --el-border-color-lighter: var(--border-muted);
   --el-border-color-dark: var(--border-strong);
   --el-fill-color-blank: var(--surface);
   --el-fill-color-light: var(--surface-hover);
@@ -88,7 +88,7 @@ html[data-theme="light"],
   --el-fill-color: var(--track);
   --el-color-primary: var(--exposure-solid);
   --el-color-primary-light-9: var(--active-bg);
-  --el-color-success: var(--mitigation-solid);
+  --el-color-success: var(--success-fg);
   --el-color-warning: var(--warn);
   --el-color-danger: var(--danger);
   --el-mask-color: rgba(11, 18, 33, 0.45);
@@ -125,82 +125,57 @@ html[data-theme="dark"],
   color-scheme: dark;
 
   /* ── 核心双主题令牌（深色 AI 指挥舱） ────────────────────── */
-  --bg: #070B14;
-  --surface: #0E1729;
-  --border: #1E2C47;
-  --text: #E8EDF7;
-  --muted: #94A3BF;
+  --bg: var(--bg-canvas);
+  --surface: var(--bg-surface);
+  --border: var(--border-default);
+  --text: var(--fg-default);
+  --muted: var(--fg-muted);
 
-  --exposure: linear-gradient(90deg, #38BDF8, #2563EB);
-  --exposure-solid: #38BDF8;
-  --mitigation: linear-gradient(90deg, #2DD4BF, #0F766E);
-  --mitigation-solid: #2DD4BF;
-  --track: #1A2740;
-  --ai: #A78BFA;
-  --warn: #FBBF24;
-  --warn-text: #FBBF24;
-  --danger: #F87171;
+  --exposure: var(--accent-emphasis);
+  --exposure-solid: var(--accent-fg);
+  --mitigation: var(--mitigation-fg);
+  --mitigation-solid: var(--mitigation-fg);
+  --track: var(--border-muted);
+  --ai: var(--done-fg);
+  --warn: var(--attention-fg);
+  --warn-text: var(--attention-fg);
+  --danger: var(--danger-fg);
 
   /* ── 派生语义表面与边框（深色高对比度 ≥ 4.5:1） ──────────── */
-  --surface-hover: #142038;
-  --surface-elevated: #111D33;
-  --surface-sunken: #0A1120;
-  --border-strong: #2C3F63;
-  --text-regular: #CBD5E8;
-  --text-subtle: #94A3BF;
+  --surface-hover: var(--bg-hover);
+  --surface-elevated: var(--bg-surface);
+  --surface-sunken: var(--bg-subtle);
+  --border-strong: #484f58;
+  --text-regular: #c9d1d9;
+  --text-subtle: var(--fg-muted);
 
-  --active-bg: rgba(56, 189, 248, 0.14);
+  --active-bg: var(--accent-subtle);
   --active-border: rgba(56, 189, 248, 0.36);
-  --mitigation-bg: rgba(45, 212, 191, 0.14);
+  --mitigation-bg: var(--mitigation-subtle);
   --mitigation-border: rgba(45, 212, 191, 0.36);
-  --ai-bg: rgba(167, 139, 250, 0.14);
+  --ai-bg: var(--done-subtle);
   --ai-border: rgba(167, 139, 250, 0.38);
-  --warn-bg: rgba(251, 191, 36, 0.14);
+  --warn-bg: var(--attention-subtle);
   --warn-border: rgba(251, 191, 36, 0.36);
-  --danger-bg: rgba(248, 113, 113, 0.15);
+  --danger-bg: var(--danger-subtle);
   --danger-border: rgba(248, 113, 113, 0.38);
 
-  --status-ok: #2DD4BF;
+  --status-ok: var(--success-fg);
   --status-ok-ring: rgba(45, 212, 191, 0.22);
   --ghost-stripe: rgba(56, 189, 248, 0.45);
   --ghost-stripe-bg: rgba(56, 189, 248, 0.14);
   --ghost-danger-stripe: rgba(248, 113, 113, 0.55);
   --ghost-danger-bg: rgba(248, 113, 113, 0.18);
-  --on-solid: #070B14;
+  --on-solid: var(--bg-canvas);
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.36);
 
   /* ── NEXUS AI 视觉层（深色 AI 指挥舱） ──────────────────── */
-  --ambient-glow-1: rgba(139, 92, 246, 0.14);
-  --ambient-glow-2: rgba(56, 189, 248, 0.11);
-  --glass-surface: rgba(14, 23, 41, 0.82);
+  --ambient-glow-1: rgba(139, 92, 246, 0.06);
+  --ambient-glow-2: rgba(56, 189, 248, 0.05);
+  --glass-surface: rgba(22, 27, 34, 0.94);
   --glass-blur: blur(16px) saturate(140%);
   --ai-line: linear-gradient(90deg, transparent, var(--ai), var(--exposure-solid), transparent);
   --ai-ring: rgba(167, 139, 250, 0.32);
-
-  /* ── 兼容旧 Ledger / Fintech 变量兜底重映射 ──────────────── */
-  --ld-paper-0: var(--surface);
-  --ld-paper-50: var(--bg);
-  --ld-paper-100: var(--surface-sunken);
-  --ld-paper-200: var(--border);
-  --ld-paper-300: var(--border-strong);
-  --ld-ink-900: var(--text);
-  --ld-ink-700: var(--text-regular);
-  --ld-ink-500: var(--text-subtle);
-  --ld-ink-400: var(--muted);
-  --ld-brand-700: var(--exposure-solid);
-  --ld-brand-600: var(--exposure-solid);
-  --ld-brand-50: var(--active-bg);
-  --ld-brand-100: var(--active-border);
-
-  --ft-canvas: var(--bg);
-  --ft-surface: var(--surface);
-  --ft-surface-subtle: var(--surface-sunken);
-  --ft-border: var(--border);
-  --ft-border-strong: var(--border-strong);
-  --ft-primary: var(--exposure-solid);
-  --ft-primary-hover: #7DD3FC;
-  --ft-primary-soft: var(--active-bg);
-  --ft-primary-border: var(--active-border);
 
   /* ── Element Plus 全局变量映射 ───────────────────────────── */
   --el-bg-color: var(--surface);
@@ -213,7 +188,7 @@ html[data-theme="dark"],
   --el-text-color-disabled: #51607A;
   --el-border-color: var(--border);
   --el-border-color-light: var(--border);
-  --el-border-color-lighter: #162238;
+  --el-border-color-lighter: var(--border-muted);
   --el-border-color-dark: var(--border-strong);
   --el-fill-color-blank: var(--surface);
   --el-fill-color-light: var(--surface-hover);
@@ -221,7 +196,7 @@ html[data-theme="dark"],
   --el-fill-color: var(--track);
   --el-color-primary: var(--exposure-solid);
   --el-color-primary-light-9: var(--active-bg);
-  --el-color-success: var(--mitigation-solid);
+  --el-color-success: var(--success-fg);
   --el-color-warning: var(--warn);
   --el-color-danger: var(--danger);
   --el-mask-color: rgba(4, 7, 13, 0.68);

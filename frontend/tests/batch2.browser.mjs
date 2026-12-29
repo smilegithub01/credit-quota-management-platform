@@ -105,6 +105,33 @@ await page.route('**/*', async route => {
   }
 })
 
+const checkTheme = async (dark, selectors) => {
+  await page.locator('.theme-switch__btn:visible').nth(dark ? 1 : 0).click()
+  await page.mouse.move(0, 0)
+  const metrics = await page.evaluate(async names => {
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    await Promise.allSettled(document.getAnimations()
+      .filter(animation => animation instanceof CSSTransition).map(animation => animation.finished))
+    const luminance = color => {
+      const channels = color.match(/[0-9.]+/g).slice(0, 3).map(n => Number(n) / 255)
+        .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+      return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+    }
+    const ratios = names.map(selector => {
+      const el = document.querySelector(selector)
+      const fg = luminance(getComputedStyle(el).color)
+      let parent = el
+      while (parent && getComputedStyle(parent).backgroundColor === 'rgba(0, 0, 0, 0)') parent = parent.parentElement
+      const bg = luminance(getComputedStyle(parent).backgroundColor)
+      return [selector, (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)]
+    })
+    return { colors: ['.content', '.kpi, .table-area'].map(name => getComputedStyle(document.querySelector(name)).backgroundColor), ratios }
+  }, selectors)
+  assert.deepEqual(metrics.colors, dark ? ['rgb(13, 17, 23)', 'rgb(22, 27, 34)'] : ['rgb(246, 248, 250)', 'rgb(255, 255, 255)'])
+  for (const [selector, ratio] of metrics.ratios) assert.ok(ratio >= 4.5, selector + ' contrast ' + ratio)
+  console.log('PASS', dark ? 'dark' : 'light', 'minimum contrast', Math.min(...metrics.ratios.map(([, value]) => value)).toFixed(2))
+}
+
 const visit = async path => page.goto('http://127.0.0.1:9901/#/' + path)
 try {
   await visit('login')
@@ -117,6 +144,12 @@ try {
   const basisText = await note.locator('.fbn-text').innerText()
   for (const part of ['停用 1', '冻结 0', '过期 0', '子项去重 0']) assert.ok(basisText.includes(part))
   assert.deepEqual((await page.locator('.kpi__value').allTextContents()).slice(1), ['¥30,000,000.00', '¥8,000,000.00', '¥21,000,000.00'])
+  const kpiSelectors = ['.kpi__value', '.kpi__label', '.dashboard-filter-basis .fbn-text', '.theme-switch__btn.is-active']
+  await checkTheme(true, kpiSelectors)
+  await checkTheme(false, kpiSelectors)
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await page.locator('.kpi__value').evaluateAll(nodes => nodes.every(el => el.scrollWidth <= el.clientWidth)))
+  await page.setViewportSize({ width: 1440, height: 950 })
   console.log('PASS 工作台精确金额及过滤原因')
   await visit('quota')
   await page.getByText('停用 · 贡献 0').first().waitFor()
@@ -131,6 +164,10 @@ try {
   await page.locator('.table-area .qcb-missing').filter({ hasText: '数据缺失' }).first().waitFor()
   console.log('PASS 额度台账明细、脚注、页小计、写入口标识')
 
+  assert.equal(await page.locator('.table-caliber-bar .fbn-text').first().innerText(), basisText)
+  const tableSelectors = ['.quota-subtotals td', '.quota-subtotals thead th', '.search-area .el-button--primary', '.table-area .status-tag', '.table-area .qcb-badge']
+  await checkTheme(true, tableSelectors)
+  await checkTheme(false, tableSelectors)
   assert.equal(await page.locator('.table-caliber-bar .fbn-text').first().innerText(), basisText)
   await page.locator('.search-area input').first().fill('CUT22')
   await page.locator('.search-area input').first().press('Enter')
@@ -150,6 +187,9 @@ try {
   await layer.locator('.el-table__footer').getByText('客户合计').waitFor()
   await layer.getByRole('button', { name: '下钻' }).first().click()
   await page.getByRole('table', { name: '客户对账' }).getByText('¥21,000,000.00').waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForFunction(() => document.querySelector('.el-drawer')?.getBoundingClientRect().width <= 390)
+  await page.setViewportSize({ width: 1800, height: 1100 })
   console.log('PASS 限额层、客户层、客户下钻小计')
 
   await visit('lifecycle')
