@@ -50,24 +50,25 @@
     </div>
 
     <div class="table-area">
-      <el-table :data="processList" v-loading="loading" stripe style="width: 100%" empty-text="暂无数据">
-        <el-table-column prop="processId" label="流程编号" width="220" show-overflow-tooltip />
-        <el-table-column prop="processName" label="流程名称" min-width="140" show-overflow-tooltip />
-        <el-table-column prop="businessType" label="业务类型" width="130">
-          <template #default="{ row }">{{ getBusinessTypeLabel(row.businessType) }}</template>
+      <el-table class="responsive-table" :data="processList" v-loading="loading" stripe style="width: 100%" empty-text="暂无数据">
+        <el-table-column prop="processId" label="流程编号 / 业务类型" width="146">
+          <template #default="{ row }">
+            {{ row.processId }}
+            <span class="cell-secondary">{{ getBusinessTypeLabel(row.businessType) }}</span>
+          </template>
         </el-table-column>
-        <el-table-column prop="processStatus" label="状态" width="100">
+        <el-table-column prop="processName" label="流程名称" min-width="190" />
+        <el-table-column prop="processStatus" label="状态" width="88">
           <template #default="{ row }">
             <el-tag :type="getStatusTagType(row.processStatus)">{{ getStatusLabel(row.processStatus) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="currentNode" label="当前节点" width="120" />
-        <el-table-column prop="currentAssignee" label="当前处理人" width="120" />
-        <el-table-column prop="businessId" label="业务ID" width="150" show-overflow-tooltip />
-        <el-table-column label="发起时间" width="160">
+        <el-table-column prop="currentNode" label="当前节点" width="106" />
+        <el-table-column prop="currentAssignee" label="当前处理人" width="110" />
+        <el-table-column label="发起时间" width="112">
           <template #default="{ row }">{{ formatDateTime(row.startTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
+        <el-table-column label="操作" width="206">
           <template #default="{ row }">
             <el-button size="small" @click="handleView(row)">详情</el-button>
             <el-button
@@ -79,6 +80,7 @@
             <el-button
               size="small"
               type="danger"
+              class="reject-action"
               :disabled="!canApprove(row)"
               @click="handleReject(row)"
             >驳回</el-button>
@@ -512,6 +514,17 @@ export default {
 
 <style lang="scss" scoped>
 .approval-list-container {
+  .reject-action:not(.is-disabled) {
+    --el-button-bg-color: var(--danger-subtle);
+    --el-button-border-color: var(--danger-fg);
+    --el-button-text-color: var(--danger-fg);
+    --el-button-hover-bg-color: var(--danger-fg);
+    --el-button-hover-border-color: var(--danger-fg);
+    --el-button-hover-text-color: var(--on-solid);
+    --el-button-active-bg-color: var(--danger-fg);
+    --el-button-active-text-color: var(--on-solid);
+  }
+
   .search-area {
     background: var(--surface, #FFFFFF);
     padding: 20px;

@@ -123,11 +123,18 @@
     color: var(--muted, #5A6577);
   }
 
+  details summary { cursor: pointer; color: var(--accent-fg); }
+
+  :deep(.responsive-table .is-right .tabular) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .action-cell {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
-    white-space: nowrap;
 
     :deep(.el-button) {
       margin-left: 0;
@@ -164,13 +171,16 @@
   }
 
   .status-stack {
+    margin-bottom: 6px;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;
   }
 
+  .quota-flags,
   .lock-bucket-list {
+    align-items: center;
     display: flex;
     flex-wrap: wrap;
     gap: 4px;

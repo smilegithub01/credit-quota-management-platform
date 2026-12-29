@@ -37,22 +37,22 @@
     </div>
 
     <div class="table-area">
-      <el-table :data="list" v-loading="loading" stripe style="width: 100%" empty-text="暂无产品配置">
-        <el-table-column prop="productCode" label="产品代码" width="165" show-overflow-tooltip />
-        <el-table-column prop="productName" label="产品名称" min-width="130" />
-        <el-table-column prop="category" label="产品大类" width="120">
+      <el-table class="responsive-table" :data="list" v-loading="loading" stripe style="width: 100%" empty-text="暂无产品配置">
+        <el-table-column label="产品名称 / 代码" min-width="180">
           <template #default="{ row }">
-            <el-tag size="small" effect="plain">{{ getCategoryLabel(row.category) }}</el-tag>
+            {{ row.productName }}
+            <span class="cell-secondary">{{ row.productCode }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="循环属性" width="95" align="center">
+        <el-table-column label="大类 / 循环属性" width="128" align="center">
           <template #default="{ row }">
+            <div>{{ getCategoryLabel(row.category) }}</div>
             <el-tag :type="row.revolving ? 'success' : 'warning'" size="small">
               {{ row.revolving ? '循环额度' : '非循环' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="适用层级" min-width="165">
+        <el-table-column label="适用层级" min-width="136">
           <template #default="{ row }">
             <el-tag
               v-for="lv in (row.applicableLevels || [])"
@@ -63,22 +63,21 @@
             >{{ getLevelLabel(lv) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="默认期限" width="95" align="center">
+        <el-table-column label="默认期限" width="86" align="center">
           <template #default="{ row }">{{ row.defaultTermMonths || 12 }} 个月</template>
         </el-table-column>
-        <el-table-column label="单笔上限" width="105" align="right">
+        <el-table-column label="单笔上限" width="90" align="right">
           <template #default="{ row }">
             {{ row.maxSingleRatio >= 1 ? '不限制' : (Math.round((row.maxSingleRatio || 1) * 100) + '%') }}
           </template>
         </el-table-column>
-        <el-table-column label="预占 / 担保" width="130" align="center">
+        <el-table-column label="预占 / 担保" width="110" align="center">
           <template #default="{ row }">
-            <span>{{ row.allowPreOccupy ? '可预占' : '禁预占' }}</span>
-            <span style="margin: 0 4px; color: var(--border-strong, #CBD5E1)">|</span>
-            <span>{{ row.guaranteeRequired ? '需担保' : '免强担保' }}</span>
+            <div>{{ row.allowPreOccupy ? '可预占' : '禁预占' }}</div>
+            <div>{{ row.guaranteeRequired ? '需担保' : '免强担保' }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="95" align="center">
+        <el-table-column label="状态" width="86" align="center">
           <template #default="{ row }">
             <el-switch
               :model-value="row.status === 'ACTIVE'"
@@ -86,7 +85,7 @@
             />
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="140" fixed="right">
+        <el-table-column label="操作" width="106">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button>

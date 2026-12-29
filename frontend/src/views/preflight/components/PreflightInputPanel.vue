@@ -5,13 +5,14 @@
         <el-icon class="card-icon"><Operation /></el-icon>
         <h3>试算业务要素</h3>
       </div>
+      <span class="field-caption">测算基准日 {{ todayStr }}</span>
       <el-tooltip content="试算参数不会修改真实台账" placement="top">
         <el-icon class="head-hint-icon"><InfoFilled /></el-icon>
       </el-tooltip>
     </div>
 
-    <el-form :model="form" label-position="top" class="pf-form">
-      <el-form-item label="客户名称" required>
+    <el-form :model="form" label-position="top" class="pf-form" @submit.prevent>
+      <el-form-item label="客户名称" class="full-row" required>
         <el-select
           v-model="form.customerId"
           filterable
@@ -36,7 +37,7 @@
         <div class="field-caption" v-if="form.customerId">客户编号：{{ form.customerId }}</div>
       </el-form-item>
 
-      <el-form-item label="授信产品">
+      <el-form-item label="授信产品" class="full-row">
         <el-select
           v-model="form.productType"
           filterable
@@ -78,17 +79,18 @@
       </el-form-item>
 
       <el-form-item label="拟申请金额（元）" required>
-        <el-input-number
+        <el-input
           v-model="form.amount"
-          :min="0.01"
-          :step="100000"
-          :precision="2"
-          :controls="false"
+          inputmode="decimal"
+          :aria-invalid="!!amountError"
+          aria-describedby="preflight-amount-note"
           placeholder="输入试算金额"
-          style="width: 100%"
           class="amount-input"
         />
-        <div class="field-caption tabular">
+        <div v-if="amountError" id="preflight-amount-note" class="field-caption amount-error" role="alert">
+          {{ amountError }}
+        </div>
+        <div v-else id="preflight-amount-note" class="field-caption tabular">
           折合 CNY {{ formatMoney(form.amount) }}
           <span v-if="Number(form.amount) >= 10000" class="wan-hint">
             （{{ formatCompactRmb(form.amount) }}）
@@ -126,7 +128,7 @@
         </el-form-item>
       </div>
 
-      <el-form-item label="敞口口径">
+      <el-form-item label="敞口口径" class="full-row">
         <div class="seg-toggle" role="group" aria-label="敞口口径切换">
           <button
             type="button"
@@ -193,15 +195,15 @@
         />
       </el-form-item>
 
-      <el-form-item label="测算基准日">
-        <el-input :model-value="todayStr" readonly class="readonly-date" />
-      </el-form-item>
-
       <div class="form-actions">
-        <el-button type="primary" class="btn-run" :loading="loading" @click="$emit('run-check')">
-          <el-icon><Promotion /></el-icon>
-          <span>立即执行预检试算</span>
-        </el-button>
+        <el-tooltip :content="disabledReason" :disabled="!disabledReason" placement="top" :hide-after="0" :persistent="false">
+          <span class="run-trigger" :tabindex="disabledReason ? 0 : undefined" :aria-label="disabledReason || undefined">
+            <el-button type="primary" class="btn-run" :disabled="!!disabledReason" :loading="loading" @click="$emit('run-check')">
+              <el-icon v-if="!loading"><Promotion /></el-icon>
+              <span>立即执行预检试算</span>
+            </el-button>
+          </span>
+        </el-tooltip>
         <el-button class="btn-reset" @click="$emit('reset-form')">重置条件</el-button>
       </div>
     </el-form>
@@ -209,7 +211,8 @@
 </template>
 
 <script>
-import { formatMoney, formatCompactRmb } from './preflightUtils'
+import { computed } from 'vue'
+import { formatMoney, formatCompactRmb, preflightAmountError } from './preflightUtils'
 
 export default {
   name: 'PreflightInputPanel',
@@ -219,11 +222,13 @@ export default {
     productOptions: { type: Array, default: () => [] },
     selectedProductLabel: { type: String, default: '' },
     todayStr: { type: String, required: true },
-    loading: { type: Boolean, default: false }
+    loading: { type: Boolean, default: false },
+    disabledReason: { type: String, default: '' }
   },
   emits: ['set-pre-occupy', 'set-exposure-basis', 'run-check', 'reset-form'],
-  setup() {
+  setup(props) {
     return {
+      amountError: computed(() => preflightAmountError(props.form.amount)),
       formatMoney,
       formatCompactRmb
     }
@@ -233,8 +238,24 @@ export default {
 
 <style scoped src="./preflight.css"></style>
 <style scoped>
+.pf-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.pf-form :deep(.el-select__wrapper) {
+  padding-inline: 8px;
+  font-size: 13px;
+}
+
+.full-row, .form-row-split, .form-row-margin, .form-actions {
+  grid-column: 1 / -1;
+}
+
 .pf-form :deep(.el-form-item) {
-  margin-bottom: 14px;
+  min-width: 0;
+  margin-bottom: 0;
 }
 
 .pf-form :deep(.el-form-item__label) {
@@ -248,6 +269,7 @@ export default {
 
 .field-caption {
   margin-top: 4px;
+  overflow-wrap: anywhere;
   font-size: 11.5px;
   color: var(--muted, #5A6577);
   line-height: 1.3;
@@ -317,12 +339,17 @@ export default {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
-.readonly-date :deep(.el-input__wrapper) {
-  background: var(--bg, #F7F8FA);
+.amount-error {
+  color: var(--danger);
+}
+
+.run-trigger {
+  flex: 1 0 auto;
 }
 
 .form-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 8px;
@@ -330,21 +357,18 @@ export default {
   box-sizing: border-box;
 }
 
-.form-actions :deep(.el-button + .el-button) {
-  margin-left: 0;
-}
-
 .btn-run {
-  flex: 1;
-  min-width: 0;
+  width: 100%;
   font-weight: 600;
-  background: var(--exposure-solid, #1D4ED8);
-  border-color: var(--exposure-solid, #1D4ED8);
 }
 
 .btn-reset {
   flex-shrink: 0;
   border-color: var(--border, #E5E8EE);
   color: var(--muted, #5A6577);
+}
+
+@container (max-width: 390px) {
+  .pf-form { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

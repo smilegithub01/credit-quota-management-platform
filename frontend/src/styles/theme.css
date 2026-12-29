@@ -228,6 +228,13 @@ html[data-theme="dark"],
   --el-menu-active-color: var(--exposure-solid);
 }
 
+html.switching-theme,
+html.switching-theme *,
+html.switching-theme *::before,
+html.switching-theme *::after {
+  transition: none !important;
+}
+
 /* ── 全局基础排版与工具类 ──────────────────────────────────── */
 html,
 body {

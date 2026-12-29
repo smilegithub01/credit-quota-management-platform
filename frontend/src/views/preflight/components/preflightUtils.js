@@ -2,6 +2,22 @@
  * 业务前试算与规则预检：纯函数格式化、标签映射与核对单导出工具
  */
 
+export const preflightAmountError = value => {
+  const raw = String(value ?? '').trim()
+  if (!raw) return '请输入拟申请金额'
+  const amount = Number(raw)
+  if (!Number.isFinite(amount) || amount <= 0) return '请输入大于 0 的试算金额'
+  if (!/^\d*(?:\.\d{0,2})?$/.test(raw)) return '请输入有效金额，最多两位小数'
+  return ''
+}
+
+export const preflightDisabledReason = (form, loading) => {
+  if (loading) return '正在执行预检试算，请稍候'
+  const amountError = preflightAmountError(form.amount)
+  if (amountError) return amountError
+  return form.customerId || form.quotaId ? '' : '请选择客户或输入指定额度ID'
+}
+
 export const toRatioPct = (val) => {
   if (val === null || val === undefined || val === '') return null
   const num = Number(val)

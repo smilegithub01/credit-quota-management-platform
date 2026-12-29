@@ -69,27 +69,34 @@
             </div>
           </div>
 
-          <el-table :data="controlRules" v-loading="rulesLoading" :empty-text="ruleSource === 'loading' ? '正在加载实时策略库…' : '暂无实时策略数据，请点击上方重试'" size="small" style="width: 100%">
-            <el-table-column label="规则编码" min-width="136">
-              <template #default="{ row }"><span class="mono-cell">{{ row.code }}</span></template>
+          <el-table class="responsive-table" :data="controlRules" v-loading="rulesLoading" :empty-text="ruleSource === 'loading' ? '正在加载实时策略库…' : '暂无实时策略数据，请点击上方重试'" size="small" style="width: 100%">
+            <el-table-column type="expand" width="44">
+              <template #default="{ row }">
+                <div class="rule-description"><strong>检查项与口径</strong> {{ row.desc }}</div>
+              </template>
             </el-table-column>
-            <el-table-column label="规则名称" prop="name" min-width="92" />
-            <el-table-column label="分类" width="74">
+            <el-table-column label="规则名称 / 编码" min-width="212">
+              <template #default="{ row }">
+                {{ row.name }}
+                <span class="mono-cell cell-secondary">{{ row.code }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="分类" width="88">
               <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
             </el-table-column>
-            <el-table-column label="分级策略" width="82">
+            <el-table-column label="分级策略" width="98">
               <template #default="{ row }">
                 <el-tag size="small" :type="levelTag(row.controlLevel)" effect="plain">
                   {{ modeLabel(row.controlLevel) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="阈值" width="62" align="right">
+            <el-table-column label="阈值" min-width="86" align="right">
               <template #default="{ row }">
                 <span class="tabular-cell">{{ formatThreshold(row) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="共享/独享" width="70" align="center">
+            <el-table-column label="共享/独享" width="94" align="center">
               <template #default="{ row }">
                 <el-tag
                   v-if="row.shareMode"
@@ -119,7 +126,7 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="来源" width="92" min-width="92" align="center">
+            <el-table-column label="来源" width="112" align="center">
               <template #default>
                 <el-tag
                   size="small"
@@ -130,8 +137,7 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="检查项与口径" prop="desc" min-width="184" show-overflow-tooltip />
-            <el-table-column label="验证入口" width="64" align="right" fixed="right">
+            <el-table-column label="验证入口" width="90" align="right">
               <template #default="{ row }">
                 <el-button link type="primary" size="small" @click="$router.push(row.path)">查看 →</el-button>
               </template>
@@ -439,9 +445,16 @@ export default {
   color: var(--muted, #5a6577);
 }
 
+.rule-description {
+  padding-inline: 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .status-meta {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 6px;
 }
 
